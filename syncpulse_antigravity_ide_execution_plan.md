@@ -177,8 +177,8 @@ CREATE INDEX idx_tasks_sync_state ON tasks (is_deleted, is_synced);
 ### Phase Progress Checklist
 - [x] **Phase 1: Project Setup & Core Infrastructure**
 - [x] **Phase 2: Auth Feature & Routing**
-- [ ] **Phase 3: Tasks Domain & Data Layer**
-- [ ] **Phase 4: Sync Engine & Dependency Injection**
+- [x] **Phase 3: Tasks Domain & Data Layer**
+- [x] **Phase 4: Sync Engine & Dependency Injection**
 - [ ] **Phase 5: Presentation Layer (Cubits & UI)**
 - [ ] **Phase 6: Automated Unit & BLoC Testing**
 
