@@ -1,12 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../features/auth/presentation/cubit/auth_cubit.dart';
 import '../../features/auth/presentation/cubit/auth_state.dart';
 import '../../features/auth/presentation/pages/login_page.dart';
+import '../../features/tasks/presentation/pages/task_detail_page.dart';
+import '../../features/tasks/presentation/pages/tasks_home_page.dart';
 
 /// Route path constants.
 abstract final class AppRoutes {
@@ -49,11 +50,11 @@ class AppRouter {
         ),
         GoRoute(
           path: AppRoutes.home,
-          builder: (context, state) => const _TasksHomePlaceholder(),
+          builder: (context, state) => const TasksHomePage(),
         ),
         GoRoute(
           path: AppRoutes.taskDetailsPattern,
-          builder: (context, state) => _TaskDetailsPlaceholder(
+          builder: (context, state) => TaskDetailPage(
             taskId: state.pathParameters['id'] ?? '',
           ),
         ),
@@ -86,60 +87,5 @@ class AppRouter {
   void dispose() {
     router.dispose();
     _refreshListenable.dispose();
-  }
-}
-
-/// Temporary Tasks Home screen. Replaced by the real task list in Phase 5.
-class _TasksHomePlaceholder extends StatelessWidget {
-  const _TasksHomePlaceholder();
-
-  @override
-  Widget build(BuildContext context) {
-    final authState = context.watch<AuthCubit>().state;
-    final email = authState is AuthAuthenticated ? authState.email : null;
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('SyncPulse Tasks'),
-        actions: [
-          IconButton(
-            tooltip: 'Log out',
-            icon: const Icon(Icons.logout),
-            onPressed: () => context.read<AuthCubit>().logout(),
-          ),
-        ],
-      ),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (email != null) Text('Signed in as $email'),
-              const SizedBox(height: 12),
-              const Text(
-                'Tasks Home placeholder — replaced in Phase 5.',
-                textAlign: TextAlign.center,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Temporary Task Details screen. Replaced in a later phase.
-class _TaskDetailsPlaceholder extends StatelessWidget {
-  const _TaskDetailsPlaceholder({required this.taskId});
-
-  final String taskId;
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Task Details')),
-      body: Center(child: Text('Task ID: $taskId')),
-    );
   }
 }

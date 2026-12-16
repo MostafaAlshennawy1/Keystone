@@ -10,6 +10,8 @@ import '../../features/tasks/data/datasources/task_local_datasource.dart';
 import '../../features/tasks/data/datasources/task_remote_datasource.dart';
 import '../../features/tasks/data/repositories/task_repository_impl.dart';
 import '../../features/tasks/domain/repositories/task_repository.dart';
+import '../../features/tasks/presentation/cubit/sync_cubit.dart';
+import '../../features/tasks/presentation/cubit/tasks_cubit.dart';
 import '../database/local_database.dart';
 import '../network/dio_client.dart';
 import '../network/network_info.dart';
@@ -78,6 +80,20 @@ Future<void> initDependencies() async {
     () => SyncService(
       localDataSource: sl<TaskLocalDataSource>(),
       remoteDataSource: sl<TaskRemoteDataSource>(),
+      networkInfo: sl<NetworkInfo>(),
+    ),
+  );
+
+  // Task & Sync Cubits
+  sl.registerFactory<TasksCubit>(
+    () => TasksCubit(
+      taskRepository: sl<TaskRepository>(),
+      syncService: sl<SyncService>(),
+    ),
+  );
+  sl.registerFactory<SyncCubit>(
+    () => SyncCubit(
+      syncService: sl<SyncService>(),
       networkInfo: sl<NetworkInfo>(),
     ),
   );
