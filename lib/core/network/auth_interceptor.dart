@@ -52,6 +52,26 @@ class AuthInterceptor extends QueuedInterceptor {
       return;
     }
 
+    // If an earlier queued 401 already refreshed the token, retry directly
+    // instead of issuing a duplicate /auth/refresh request.
+    final currentAccessToken = await _tokenStorage.getAccessToken();
+    final failedAuthHeader =
+        err.requestOptions.headers['Authorization'] as String?;
+    if (currentAccessToken != null &&
+        currentAccessToken.isNotEmpty &&
+        failedAuthHeader != 'Bearer $currentAccessToken') {
+      try {
+        final retryResponse =
+            await _retryRequest(err.requestOptions, currentAccessToken);
+        handler.resolve(retryResponse);
+      } on DioException catch (retryErr) {
+        handler.next(retryErr);
+      } catch (_) {
+        handler.next(err);
+      }
+      return;
+    }
+
     final refreshToken = await _tokenStorage.getRefreshToken();
     if (refreshToken == null || refreshToken.isEmpty) {
       await _handleSessionExpired();
@@ -80,12 +100,8 @@ class AuthInterceptor extends QueuedInterceptor {
         refreshToken: newRefreshToken,
       );
 
-      // Clone/update the failed request with the fresh token and retry once.
-      final retryOptions = err.requestOptions;
-      retryOptions.headers['Authorization'] = 'Bearer $newAccessToken';
-      retryOptions.extra[_retriedKey] = true;
-
-      final retryResponse = await _refreshDio.fetch<dynamic>(retryOptions);
+      final retryResponse =
+          await _retryRequest(err.requestOptions, newAccessToken);
       handler.resolve(retryResponse);
     } on DioException {
       await _handleSessionExpired();
@@ -94,6 +110,15 @@ class AuthInterceptor extends QueuedInterceptor {
       await _handleSessionExpired();
       handler.next(err);
     }
+  }
+
+  Future<Response<dynamic>> _retryRequest(
+    RequestOptions requestOptions,
+    String accessToken,
+  ) {
+    requestOptions.headers['Authorization'] = 'Bearer $accessToken';
+    requestOptions.extra[_retriedKey] = true;
+    return _refreshDio.fetch<dynamic>(requestOptions);
   }
 
   Future<void> _handleSessionExpired() async {

@@ -179,8 +179,8 @@ CREATE INDEX idx_tasks_sync_state ON tasks (is_deleted, is_synced);
 - [x] **Phase 2: Auth Feature & Routing**
 - [x] **Phase 3: Tasks Domain & Data Layer**
 - [x] **Phase 4: Sync Engine & Dependency Injection**
-- [ ] **Phase 5: Presentation Layer (Cubits & UI)**
-- [ ] **Phase 6: Automated Unit & BLoC Testing**
+- [x] **Phase 5: Presentation Layer (Cubits & UI)**
+- [x] **Phase 6: Automated Unit & BLoC Testing**
 
 - **Phase 1: Project Setup & Core Infrastructure**
   - Scaffold the Flutter app (`flutter create` with explicit org/app name and target platforms), configure `pubspec.yaml` (including `sqflite_common_ffi` for desktop/VM tests), and run `flutter pub get`.
