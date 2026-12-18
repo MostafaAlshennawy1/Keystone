@@ -40,4 +40,8 @@ Get the latest Android release directly:
 
 | Home (Light) | Home (Dark) | Calendar Agenda | Task Details |
 | :---: | :---: | :---: | :---: |
-| ![Home
+|<img width="367" height="792" alt="image" src="https://github.com/user-attachments/assets/d0e62c70-cd1c-4c2c-bd59-fccad5985cfb" />
+<img width="366" height="791" alt="image" src="https://github.com/user-attachments/assets/4e4e458e-cefc-4827-afb0-f32dab3610b8" />
+
+
+
