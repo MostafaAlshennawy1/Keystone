@@ -83,6 +83,7 @@ class SyncPulseApp extends StatelessWidget {
           builder: (context, themeMode) {
             return MaterialApp.router(
               title: 'SyncPulse',
+              // showPerformanceOverlay: true,
               debugShowCheckedModeBanner: false,
               theme: AppTheme.lightTheme,
               darkTheme: AppTheme.darkTheme,
