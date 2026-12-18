@@ -40,9 +40,7 @@ Get the latest Android release directly:
 
 | Home (Light) | Home (Dark) | Calendar Agenda | Task Details |
 | :---: | :---: | :---: | :---: |
-|<img width="1080" height="2340" alt="image" src="https://github.com/user-attachments/assets/d489ae91-3bd2-4d07-a455-0c0f725dbff9" />|
-<img width="1080" height="2340" alt="image" src="https://github.com/user-attachments/assets/aea00530-b58a-40c5-a3f1-4205ee523947" />
-|<img width="1080" height="2340" alt="image" src="https://github.com/user-attachments/assets/9c6493cc-be4a-49b4-9310-90229e6a372b" />|<img width="1080" height="2340" alt="image" src="https://github.com/user-attachments/assets/330c103e-9b26-4a3c-b2c5-b6479e93ff2f" />
+|<img width="1080" height="2340" alt="image" src="https://github.com/user-attachments/assets/d489ae91-3bd2-4d07-a455-0c0f725dbff9" />|<img width="1080" height="2340" alt="image" src="https://github.com/user-attachments/assets/aea00530-b58a-40c5-a3f1-4205ee523947" />|<img width="1080" height="2340" alt="image" src="https://github.com/user-attachments/assets/9c6493cc-be4a-49b4-9310-90229e6a372b" />|<img width="1080" height="2340" alt="image" src="https://github.com/user-attachments/assets/330c103e-9b26-4a3c-b2c5-b6479e93ff2f" />
 
 
 
