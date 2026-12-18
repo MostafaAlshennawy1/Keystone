@@ -26,15 +26,22 @@ void main() {
     statusController = StreamController<SyncStatus>.broadcast();
     syncCompletedController = StreamController<void>.broadcast();
 
-    when(() => mockNetworkInfo.onStatusChange)
-        .thenAnswer((_) => connectivityController.stream);
-    when(() => mockSyncService.onStatusChanged)
-        .thenAnswer((_) => statusController.stream);
-    when(() => mockSyncService.onSyncCompleted)
-        .thenAnswer((_) => syncCompletedController.stream);
+    when(
+      () => mockNetworkInfo.onStatusChange,
+    ).thenAnswer((_) => connectivityController.stream);
+    when(
+      () => mockSyncService.onStatusChanged,
+    ).thenAnswer((_) => statusController.stream);
+    when(
+      () => mockSyncService.onSyncCompleted,
+    ).thenAnswer((_) => syncCompletedController.stream);
     when(() => mockSyncService.startListening()).thenReturn(null);
-    when(() => mockSyncService.syncAll())
-        .thenAnswer((_) async => const SyncResult());
+    when(
+      () => mockSyncService.syncAll(),
+    ).thenAnswer((_) async => const SyncResult());
+    when(
+      () => mockSyncService.syncAll(forceFullSync: true),
+    ).thenAnswer((_) async => const SyncResult());
   });
 
   tearDown(() async {
@@ -43,10 +50,8 @@ void main() {
     await syncCompletedController.close();
   });
 
-  SyncCubit buildCubit() => SyncCubit(
-        syncService: mockSyncService,
-        networkInfo: mockNetworkInfo,
-      );
+  SyncCubit buildCubit() =>
+      SyncCubit(syncService: mockSyncService, networkInfo: mockNetworkInfo);
 
   group('SyncCubit', () {
     test('initial state has isOnline=true and status=SyncStatus.idle', () {
@@ -64,9 +69,7 @@ void main() {
         build: buildCubit,
         seed: () => const SyncState(isOnline: false),
         act: (cubit) => cubit.init(),
-        expect: () => const [
-          SyncState(isOnline: true),
-        ],
+        expect: () => const [SyncState(isOnline: true)],
         verify: (_) {
           verify(() => mockNetworkInfo.isConnected).called(1);
           verify(() => mockSyncService.startListening()).called(1);
@@ -77,14 +80,13 @@ void main() {
       blocTest<SyncCubit, SyncState>(
         'emits offline state, starts listening, and does NOT call syncAll() when offline',
         setUp: () {
-          when(() => mockNetworkInfo.isConnected)
-              .thenAnswer((_) async => false);
+          when(
+            () => mockNetworkInfo.isConnected,
+          ).thenAnswer((_) async => false);
         },
         build: buildCubit,
         act: (cubit) => cubit.init(),
-        expect: () => const [
-          SyncState(isOnline: false),
-        ],
+        expect: () => const [SyncState(isOnline: false)],
         verify: (_) {
           verify(() => mockNetworkInfo.isConnected).called(1);
           verify(() => mockSyncService.startListening()).called(1);
@@ -97,8 +99,9 @@ void main() {
       blocTest<SyncCubit, SyncState>(
         'onStatusChanged and onSyncCompleted update status, errorMessage, clearError, and lastSyncedAt',
         setUp: () {
-          when(() => mockNetworkInfo.isConnected)
-              .thenAnswer((_) async => false);
+          when(
+            () => mockNetworkInfo.isConnected,
+          ).thenAnswer((_) async => false);
         },
         build: buildCubit,
         act: (cubit) async {
@@ -154,16 +157,127 @@ void main() {
               .having((s) => s.errorMessage, 'errorMessage', isNull),
         ],
       );
+
+      blocTest<SyncCubit, SyncState>(
+        'surfaces SyncService.lastErrorMessage when SyncStatus.error is emitted',
+        setUp: () {
+          when(
+            () => mockNetworkInfo.isConnected,
+          ).thenAnswer((_) async => true);
+          when(() => mockSyncService.lastErrorMessage).thenReturn(
+            'Sync failed (403): [42501] permission denied for table tasks',
+          );
+        },
+        build: buildCubit,
+        act: (cubit) async {
+          await cubit.init();
+          statusController.add(SyncStatus.error);
+          await Future<void>.delayed(Duration.zero);
+        },
+        expect: () => const [
+          SyncState(isOnline: true),
+          SyncState(
+            isOnline: true,
+            status: SyncStatus.error,
+            errorMessage:
+                'Sync failed (403): [42501] permission denied for table tasks',
+          ),
+        ],
+      );
     });
 
     group('triggerSync', () {
       blocTest<SyncCubit, SyncState>(
-        'calls syncService.syncAll()',
+        'calls syncService.syncAll(forceFullSync: true)',
         build: buildCubit,
         act: (cubit) => cubit.triggerSync(),
         expect: () => const <SyncState>[],
         verify: (_) {
-          verify(() => mockSyncService.syncAll()).called(1);
+          verify(() => mockSyncService.syncAll(forceFullSync: true)).called(1);
+        },
+      );
+    });
+
+    group('authentication gating', () {
+      test(
+        'init emits isAuthenticated=false and skips syncAll when checkAuthenticated returns false, then onAuthChanged(true) emits isAuthenticated=true and calls syncAll',
+        () async {
+          var isAuth = false;
+          when(() => mockNetworkInfo.isConnected).thenAnswer((_) async => true);
+
+          final cubit = SyncCubit(
+            syncService: mockSyncService,
+            networkInfo: mockNetworkInfo,
+            checkAuthenticated: () async => isAuth,
+          );
+          addTearDown(cubit.close);
+
+          final emitted = <SyncState>[];
+          final sub = cubit.stream.listen(emitted.add);
+          addTearDown(sub.cancel);
+
+          await cubit.init();
+          await pumpEventQueue();
+
+          expect(emitted, const [
+            SyncState(isOnline: true, isAuthenticated: false),
+          ]);
+          verifyNever(() => mockSyncService.syncAll());
+
+          isAuth = true;
+          await cubit.onAuthChanged(true);
+          await pumpEventQueue();
+
+          expect(emitted, const [
+            SyncState(isOnline: true, isAuthenticated: false),
+            SyncState(isOnline: true, isAuthenticated: true),
+          ]);
+          verify(() => mockSyncService.syncAll(forceFullSync: true)).called(1);
+        },
+      );
+    });
+
+    group('reset', () {
+      test(
+        'cancels stream subscriptions and emits default SyncState()',
+        () async {
+          when(
+            () => mockNetworkInfo.isConnected,
+          ).thenAnswer((_) async => false);
+
+          final cubit = buildCubit();
+          addTearDown(cubit.close);
+
+          final emitted = <SyncState>[];
+          final sub = cubit.stream.listen(emitted.add);
+          addTearDown(sub.cancel);
+
+          await cubit.init();
+          statusController.add(SyncStatus.error);
+          await pumpEventQueue();
+
+          expect(emitted, const [
+            SyncState(isOnline: false),
+            SyncState(
+              isOnline: false,
+              status: SyncStatus.error,
+              errorMessage: 'Sync failed. Will retry when online.',
+            ),
+          ]);
+
+          await cubit.reset();
+          await pumpEventQueue();
+
+          expect(cubit.state, const SyncState());
+          expect(emitted.last, const SyncState());
+
+          final countAfterReset = emitted.length;
+          connectivityController.add(false);
+          statusController.add(SyncStatus.syncing);
+          syncCompletedController.add(null);
+          await pumpEventQueue();
+
+          expect(emitted.length, countAfterReset);
         },
       );
     });

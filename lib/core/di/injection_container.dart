@@ -1,6 +1,8 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:get_it/get_it.dart';
+import 'package:path/path.dart' as p;
+import 'package:sqflite/sqflite.dart';
 
 import '../../features/auth/data/datasources/auth_local_datasource.dart';
 import '../../features/auth/data/repositories/auth_repository_impl.dart';
@@ -17,19 +19,42 @@ import '../network/dio_client.dart';
 import '../network/network_info.dart';
 import '../network/token_storage.dart';
 import '../routing/app_router.dart';
+import '../services/auth_deep_link_service.dart';
+import '../services/backup_service.dart';
+import '../services/home_widget_service.dart';
+import '../services/notification_service.dart';
 import '../sync/sync_service.dart';
+import '../theme/theme_cubit.dart';
 
 /// Global [GetIt] service locator instance.
 final sl = GetIt.instance;
 
 /// Registers all core, auth, task, and sync dependencies.
 Future<void> initDependencies() async {
-  // Core storage, database, and connectivity
+  // The mock store path is resolved lazily by MockRemoteInterceptor on
+  // first use, so startup does not block on a platform-path lookup.
+  Future<String?> mockStorePath() async {
+    try {
+      final dbPath = await databaseFactory.getDatabasesPath();
+      return p.join(dbPath, 'mock_remote_store.json');
+    } catch (_) {
+      return null;
+    }
+  }
+
   sl.registerLazySingleton<FlutterSecureStorage>(
     () => const FlutterSecureStorage(),
   );
   sl.registerLazySingleton<LocalDatabase>(() => LocalDatabase());
   sl.registerLazySingleton<NetworkInfo>(() => ConnectivityNetworkInfo());
+  sl.registerLazySingleton<NotificationService>(() => NotificationService());
+  sl.registerLazySingleton<HomeWidgetService>(
+    () => HomeWidgetService(localDatabase: sl<LocalDatabase>()),
+  );
+  sl.registerLazySingleton<BackupService>(() => const BackupService());
+  sl.registerFactory<ThemeCubit>(
+    () => ThemeCubit(localDatabase: sl<LocalDatabase>()),
+  );
 
   // Auth data source & TokenStorage abstraction
   sl.registerLazySingleton<AuthLocalDataSource>(
@@ -41,6 +66,7 @@ Future<void> initDependencies() async {
   sl.registerLazySingleton<DioClient>(
     () => DioClient(
       tokenStorage: sl<TokenStorage>(),
+      mockStoragePathProvider: mockStorePath,
       onSessionExpired: () {
         if (sl.isRegistered<AuthCubit>()) {
           sl<AuthCubit>().handleSessionExpired();
@@ -55,6 +81,10 @@ Future<void> initDependencies() async {
     () => AuthRepositoryImpl(
       dio: sl<Dio>(),
       localDataSource: sl<AuthLocalDataSource>(),
+      onUserChanged: (email) async {
+        sl<DioClient>().mockRemoteInterceptor?.setActiveUser(email);
+        await sl<LocalDatabase>().switchUser(email);
+      },
     ),
   );
   sl.registerLazySingleton<AuthCubit>(
@@ -63,13 +93,19 @@ Future<void> initDependencies() async {
   sl.registerLazySingleton<AppRouter>(
     () => AppRouter(authCubit: sl<AuthCubit>()),
   );
+  sl.registerLazySingleton<AuthDeepLinkService>(
+    () => AuthDeepLinkService(authCubit: sl<AuthCubit>()),
+  );
 
   // Tasks data sources & repository
   sl.registerLazySingleton<TaskLocalDataSource>(
     () => TaskLocalDataSourceImpl(sl<LocalDatabase>()),
   );
   sl.registerLazySingleton<TaskRemoteDataSource>(
-    () => TaskRemoteDataSourceImpl(sl<Dio>()),
+    () => TaskRemoteDataSourceImpl(
+      sl<Dio>(),
+      getUserId: () => sl<AuthLocalDataSource>().getUserId(),
+    ),
   );
   sl.registerLazySingleton<TaskRepository>(
     () => TaskRepositoryImpl(localDataSource: sl<TaskLocalDataSource>()),
@@ -81,6 +117,10 @@ Future<void> initDependencies() async {
       localDataSource: sl<TaskLocalDataSource>(),
       remoteDataSource: sl<TaskRemoteDataSource>(),
       networkInfo: sl<NetworkInfo>(),
+      canSync: () async {
+        final t = await sl<TokenStorage>().getAccessToken();
+        return t != null && t.isNotEmpty;
+      },
     ),
   );
 
@@ -89,12 +129,18 @@ Future<void> initDependencies() async {
     () => TasksCubit(
       taskRepository: sl<TaskRepository>(),
       syncService: sl<SyncService>(),
+      notificationService: sl<NotificationService>(),
+      homeWidgetService: sl<HomeWidgetService>(),
     ),
   );
   sl.registerFactory<SyncCubit>(
     () => SyncCubit(
       syncService: sl<SyncService>(),
       networkInfo: sl<NetworkInfo>(),
+      checkAuthenticated: () async {
+        final t = await sl<TokenStorage>().getAccessToken();
+        return t != null && t.isNotEmpty;
+      },
     ),
   );
 }

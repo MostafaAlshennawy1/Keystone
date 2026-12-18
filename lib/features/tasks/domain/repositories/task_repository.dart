@@ -10,9 +10,18 @@ abstract interface class TaskRepository {
   Future<({Failure? failure, TaskEntity? task})> createTask({
     required String title,
     String? description,
-    required TaskPriority priority,
+    TaskPriority priority = TaskPriority.medium,
     DateTime? dueDate,
+    TaskCategory category = TaskCategory.general,
+    TaskRecurrence recurrence = TaskRecurrence.none,
+    List<SubTask> subtasks = const [],
+    int? reminderMinutes,
   });
+
+  /// Creates many tasks (e.g. JSON import) with fresh ids in one batch write.
+  Future<({Failure? failure, List<TaskEntity>? tasks})> createTasks(
+    List<TaskEntity> tasks,
+  );
 
   Future<({Failure? failure, TaskEntity? task})> updateTask(TaskEntity task);
 

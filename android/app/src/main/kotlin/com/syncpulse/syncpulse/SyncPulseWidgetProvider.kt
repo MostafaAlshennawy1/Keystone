@@ -1,0 +1,162 @@
+package com.syncpulse.syncpulse
+
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.database.sqlite.SQLiteDatabase
+import android.widget.RemoteViews
+import java.io.File
+
+/**
+ * Android home-screen widget showing the open tasks from the same SQLite
+ * database the Flutter app uses. The Dart side tells us which per-user
+ * database file is active through the `syncpulse/home_widget` channel and
+ * calls [triggerUpdate] after task changes; the system also calls
+ * [onUpdate] periodically (see res/xml/syncpulse_widget_info.xml).
+ */
+class SyncPulseWidgetProvider : AppWidgetProvider() {
+
+    override fun onUpdate(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetIds: IntArray
+    ) {
+        for (appWidgetId in appWidgetIds) {
+            updateWidget(context, appWidgetManager, appWidgetId)
+        }
+    }
+
+    companion object {
+        const val CHANNEL_NAME = "syncpulse/home_widget"
+        private const val PREFS_NAME = "syncpulse_widget"
+        private const val KEY_DATABASE_NAME = "databaseName"
+        private const val DEFAULT_DATABASE_NAME = "syncpulse.db"
+        private const val MAX_TASKS_SHOWN = 5
+
+        /** Broadcasts an update to every placed widget instance. */
+        fun triggerUpdate(context: Context) {
+            val manager = AppWidgetManager.getInstance(context)
+            val component = ComponentName(context, SyncPulseWidgetProvider::class.java)
+            val ids = manager.getAppWidgetIds(component)
+            if (ids.isEmpty()) return
+            val intent = Intent(context, SyncPulseWidgetProvider::class.java).apply {
+                action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+            }
+            context.sendBroadcast(intent)
+        }
+
+        fun saveActiveDatabase(context: Context, databaseName: String?) {
+            if (databaseName.isNullOrEmpty()) return
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_DATABASE_NAME, databaseName)
+                .apply()
+        }
+
+        private fun updateWidget(
+            context: Context,
+            appWidgetManager: AppWidgetManager,
+            appWidgetId: Int
+        ) {
+            val (header, body) = loadSummary(context)
+            val views = RemoteViews(context.packageName, R.layout.widget_syncpulse)
+            views.setTextViewText(R.id.widget_header, header)
+            views.setTextViewText(R.id.widget_body, body)
+
+            val openIntent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+            }
+            val pendingIntent = PendingIntent.getActivity(
+                context,
+                0,
+                openIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            views.setOnClickPendingIntent(R.id.widget_root, pendingIntent)
+
+            appWidgetManager.updateAppWidget(appWidgetId, views)
+        }
+
+        private fun loadSummary(context: Context): Pair<String, String> {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val dbName = prefs.getString(KEY_DATABASE_NAME, null) ?: DEFAULT_DATABASE_NAME
+            val file = findDatabaseFile(context, dbName)
+                ?: return "SyncPulse" to "Open SyncPulse to load your tasks"
+
+            // OPEN_READWRITE (not READONLY): the app database runs in WAL
+            // mode, and a read-only open from another process can fail or
+            // miss the latest -wal contents.
+            var db: SQLiteDatabase? = null
+            try {
+                db = SQLiteDatabase.openDatabase(
+                    file.absolutePath, null, SQLiteDatabase.OPEN_READWRITE
+                )
+
+                var openCount = 0
+                db.rawQuery(
+                    "SELECT COUNT(*) FROM tasks WHERE is_deleted = 0 AND is_completed = 0",
+                    null
+                ).use { cursor ->
+                    if (cursor.moveToFirst()) openCount = cursor.getInt(0)
+                }
+
+                val lines = mutableListOf<String>()
+                db.rawQuery(
+                    """
+                    SELECT title, is_completed, due_date FROM tasks
+                    WHERE is_deleted = 0
+                    ORDER BY is_completed ASC, due_date IS NULL ASC, due_date ASC, updated_at DESC
+                    LIMIT $MAX_TASKS_SHOWN
+                    """.trimIndent(),
+                    null
+                ).use { cursor ->
+                    while (cursor.moveToNext()) {
+                        val done = cursor.getInt(1) == 1
+                        val title = cursor.getString(0) ?: ""
+                        val due = cursor.getString(2)
+                        val dueLabel = if (due != null && due.length >= 10) {
+                            " · ${due.substring(5, 10)}"
+                        } else {
+                            ""
+                        }
+                        val marker = if (done) "[x]" else "[ ]"
+                        lines.add("$marker ${title.take(36)}$dueLabel")
+                    }
+                }
+
+                val header = if (openCount > 0) "SyncPulse · $openCount open" else "SyncPulse"
+                val body = if (lines.isEmpty()) "No active tasks" else lines.joinToString("\n")
+                return header to body
+            } catch (e: Exception) {
+                return "SyncPulse" to "Open SyncPulse to load your tasks"
+            } finally {
+                db?.close()
+            }
+        }
+
+        private fun findDatabaseFile(context: Context, dbName: String): File? {
+            val appDir = context.filesDir.parentFile
+            val candidates = listOf(
+                context.getDatabasePath(dbName),
+                File(appDir, "databases/$dbName"),
+                File(appDir, "app_flutter/$dbName")
+            )
+            candidates.firstOrNull { it.exists() }?.let { return it }
+
+            // Fallback: newest SyncPulse database in the usual locations
+            // (covers a per-user database we were not told about).
+            val dirs = listOf(
+                File(appDir, "databases"),
+                File(appDir, "app_flutter")
+            )
+            return dirs.asSequence()
+                .flatMap { dir -> dir.listFiles()?.asSequence() ?: emptySequence() }
+                .filter { it.name.startsWith("syncpulse") && it.name.endsWith(".db") }
+                .maxByOrNull { it.lastModified() }
+        }
+    }
+}

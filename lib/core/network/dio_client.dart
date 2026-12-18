@@ -12,18 +12,27 @@ import 'token_storage.dart';
 class DioClient {
   DioClient({
     required TokenStorage tokenStorage,
-    bool useMockRemote = ApiConstants.useMockRemote,
+    bool? useMockRemote,
     MockRemoteInterceptor? mockRemoteInterceptor,
+    String? mockStoragePath,
+    Future<String?> Function()? mockStoragePathProvider,
     void Function()? onSessionExpired,
-  }) : _mockRemoteInterceptor = mockRemoteInterceptor ??
-            (useMockRemote ? MockRemoteInterceptor() : null) {
+  }) : _mockRemoteInterceptor =
+           mockRemoteInterceptor ??
+           ((useMockRemote ?? ApiConstants.useMockRemote)
+               ? MockRemoteInterceptor(
+                   storageFilePath: mockStoragePath,
+                   storagePathProvider: mockStoragePathProvider,
+                 )
+               : null) {
     final baseOptions = BaseOptions(
       baseUrl: ApiConstants.baseUrl,
       connectTimeout: ApiConstants.connectTimeout,
       receiveTimeout: ApiConstants.receiveTimeout,
-      headers: const {
+      headers: {
         'Content-Type': 'application/json',
         'Accept': 'application/json',
+        if (ApiConstants.useSupabase) 'apikey': ApiConstants.supabaseAnonKey,
       },
     );
 

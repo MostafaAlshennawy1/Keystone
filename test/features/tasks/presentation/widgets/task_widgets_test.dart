@@ -4,26 +4,20 @@ import 'package:intl/intl.dart';
 import 'package:syncpulse/core/sync/sync_service.dart';
 import 'package:syncpulse/features/tasks/domain/entities/task_entity.dart';
 import 'package:syncpulse/features/tasks/presentation/cubit/sync_state.dart';
+import 'package:syncpulse/features/tasks/presentation/widgets/calendar_agenda_view.dart';
 import 'package:syncpulse/features/tasks/presentation/widgets/sync_status_banner.dart';
 import 'package:syncpulse/features/tasks/presentation/widgets/task_card.dart';
 
 void main() {
   Widget wrapWithApp(Widget child) {
-    return MaterialApp(
-      home: Scaffold(
-        body: child,
-      ),
-    );
+    return MaterialApp(home: Scaffold(body: child));
   }
 
   group('TaskCard', () {
     final dueDate = DateTime.utc(2026, 6, 15, 12, 0);
     final formattedDueDate = DateFormat.yMMMd().format(dueDate.toLocal());
 
-    TaskEntity buildTask({
-      bool isCompleted = false,
-      bool isSynced = false,
-    }) {
+    TaskEntity buildTask({bool isCompleted = false, bool isSynced = false}) {
       return TaskEntity(
         id: 'task-1',
         title: 'Prepare release notes',
@@ -60,8 +54,9 @@ void main() {
       },
     );
 
-    testWidgets('displays cloud_done_outlined when isSynced is true',
-        (tester) async {
+    testWidgets('displays cloud_done_outlined when isSynced is true', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         wrapWithApp(
           TaskCard(
@@ -77,8 +72,9 @@ void main() {
       expect(find.byIcon(Icons.cloud_upload_outlined), findsNothing);
     });
 
-    testWidgets('invokes onToggleComplete, onTap, and onDelete callbacks',
-        (tester) async {
+    testWidgets('invokes onToggleComplete, onTap, and onDelete callbacks', (
+      tester,
+    ) async {
       var toggleCount = 0;
       var tapCount = 0;
       var deleteCount = 0;
@@ -112,16 +108,11 @@ void main() {
     testWidgets('displays offline message when !isOnline', (tester) async {
       await tester.pumpWidget(
         wrapWithApp(
-          const SyncStatusBanner(
-            syncState: SyncState(isOnline: false),
-          ),
+          const SyncStatusBanner(syncState: SyncState(isOnline: false)),
         ),
       );
 
-      expect(
-        find.text('Offline Mode — Changes saved locally'),
-        findsOneWidget,
-      );
+      expect(find.text('Offline Mode — Changes saved locally'), findsOneWidget);
     });
 
     testWidgets(
@@ -130,10 +121,7 @@ void main() {
         await tester.pumpWidget(
           wrapWithApp(
             const SyncStatusBanner(
-              syncState: SyncState(
-                isOnline: true,
-                status: SyncStatus.syncing,
-              ),
+              syncState: SyncState(isOnline: true, status: SyncStatus.syncing),
             ),
           ),
         );
@@ -168,20 +156,82 @@ void main() {
       },
     );
 
-    testWidgets('displays All changes synced when idle and online',
-        (tester) async {
+    testWidgets('displays All changes synced when idle and online', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         wrapWithApp(
           const SyncStatusBanner(
-            syncState: SyncState(
-              isOnline: true,
-              status: SyncStatus.idle,
-            ),
+            syncState: SyncState(isOnline: true, status: SyncStatus.idle),
           ),
         ),
       );
 
       expect(find.text('All changes synced'), findsOneWidget);
+    });
+
+    testWidgets(
+      'displays local mode message and invokes onSignIn when isAuthenticated is false',
+      (tester) async {
+        var signInTapped = false;
+
+        await tester.pumpWidget(
+          wrapWithApp(
+            SyncStatusBanner(
+              syncState: const SyncState(
+                isOnline: true,
+                isAuthenticated: false,
+                status: SyncStatus.idle,
+              ),
+              onSignIn: () => signInTapped = true,
+            ),
+          ),
+        );
+
+        expect(find.text('Local mode — Sign in to cloud sync'), findsOneWidget);
+        expect(find.text('Sign in'), findsOneWidget);
+
+        await tester.tap(find.text('Sign in'));
+        await tester.pump();
+        expect(signInTapped, isTrue);
+      },
+    );
+  });
+
+  group('CalendarAgendaView (sliver)', () {
+    testWidgets('renders day strip and tasks inside a CustomScrollView', (
+      tester,
+    ) async {
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day, 9);
+      final task = TaskEntity(
+        id: 'agenda-1',
+        title: 'Agenda today task',
+        dueDate: today,
+        updatedAt: today,
+      );
+
+      await tester.pumpWidget(
+        wrapWithApp(
+          CustomScrollView(
+            slivers: [
+              SliverPadding(
+                padding: const EdgeInsets.all(16),
+                sliver: CalendarAgendaView(
+                  tasks: [task],
+                  onToggleComplete: (_) {},
+                  onTapTask: (_) {},
+                  onDeleteTask: (_) {},
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('Agenda today task'), findsOneWidget);
+      expect(find.textContaining('Unscheduled (0)'), findsWidgets);
     });
   });
 }

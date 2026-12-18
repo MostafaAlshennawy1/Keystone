@@ -11,12 +11,15 @@ class SyncCubit extends Cubit<SyncState> {
   SyncCubit({
     required SyncService syncService,
     required NetworkInfo networkInfo,
-  })  : _syncService = syncService,
-        _networkInfo = networkInfo,
-        super(const SyncState());
+    Future<bool> Function()? checkAuthenticated,
+  }) : _syncService = syncService,
+       _networkInfo = networkInfo,
+       _checkAuthenticated = checkAuthenticated,
+       super(const SyncState());
 
   final SyncService _syncService;
   final NetworkInfo _networkInfo;
+  final Future<bool> Function()? _checkAuthenticated;
 
   StreamSubscription<bool>? _connectivitySubscription;
   StreamSubscription<SyncStatus>? _statusSubscription;
@@ -26,55 +29,87 @@ class SyncCubit extends Cubit<SyncState> {
   /// reconnect, and triggers an initial sync if online.
   Future<void> init() async {
     final isOnline = await _networkInfo.isConnected;
+    final isAuth = _checkAuthenticated != null
+        ? await _checkAuthenticated()
+        : true;
     if (isClosed) return;
 
-    emit(state.copyWith(isOnline: isOnline));
+    emit(state.copyWith(isOnline: isOnline, isAuthenticated: isAuth));
 
-    _connectivitySubscription ??= _networkInfo.onStatusChange.listen(
-      (connected) {
-        if (isClosed) return;
-        emit(state.copyWith(isOnline: connected));
-      },
-    );
+    _connectivitySubscription ??= _networkInfo.onStatusChange.listen((
+      connected,
+    ) {
+      if (isClosed) return;
+      emit(state.copyWith(isOnline: connected));
+    });
 
-    _statusSubscription ??= _syncService.onStatusChanged.listen(
-      (status) {
-        if (isClosed) return;
-        if (status == SyncStatus.error) {
-          emit(
-            state.copyWith(
-              status: status,
-              errorMessage: 'Sync failed. Will retry when online.',
-            ),
-          );
-        } else if (status == SyncStatus.syncing) {
-          emit(state.copyWith(status: status, clearError: true));
-        } else {
-          emit(state.copyWith(status: status));
-        }
-      },
-    );
+    _statusSubscription ??= _syncService.onStatusChanged.listen((status) {
+      if (isClosed) return;
+      if (status == SyncStatus.error) {
+        final detail = _syncService.lastErrorMessage?.trim();
+        emit(
+          state.copyWith(
+            status: status,
+            errorMessage: (detail != null && detail.isNotEmpty)
+                ? detail
+                : 'Sync failed. Will retry when online.',
+          ),
+        );
+      } else if (status == SyncStatus.syncing) {
+        emit(state.copyWith(status: status, clearError: true));
+      } else {
+        emit(state.copyWith(status: status));
+      }
+    });
 
     _syncCompletedSubscription ??= _syncService.onSyncCompleted.listen((_) {
       if (isClosed) return;
       emit(
-        state.copyWith(
-          lastSyncedAt: DateTime.now().toUtc(),
-          clearError: true,
-        ),
+        state.copyWith(lastSyncedAt: DateTime.now().toUtc(), clearError: true),
       );
     });
 
     _syncService.startListening();
 
-    if (isOnline) {
+    if (isOnline && isAuth) {
       unawaited(_syncService.syncAll());
+    }
+  }
+
+  /// Updates authentication state and triggers sync when online and signed in.
+  Future<void> onAuthChanged(bool isAuthenticated) async {
+    if (isClosed) return;
+    emit(state.copyWith(isAuthenticated: isAuthenticated, clearError: true));
+    if (isAuthenticated && state.isOnline) {
+      await triggerSync();
     }
   }
 
   /// Manually triggers a full synchronization cycle.
   Future<void> triggerSync() async {
-    await _syncService.syncAll();
+    if (_checkAuthenticated != null) {
+      final isAuth = await _checkAuthenticated();
+      if (isClosed) return;
+      if (!isAuth) {
+        emit(state.copyWith(isAuthenticated: false));
+        return;
+      }
+    }
+    // Manual syncs pull a full snapshot so remotely deleted tasks reconcile.
+    await _syncService.syncAll(forceFullSync: true);
+  }
+
+  /// Cancels active listeners and resets sync state back to defaults.
+  Future<void> reset() async {
+    await _connectivitySubscription?.cancel();
+    _connectivitySubscription = null;
+    await _statusSubscription?.cancel();
+    _statusSubscription = null;
+    await _syncCompletedSubscription?.cancel();
+    _syncCompletedSubscription = null;
+    if (!isClosed) {
+      emit(const SyncState());
+    }
   }
 
   @override

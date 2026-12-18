@@ -12,11 +12,9 @@ import '../models/task_model.dart';
 /// Writes mark `isSynced: false` and stamp UTC `updatedAt` timestamps so the
 /// sync engine can push pending changes independently.
 class TaskRepositoryImpl implements TaskRepository {
-  TaskRepositoryImpl({
-    required TaskLocalDataSource localDataSource,
-    Uuid? uuid,
-  })  : _localDataSource = localDataSource,
-        _uuid = uuid ?? const Uuid();
+  TaskRepositoryImpl({required TaskLocalDataSource localDataSource, Uuid? uuid})
+    : _localDataSource = localDataSource,
+      _uuid = uuid ?? const Uuid();
 
   final TaskLocalDataSource _localDataSource;
   final Uuid _uuid;
@@ -51,25 +49,67 @@ class TaskRepositoryImpl implements TaskRepository {
   Future<({Failure? failure, TaskEntity? task})> createTask({
     required String title,
     String? description,
-    required TaskPriority priority,
+    TaskPriority priority = TaskPriority.medium,
     DateTime? dueDate,
+    TaskCategory category = TaskCategory.general,
+    TaskRecurrence recurrence = TaskRecurrence.none,
+    List<SubTask> subtasks = const [],
+    int? reminderMinutes,
   }) async {
     try {
       final task = TaskModel(
         id: _uuid.v4(),
-        title: title,
-        description: description,
+        title: title.trim(),
+        description: description?.trim(),
         priority: priority,
         dueDate: dueDate?.toUtc(),
         isCompleted: false,
         isSynced: false,
         isDeleted: false,
         updatedAt: DateTime.now().toUtc(),
+        category: category,
+        recurrence: recurrence,
+        subtasks: subtasks,
+        reminderMinutes: reminderMinutes,
       );
       await _localDataSource.upsertTask(task);
       return (failure: null, task: task.toEntity());
     } on CacheException catch (e) {
       return (failure: CacheFailure(message: e.message), task: null);
+    }
+  }
+
+  @override
+  Future<({Failure? failure, List<TaskEntity>? tasks})> createTasks(
+    List<TaskEntity> tasks,
+  ) async {
+    try {
+      final now = DateTime.now().toUtc();
+      final models = [
+        for (final source in tasks)
+          TaskModel(
+            id: _uuid.v4(),
+            title: source.title.trim(),
+            description: source.description?.trim(),
+            priority: source.priority,
+            dueDate: source.dueDate?.toUtc(),
+            isCompleted: false,
+            isSynced: false,
+            isDeleted: false,
+            updatedAt: now,
+            category: source.category,
+            recurrence: source.recurrence,
+            subtasks: source.subtasks,
+            reminderMinutes: source.reminderMinutes,
+          ),
+      ];
+      await _localDataSource.upsertTasks(models);
+      return (
+        failure: null,
+        tasks: models.map((model) => model.toEntity()).toList(),
+      );
+    } on CacheException catch (e) {
+      return (failure: CacheFailure(message: e.message), tasks: null);
     }
   }
 
@@ -104,15 +144,67 @@ class TaskRepositoryImpl implements TaskRepository {
         );
       }
 
+      final now = DateTime.now().toUtc();
+      final completing = !existing.isCompleted;
       final updated = existing.copyWith(
-        isCompleted: !existing.isCompleted,
+        isCompleted: completing,
         isSynced: false,
-        updatedAt: DateTime.now().toUtc(),
+        updatedAt: now,
+        completedAt: completing ? now : null,
+        clearCompletedAt: !completing,
       );
       await _localDataSource.upsertTask(updated);
+
+      if (completing && existing.recurrence != TaskRecurrence.none) {
+        final baseDate = (existing.dueDate ?? now).toLocal();
+        final nextDate = _nextOccurrence(baseDate, existing.recurrence).toUtc();
+        final nextTask = TaskModel(
+          id: _uuid.v4(),
+          title: existing.title,
+          description: existing.description,
+          priority: existing.priority,
+          dueDate: nextDate,
+          isCompleted: false,
+          isSynced: false,
+          isDeleted: false,
+          updatedAt: now,
+          category: existing.category,
+          recurrence: existing.recurrence,
+          subtasks: existing.subtasks
+              .map((s) => s.copyWith(isCompleted: false))
+              .toList(),
+          reminderMinutes: existing.reminderMinutes,
+        );
+        await _localDataSource.upsertTask(nextTask);
+      }
+
       return (failure: null, task: updated.toEntity());
     } on CacheException catch (e) {
       return (failure: CacheFailure(message: e.message), task: null);
+    }
+  }
+
+  DateTime _nextOccurrence(DateTime base, TaskRecurrence recurrence) {
+    switch (recurrence) {
+      case TaskRecurrence.daily:
+        return base.add(const Duration(days: 1));
+      case TaskRecurrence.weekly:
+        return base.add(const Duration(days: 7));
+      case TaskRecurrence.monthly:
+        final nextMonth = base.month == 12 ? 1 : base.month + 1;
+        final nextYear = base.month == 12 ? base.year + 1 : base.year;
+        final lastDay = DateTime(nextYear, nextMonth + 1, 0).day;
+        final clampedDay = base.day > lastDay ? lastDay : base.day;
+        return DateTime(
+          nextYear,
+          nextMonth,
+          clampedDay,
+          base.hour,
+          base.minute,
+          base.second,
+        );
+      case TaskRecurrence.none:
+        return base;
     }
   }
 

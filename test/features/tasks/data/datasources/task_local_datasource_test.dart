@@ -52,42 +52,44 @@ void main() {
   });
 
   group('TaskLocalDataSourceImpl', () {
-    test('upsertTask inserts/updates and getActiveTasks excludes soft-deleted',
-        () async {
-      final activeLow = makeTask(
-        id: 'active-1',
-        title: 'Active 1',
-        priority: TaskPriority.low,
-        isDeleted: false,
-      );
-      final activeHigh = makeTask(
-        id: 'active-2',
-        title: 'Active 2',
-        priority: TaskPriority.high,
-        isDeleted: false,
-      );
-      final deleted = makeTask(
-        id: 'deleted-1',
-        title: 'Deleted',
-        isDeleted: true,
-      );
+    test(
+      'upsertTask inserts/updates and getActiveTasks excludes soft-deleted',
+      () async {
+        final activeLow = makeTask(
+          id: 'active-1',
+          title: 'Active 1',
+          priority: TaskPriority.low,
+          isDeleted: false,
+        );
+        final activeHigh = makeTask(
+          id: 'active-2',
+          title: 'Active 2',
+          priority: TaskPriority.high,
+          isDeleted: false,
+        );
+        final deleted = makeTask(
+          id: 'deleted-1',
+          title: 'Deleted',
+          isDeleted: true,
+        );
 
-      await dataSource.upsertTask(activeLow);
-      await dataSource.upsertTask(activeHigh);
-      await dataSource.upsertTask(deleted);
+        await dataSource.upsertTask(activeLow);
+        await dataSource.upsertTask(activeHigh);
+        await dataSource.upsertTask(deleted);
 
-      final activeTasks = await dataSource.getActiveTasks();
+        final activeTasks = await dataSource.getActiveTasks();
 
-      expect(activeTasks.map((t) => t.id), ['active-2', 'active-1']);
-      expect(activeTasks.any((t) => t.id == 'deleted-1'), isFalse);
+        expect(activeTasks.map((t) => t.id), ['active-2', 'active-1']);
+        expect(activeTasks.any((t) => t.id == 'deleted-1'), isFalse);
 
-      // Verify upsert replaces existing row cleanly.
-      await dataSource.upsertTask(
-        activeLow.copyWith(title: 'Updated Active 1'),
-      );
-      final updated = await dataSource.getTaskById('active-1');
-      expect(updated?.title, 'Updated Active 1');
-    });
+        // Verify upsert replaces existing row cleanly.
+        await dataSource.upsertTask(
+          activeLow.copyWith(title: 'Updated Active 1'),
+        );
+        final updated = await dataSource.getTaskById('active-1');
+        expect(updated?.title, 'Updated Active 1');
+      },
+    );
 
     test('markSoftDeleted sets is_deleted = 1 and is_synced = 0', () async {
       final task = makeTask(
@@ -142,10 +144,28 @@ void main() {
 
       final pending = await dataSource.getPendingSyncTasks();
 
-      expect(
-        pending.map((t) => t.id),
-        ['pending-active', 'pending-deleted'],
-      );
+      expect(pending.map((t) => t.id), ['pending-active', 'pending-deleted']);
+    });
+
+    test('batch writes and sync watermark round-trip', () async {
+      await dataSource.upsertTasks([
+        makeTask(id: 'batch-1'),
+        makeTask(id: 'batch-2'),
+        makeTask(id: 'batch-3'),
+      ]);
+
+      await dataSource.markAsSyncedBatch(['batch-1', 'batch-2']);
+      expect((await dataSource.getTaskById('batch-1'))?.isSynced, isTrue);
+      expect((await dataSource.getTaskById('batch-2'))?.isSynced, isTrue);
+      expect((await dataSource.getTaskById('batch-3'))?.isSynced, isFalse);
+
+      await dataSource.hardDeleteTasks(['batch-3']);
+      expect(await dataSource.getTaskById('batch-3'), isNull);
+
+      expect(await dataSource.getLastSyncAt(), isNull);
+      final watermark = DateTime.utc(2026, 1, 15, 10, 30);
+      await dataSource.setLastSyncAt(watermark);
+      expect(await dataSource.getLastSyncAt(), watermark);
     });
 
     group('reconcileRemoteTasks', () {
@@ -165,86 +185,90 @@ void main() {
         expect(fetched.isSynced, isTrue);
       });
 
-      test('overwrites local synced task when remote updatedAt is newer',
-          () async {
-        final localSynced = makeTask(
-          id: 'synced-1',
-          title: 'Old Local Title',
-          isSynced: true,
-          updatedAt: DateTime.utc(2026, 1, 10, 12, 0),
-        );
-        await dataSource.upsertTask(localSynced);
+      test(
+        'overwrites local synced task when remote updatedAt is newer',
+        () async {
+          final localSynced = makeTask(
+            id: 'synced-1',
+            title: 'Old Local Title',
+            isSynced: true,
+            updatedAt: DateTime.utc(2026, 1, 10, 12, 0),
+          );
+          await dataSource.upsertTask(localSynced);
 
-        final newerRemote = makeTask(
-          id: 'synced-1',
-          title: 'New Remote Title',
-          isCompleted: true,
-          isSynced: true,
-          updatedAt: DateTime.utc(2026, 1, 10, 12, 5),
-        );
+          final newerRemote = makeTask(
+            id: 'synced-1',
+            title: 'New Remote Title',
+            isCompleted: true,
+            isSynced: true,
+            updatedAt: DateTime.utc(2026, 1, 10, 12, 5),
+          );
 
-        await dataSource.reconcileRemoteTasks([newerRemote]);
+          await dataSource.reconcileRemoteTasks([newerRemote]);
 
-        final fetched = await dataSource.getTaskById('synced-1');
-        expect(fetched?.title, 'New Remote Title');
-        expect(fetched?.isCompleted, isTrue);
-        expect(fetched?.updatedAt, newerRemote.updatedAt);
-      });
+          final fetched = await dataSource.getTaskById('synced-1');
+          expect(fetched?.title, 'New Remote Title');
+          expect(fetched?.isCompleted, isTrue);
+          expect(fetched?.updatedAt, newerRemote.updatedAt);
+        },
+      );
 
       test(
-          'does NOT overwrite local synced task when remote updatedAt is older or equal',
-          () async {
-        final localSynced = makeTask(
-          id: 'synced-2',
-          title: 'Current Local Title',
-          isSynced: true,
-          updatedAt: DateTime.utc(2026, 1, 10, 12, 0),
-        );
-        await dataSource.upsertTask(localSynced);
+        'does NOT overwrite local synced task when remote updatedAt is older or equal',
+        () async {
+          final localSynced = makeTask(
+            id: 'synced-2',
+            title: 'Current Local Title',
+            isSynced: true,
+            updatedAt: DateTime.utc(2026, 1, 10, 12, 0),
+          );
+          await dataSource.upsertTask(localSynced);
 
-        final olderRemote = makeTask(
-          id: 'synced-2',
-          title: 'Stale Remote Title',
-          isSynced: true,
-          updatedAt: DateTime.utc(2026, 1, 10, 11, 59),
-        );
+          final olderRemote = makeTask(
+            id: 'synced-2',
+            title: 'Stale Remote Title',
+            isSynced: true,
+            updatedAt: DateTime.utc(2026, 1, 10, 11, 59),
+          );
 
-        await dataSource.reconcileRemoteTasks([olderRemote]);
+          await dataSource.reconcileRemoteTasks([olderRemote]);
 
-        final fetched = await dataSource.getTaskById('synced-2');
-        expect(fetched?.title, 'Current Local Title');
-        expect(fetched?.updatedAt, localSynced.updatedAt);
-      });
+          final fetched = await dataSource.getTaskById('synced-2');
+          expect(fetched?.title, 'Current Local Title');
+          expect(fetched?.updatedAt, localSynced.updatedAt);
+        },
+      );
 
       test(
-          'NEVER overwrites local unsynced task (isSynced == false) even when remote updatedAt is newer',
-          () async {
-        final localUnsynced = makeTask(
-          id: 'unsynced-1',
-          title: 'Offline User Edit',
-          isCompleted: true,
-          isSynced: false,
-          updatedAt: DateTime.utc(2026, 1, 10, 10, 0),
-        );
-        await dataSource.upsertTask(localUnsynced);
+        'NEVER overwrites local unsynced task (isSynced == false) even when remote updatedAt is newer',
+        () async {
+          final localUnsynced = makeTask(
+            id: 'unsynced-1',
+            title: 'Offline User Edit',
+            isCompleted: true,
+            isSynced: false,
+            updatedAt: DateTime.utc(2026, 1, 10, 10, 0),
+          );
+          await dataSource.upsertTask(localUnsynced);
 
-        final muchNewerRemote = makeTask(
-          id: 'unsynced-1',
-          title: 'Remote Overwrite Attempt',
-          isCompleted: false,
-          isSynced: true,
-          updatedAt: DateTime.utc(2026, 1, 11, 23, 59),
-        );
+          final muchNewerRemote = makeTask(
+            id: 'unsynced-1',
+            title: 'Remote Overwrite Attempt',
+            isCompleted: false,
+            isSynced: true,
+            updatedAt: DateTime.utc(2026, 1, 11, 23, 59),
+          );
 
-        await dataSource.reconcileRemoteTasks([muchNewerRemote]);
+          await dataSource.reconcileRemoteTasks([muchNewerRemote]);
 
-        final fetched = await dataSource.getTaskById('unsynced-1');
-        expect(fetched, isNotNull);
-        expect(fetched!.title, 'Offline User Edit');
-        expect(fetched.isCompleted, isTrue);
-        expect(fetched.isSynced, isFalse);
-        expect(fetched.updatedAt, localUnsynced.updatedAt);
-      });
+          final fetched = await dataSource.getTaskById('unsynced-1');
+          expect(fetched, isNotNull);
+          expect(fetched!.title, 'Offline User Edit');
+          expect(fetched.isCompleted, isTrue);
+          expect(fetched.isSynced, isFalse);
+          expect(fetched.updatedAt, localUnsynced.updatedAt);
+        },
+      );
     });
   });
 }

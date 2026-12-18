@@ -6,11 +6,13 @@ import 'package:go_router/go_router.dart';
 import '../../features/auth/presentation/cubit/auth_cubit.dart';
 import '../../features/auth/presentation/cubit/auth_state.dart';
 import '../../features/auth/presentation/pages/login_page.dart';
+import '../../features/auth/presentation/pages/splash_page.dart';
 import '../../features/tasks/presentation/pages/task_detail_page.dart';
 import '../../features/tasks/presentation/pages/tasks_home_page.dart';
 
 /// Route path constants.
 abstract final class AppRoutes {
+  static const String splash = '/splash';
   static const String login = '/login';
   static const String home = '/';
   static const String taskDetailsPattern = '/tasks/:id';
@@ -22,13 +24,19 @@ abstract final class AppRoutes {
 /// [GoRouter] re-evaluates `redirect` whenever auth state changes.
 class GoRouterRefreshStream extends ChangeNotifier {
   GoRouterRefreshStream(Stream<dynamic> stream) {
-    _subscription = stream.asBroadcastStream().listen((_) => notifyListeners());
+    _subscription = stream.listen((_) {
+      if (!_disposed) {
+        notifyListeners();
+      }
+    });
   }
 
   late final StreamSubscription<dynamic> _subscription;
+  bool _disposed = false;
 
   @override
   void dispose() {
+    _disposed = true;
     _subscription.cancel();
     super.dispose();
   }
@@ -40,10 +48,14 @@ class AppRouter {
       : _authCubit = authCubit,
         _refreshListenable = GoRouterRefreshStream(authCubit.stream) {
     router = GoRouter(
-      initialLocation: AppRoutes.home,
+      initialLocation: AppRoutes.splash,
       refreshListenable: _refreshListenable,
       redirect: _redirect,
       routes: [
+        GoRoute(
+          path: AppRoutes.splash,
+          builder: (context, state) => const SplashPage(),
+        ),
         GoRoute(
           path: AppRoutes.login,
           builder: (context, state) => const LoginPage(),
@@ -67,21 +79,17 @@ class AppRouter {
   late final GoRouter router;
 
   String? _redirect(BuildContext context, GoRouterState state) {
-    final onLogin = state.matchedLocation == AppRoutes.login;
-
-    switch (_authCubit.state) {
-      // Session not resolved yet (or an operation is in flight): stay put.
-      // The splash/initial frame will be redirected once a definitive state
-      // is emitted via refreshListenable.
-      case AuthInitial():
-      case AuthLoading():
-        return null;
-      case AuthUnauthenticated():
-      case AuthError():
-        return onLogin ? null : AppRoutes.login;
-      case AuthAuthenticated():
-        return onLogin ? AppRoutes.home : null;
+    final loc = state.matchedLocation;
+    final authState = _authCubit.state;
+    if (authState is AuthInitial) {
+      return loc == AppRoutes.splash ? null : AppRoutes.splash;
     }
+    if (authState is AuthAuthenticated) {
+      return (loc == AppRoutes.login || loc == AppRoutes.splash)
+          ? AppRoutes.home
+          : null;
+    }
+    return loc == AppRoutes.login ? null : AppRoutes.login;
   }
 
   void dispose() {

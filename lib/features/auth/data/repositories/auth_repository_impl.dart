@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 
 import '../../../../core/constants/api_constants.dart';
@@ -14,14 +16,17 @@ class AuthRepositoryImpl implements AuthRepository {
   AuthRepositoryImpl({
     required Dio dio,
     required AuthLocalDataSource localDataSource,
-  })  : _dio = dio,
-        _local = localDataSource;
+    Future<void> Function(String? email)? onUserChanged,
+  }) : _dio = dio,
+       _local = localDataSource,
+       _onUserChanged = onUserChanged;
 
   /// Used when a token exists but no email was persisted (legacy sessions).
   static const String fallbackEmail = 'user@syncpulse.local';
 
   final Dio _dio;
   final AuthLocalDataSource _local;
+  final Future<void> Function(String? email)? _onUserChanged;
 
   @override
   Future<({Failure? failure, String? email})> login({
@@ -29,19 +34,23 @@ class AuthRepositoryImpl implements AuthRepository {
     required String password,
   }) async {
     try {
+      final normalizedEmail = email.trim();
+      final endpoint = ApiConstants.useSupabase
+          ? ApiConstants.supabaseSignInEndpoint
+          : ApiConstants.loginEndpoint;
+
       final response = await _dio.post<Map<String, dynamic>>(
-        ApiConstants.loginEndpoint,
-        data: {'email': email, 'password': password},
+        endpoint,
+        data: {'email': normalizedEmail, 'password': password},
       );
 
       final data = response.data;
       final accessToken = data?['access_token'] as String?;
       final refreshToken = data?['refresh_token'] as String?;
+      final user = data?['user'];
+      final userId = user is Map ? user['id']?.toString() : null;
 
-      if (accessToken == null ||
-          accessToken.isEmpty ||
-          refreshToken == null ||
-          refreshToken.isEmpty) {
+      if (accessToken == null || accessToken.isEmpty) {
         return (
           failure: const ServerFailure(
             message: 'Invalid login response from server.',
@@ -52,11 +61,15 @@ class AuthRepositoryImpl implements AuthRepository {
 
       await _local.saveTokens(
         accessToken: accessToken,
-        refreshToken: refreshToken,
+        refreshToken: refreshToken ?? '',
       );
-      await _local.saveUserEmail(email);
+      await _local.saveUserEmail(normalizedEmail);
+      if (userId != null && userId.isNotEmpty) {
+        await _local.saveUserId(userId);
+      }
+      await _onUserChanged?.call(normalizedEmail);
 
-      return (failure: null, email: email);
+      return (failure: null, email: normalizedEmail);
     } on DioException catch (e) {
       return (failure: _mapDioException(e), email: null);
     } on CacheException catch (e) {
@@ -70,18 +83,165 @@ class AuthRepositoryImpl implements AuthRepository {
   }
 
   @override
+  Future<({Failure? failure, String? email, bool needsEmailConfirmation})>
+  signUp({required String email, required String password}) async {
+    try {
+      final normalizedEmail = email.trim();
+      final endpoint = ApiConstants.useSupabase
+          ? ApiConstants.supabaseSignUpEndpoint
+          : ApiConstants.loginEndpoint;
+
+      final response = await _dio.post<Map<String, dynamic>>(
+        endpoint,
+        // GoTrue's REST API reads redirect_to from the query string, not from
+        // an `options.email_redirect_to` body field (which is JS-SDK syntax).
+        queryParameters: ApiConstants.useSupabase
+            ? const {'redirect_to': ApiConstants.authRedirectUrl}
+            : null,
+        data: {'email': normalizedEmail, 'password': password},
+      );
+
+      final data = response.data;
+      final accessToken = data?['access_token'] as String?;
+      final refreshToken = data?['refresh_token'] as String?;
+      final user = data?['user'];
+      final userId = user is Map ? user['id']?.toString() : null;
+
+      if (accessToken == null || accessToken.isEmpty) {
+        // Persist the pending email so the verification deep link handler
+        // can resolve the account even if JWT claims are unavailable.
+        await _local.saveUserEmail(normalizedEmail);
+        final pendingUserId = data?['id']?.toString();
+        if (pendingUserId != null && pendingUserId.isNotEmpty) {
+          await _local.saveUserId(pendingUserId);
+        }
+        return (
+          failure: null,
+          email: normalizedEmail,
+          needsEmailConfirmation: true,
+        );
+      }
+
+      await _local.saveTokens(
+        accessToken: accessToken,
+        refreshToken: refreshToken ?? '',
+      );
+      await _local.saveUserEmail(normalizedEmail);
+      if (userId != null && userId.isNotEmpty) {
+        await _local.saveUserId(userId);
+      }
+      await _onUserChanged?.call(normalizedEmail);
+
+      return (
+        failure: null,
+        email: normalizedEmail,
+        needsEmailConfirmation: false,
+      );
+    } on DioException catch (e) {
+      return (
+        failure: _mapDioException(e),
+        email: null,
+        needsEmailConfirmation: false,
+      );
+    } on CacheException catch (e) {
+      return (
+        failure: CacheFailure(message: e.message),
+        email: null,
+        needsEmailConfirmation: false,
+      );
+    } on ServerException catch (e) {
+      return (
+        failure: ServerFailure(message: e.message, statusCode: e.statusCode),
+        email: null,
+        needsEmailConfirmation: false,
+      );
+    }
+  }
+
+  @override
+  Future<Failure?> resendConfirmationEmail(String email) async {
+    try {
+      await _dio.post<dynamic>(
+        ApiConstants.supabaseResendEndpoint,
+        queryParameters: ApiConstants.useSupabase
+            ? const {'redirect_to': ApiConstants.authRedirectUrl}
+            : null,
+        data: {'type': 'signup', 'email': email.trim()},
+      );
+      return null;
+    } on DioException catch (e) {
+      return _mapDioException(e);
+    } on CacheException catch (e) {
+      return CacheFailure(message: e.message);
+    }
+  }
+
+  @override
+  Future<({Failure? failure, String? email})> completeEmailConfirmation({
+    required String accessToken,
+    required String refreshToken,
+  }) async {
+    try {
+      await _local.saveTokens(
+        accessToken: accessToken,
+        refreshToken: refreshToken,
+      );
+
+      // The redirect fragment carries no user object; the email/user id
+      // live in the access-token JWT claims (fall back to the email stored
+      // at sign-up time).
+      final claims = _decodeJwtClaims(accessToken);
+      final claimEmail = claims['email'] as String?;
+      final userId = claims['sub'] as String?;
+      final storedEmail = claimEmail ?? await _local.getUserEmail();
+      final resolvedEmail = (storedEmail == null || storedEmail.isEmpty)
+          ? fallbackEmail
+          : storedEmail;
+
+      await _local.saveUserEmail(resolvedEmail);
+      if (userId != null && userId.isNotEmpty) {
+        await _local.saveUserId(userId);
+      }
+      await _onUserChanged?.call(resolvedEmail);
+      return (failure: null, email: resolvedEmail);
+    } on CacheException catch (e) {
+      return (failure: CacheFailure(message: e.message), email: null);
+    }
+  }
+
+  /// Best-effort decode of JWT claims (no signature verification needed —
+  /// the token arrives directly from Supabase over the redirect).
+  Map<String, dynamic> _decodeJwtClaims(String token) {
+    try {
+      final parts = token.split('.');
+      if (parts.length != 3) return const {};
+      var payload = parts[1];
+      final remainder = payload.length % 4;
+      if (remainder != 0) payload += '=' * (4 - remainder);
+      final decoded = utf8.decode(base64Url.decode(payload));
+      final map = jsonDecode(decoded);
+      return map is Map<String, dynamic>
+          ? map
+          : Map<String, dynamic>.from(map as Map);
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  @override
   Future<({Failure? failure, String? email})>
-      getAuthenticatedUserEmail() async {
+  getAuthenticatedUserEmail() async {
     try {
       final token = await _local.getAccessToken();
       if (token == null || token.isEmpty) {
         return (failure: null, email: null);
       }
       final email = await _local.getUserEmail();
-      return (
-        failure: null,
-        email: (email == null || email.isEmpty) ? fallbackEmail : email,
-      );
+      final resolvedEmail = (email == null || email.isEmpty)
+          ? fallbackEmail
+          : email;
+      await _onUserChanged?.call(resolvedEmail);
+      return (failure: null, email: resolvedEmail);
     } on CacheException catch (e) {
       return (failure: CacheFailure(message: e.message), email: null);
     }
@@ -91,6 +251,7 @@ class AuthRepositoryImpl implements AuthRepository {
   Future<Failure?> logout() async {
     try {
       await _local.clearAll();
+      await _onUserChanged?.call(null);
       return null;
     } on CacheException catch (e) {
       return CacheFailure(message: e.message);
@@ -108,7 +269,8 @@ class AuthRepositoryImpl implements AuthRepository {
         );
       case DioExceptionType.badResponse:
         final statusCode = e.response?.statusCode;
-        final message = _extractMessage(e.response?.data) ??
+        final message =
+            _extractMessage(e.response?.data) ??
             'Request failed (${statusCode ?? 'unknown'}).';
         if (statusCode == 401 || statusCode == 403) {
           return AuthFailure(message: message);
@@ -129,15 +291,16 @@ class AuthRepositoryImpl implements AuthRepository {
             statusCode: inner.statusCode,
           );
         }
-        return ServerFailure(
-          message: e.message ?? 'Unexpected network error.',
-        );
+        return ServerFailure(message: e.message ?? 'Unexpected network error.');
     }
   }
 
   String? _extractMessage(Object? data) {
-    if (data is Map && data['message'] is String) {
-      return data['message'] as String;
+    if (data is Map) {
+      final msg = data['error_description'] ?? data['msg'] ?? data['message'];
+      if (msg is String && msg.isNotEmpty) {
+        return msg;
+      }
     }
     return null;
   }

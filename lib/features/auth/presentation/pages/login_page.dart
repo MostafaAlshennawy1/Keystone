@@ -1,14 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/constants/api_constants.dart';
+import '../../../../core/theme/liquid_glass.dart';
 import '../cubit/auth_cubit.dart';
 import '../cubit/auth_state.dart';
 
-/// Authentication screen for signing into SyncPulse.
-///
-/// Integrates with [AuthCubit] via [BlocConsumer] to submit credentials,
-/// display loading feedback, and surface authentication or session-expiry
-/// notices as [SnackBar] messages.
+/// Login-First Liquid Glass authentication screen for signing into SyncPulse.
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
 
@@ -24,13 +22,14 @@ class _LoginPageState extends State<LoginPage> {
 
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   final TextEditingController _emailController = TextEditingController(
-    text: _demoEmail,
+    text: ApiConstants.useMockRemote ? _demoEmail : '',
   );
   final TextEditingController _passwordController = TextEditingController(
-    text: _demoPassword,
+    text: ApiConstants.useMockRemote ? _demoPassword : '',
   );
 
   bool _obscurePassword = true;
+  bool _isSignUp = false;
 
   @override
   void dispose() {
@@ -51,10 +50,18 @@ class _LoginPageState extends State<LoginPage> {
       return;
     }
 
-    context.read<AuthCubit>().login(
-      email: _emailController.text.trim(),
-      password: _passwordController.text,
-    );
+    final cubit = context.read<AuthCubit>();
+    if (_isSignUp) {
+      cubit.signUp(
+        email: _emailController.text.trim(),
+        password: _passwordController.text,
+      );
+    } else {
+      cubit.login(
+        email: _emailController.text.trim(),
+        password: _passwordController.text,
+      );
+    }
   }
 
   void _showSnackBar({
@@ -71,22 +78,26 @@ class _LoginPageState extends State<LoginPage> {
           behavior: SnackBarBehavior.floating,
           backgroundColor: backgroundColor,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(16),
           ),
           content: Row(
             children: [
               Icon(icon, color: foregroundColor, size: 20),
               const SizedBox(width: 12),
               Expanded(
-                child: Text(
-                  message,
-                  style: TextStyle(color: foregroundColor),
-                ),
+                child: Text(message, style: TextStyle(color: foregroundColor)),
               ),
             ],
           ),
         ),
       );
+  }
+
+  bool _shouldShowResendButton(String message) {
+    final lower = message.toLowerCase();
+    return lower.contains('verif') ||
+        lower.contains('confirm') ||
+        lower.contains('otp_expired');
   }
 
   String? _validateEmail(String? value) {
@@ -105,8 +116,8 @@ class _LoginPageState extends State<LoginPage> {
     if (password.isEmpty) {
       return 'Please enter your password.';
     }
-    if (password.length < 4) {
-      return 'Password must be at least 4 characters.';
+    if (password.length < 6) {
+      return 'Password must be at least 6 characters.';
     }
     return null;
   }
@@ -116,218 +127,362 @@ class _LoginPageState extends State<LoginPage> {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
-    return Scaffold(
-      body: SafeArea(
-        child: BlocConsumer<AuthCubit, AuthState>(
-          listener: (context, state) {
-            if (state is AuthError) {
-              _showSnackBar(
-                message: state.message,
-                backgroundColor: colorScheme.error,
-                foregroundColor: colorScheme.onError,
-                icon: Icons.error_outline_rounded,
-              );
-            } else if (state is AuthUnauthenticated &&
-                state.message != null &&
-                state.message!.trim().isNotEmpty) {
-              _showSnackBar(
-                message: state.message!,
-                backgroundColor: colorScheme.secondaryContainer,
-                foregroundColor: colorScheme.onSecondaryContainer,
-                icon: Icons.info_outline_rounded,
-              );
-            }
-          },
-          builder: (context, state) {
-            final isLoading = state is AuthLoading;
+    return LiquidGlassBackground(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: SafeArea(
+          child: BlocConsumer<AuthCubit, AuthState>(
+            listener: (context, state) {
+              if (state is AuthError) {
+                _showSnackBar(
+                  message: state.message,
+                  backgroundColor: colorScheme.error,
+                  foregroundColor: colorScheme.onError,
+                  icon: Icons.error_outline_rounded,
+                );
+              } else if (state is AuthUnauthenticated &&
+                  state.message != null &&
+                  state.message!.trim().isNotEmpty) {
+                _showSnackBar(
+                  message: state.message!,
+                  backgroundColor: colorScheme.secondaryContainer,
+                  foregroundColor: colorScheme.onSecondaryContainer,
+                  icon: Icons.info_outline_rounded,
+                );
+              }
+            },
+            builder: (context, state) {
+              final isLoading = state is AuthLoading;
+              final inlineBannerMessage = switch (state) {
+                AuthError(:final message) => message,
+                AuthUnauthenticated(:final message)
+                    when message != null && message.trim().isNotEmpty =>
+                  message.trim(),
+                _ => null,
+              };
+              final isErrorBanner = state is AuthError;
 
-            return Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 24,
-                  vertical: 32,
-                ),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 420),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _BrandHeader(
-                        colorScheme: colorScheme,
-                        textTheme: theme.textTheme,
-                      ),
-                      const SizedBox(height: 32),
-                      Card(
-                        child: Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: Form(
-                            key: _formKey,
-                            child: AutofillGroup(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
+              return Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 28,
+                  ),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 420),
+                    child: GlassContainer(
+                      borderRadius: 28,
+                      blurSigma: 18,
+                      padding: const EdgeInsets.all(24),
+                      child: Form(
+                        key: _formKey,
+                        child: AutofillGroup(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
-                                  Text(
-                                    'Sign in',
-                                    style: theme.textTheme.titleLarge?.copyWith(
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  Text(
-                                    'Access your workspace and keep tasks synchronized across sessions.',
-                                    style: theme.textTheme.bodyMedium?.copyWith(
-                                      color: colorScheme.onSurfaceVariant,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 24),
-                                  TextFormField(
-                                    controller: _emailController,
-                                    enabled: !isLoading,
-                                    keyboardType: TextInputType.emailAddress,
-                                    textInputAction: TextInputAction.next,
-                                    autocorrect: false,
-                                    autofillHints: const [AutofillHints.email],
-                                    validator: _validateEmail,
-                                    decoration: const InputDecoration(
-                                      labelText: 'Email',
-                                      hintText: _demoEmail,
-                                      prefixIcon: Icon(Icons.email_outlined),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 16),
-                                  TextFormField(
-                                    controller: _passwordController,
-                                    enabled: !isLoading,
-                                    obscureText: _obscurePassword,
-                                    textInputAction: TextInputAction.done,
-                                    autofillHints: const [
-                                      AutofillHints.password,
-                                    ],
-                                    validator: _validatePassword,
-                                    onFieldSubmitted: (_) {
-                                      if (!isLoading) {
-                                        _submit();
-                                      }
-                                    },
-                                    decoration: InputDecoration(
-                                      labelText: 'Password',
-                                      hintText: 'Enter your password',
-                                      prefixIcon: const Icon(
-                                        Icons.lock_outline_rounded,
-                                      ),
-                                      suffixIcon: IconButton(
-                                        tooltip: _obscurePassword
-                                            ? 'Show password'
-                                            : 'Hide password',
-                                        onPressed: isLoading
-                                            ? null
-                                            : () {
-                                                setState(() {
-                                                  _obscurePassword =
-                                                      !_obscurePassword;
-                                                });
-                                              },
-                                        icon: Icon(
-                                          _obscurePassword
-                                              ? Icons.visibility_outlined
-                                              : Icons.visibility_off_outlined,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 24),
-                                  SizedBox(
-                                    height: 48,
-                                    child: FilledButton(
-                                      onPressed: isLoading ? null : _submit,
-                                      style: FilledButton.styleFrom(
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(
-                                            12,
+                                  GlassPill(
+                                    isSelected: !_isSignUp,
+                                    onTap: isLoading
+                                        ? null
+                                        : () =>
+                                              setState(() => _isSignUp = false),
+                                    child: Text(
+                                      'Sign In',
+                                      style: theme.textTheme.labelMedium
+                                          ?.copyWith(
+                                            fontWeight: !_isSignUp
+                                                ? FontWeight.w700
+                                                : FontWeight.w600,
+                                            color: !_isSignUp
+                                                ? colorScheme.primary
+                                                : colorScheme.onSurface,
                                           ),
-                                        ),
-                                      ),
-                                      child: isLoading
-                                          ? SizedBox(
-                                              width: 20,
-                                              height: 20,
-                                              child: CircularProgressIndicator(
-                                                strokeWidth: 2.2,
-                                                color: colorScheme.primary,
-                                              ),
-                                            )
-                                          : const Text('Sign In'),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  GlassPill(
+                                    isSelected: _isSignUp,
+                                    onTap: isLoading
+                                        ? null
+                                        : () =>
+                                              setState(() => _isSignUp = true),
+                                    child: Text(
+                                      'Create Account',
+                                      style: theme.textTheme.labelMedium
+                                          ?.copyWith(
+                                            fontWeight: _isSignUp
+                                                ? FontWeight.w700
+                                                : FontWeight.w600,
+                                            color: _isSignUp
+                                                ? colorScheme.primary
+                                                : colorScheme.onSurface,
+                                          ),
                                     ),
                                   ),
                                 ],
                               ),
-                            ),
+                              const SizedBox(height: 18),
+                              _BrandHeader(
+                                colorScheme: colorScheme,
+                                textTheme: theme.textTheme,
+                                isSignUp: _isSignUp,
+                              ),
+                              if (inlineBannerMessage != null) ...[
+                                const SizedBox(height: 18),
+                                _InlineAuthBanner(
+                                  message: inlineBannerMessage,
+                                  isError: isErrorBanner,
+                                ),
+                                if (_shouldShowResendButton(
+                                  inlineBannerMessage,
+                                )) ...[
+                                  const SizedBox(height: 8),
+                                  Center(
+                                    child: TextButton(
+                                      onPressed: isLoading
+                                          ? null
+                                          : () => context
+                                                .read<AuthCubit>()
+                                                .resendConfirmation(
+                                                  _emailController.text.trim(),
+                                                ),
+                                      child: const Text(
+                                        'Resend verification email',
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                              const SizedBox(height: 24),
+                              TextFormField(
+                                controller: _emailController,
+                                enabled: !isLoading,
+                                keyboardType: TextInputType.emailAddress,
+                                textInputAction: TextInputAction.next,
+                                autocorrect: false,
+                                autofillHints: const [AutofillHints.email],
+                                validator: _validateEmail,
+                                decoration: InputDecoration(
+                                  labelText: 'Email',
+                                  hintText: ApiConstants.useMockRemote
+                                      ? _demoEmail
+                                      : 'you@example.com',
+                                  prefixIcon: const Icon(Icons.email_outlined),
+                                ),
+                              ),
+                              const SizedBox(height: 14),
+                              TextFormField(
+                                controller: _passwordController,
+                                enabled: !isLoading,
+                                obscureText: _obscurePassword,
+                                textInputAction: TextInputAction.done,
+                                autofillHints: const [AutofillHints.password],
+                                validator: _validatePassword,
+                                onFieldSubmitted: (_) {
+                                  if (!isLoading) {
+                                    _submit();
+                                  }
+                                },
+                                decoration: InputDecoration(
+                                  labelText: 'Password',
+                                  hintText: 'Enter your password',
+                                  prefixIcon: const Icon(
+                                    Icons.lock_outline_rounded,
+                                  ),
+                                  suffixIcon: IconButton(
+                                    tooltip: _obscurePassword
+                                        ? 'Show password'
+                                        : 'Hide password',
+                                    onPressed: isLoading
+                                        ? null
+                                        : () {
+                                            setState(() {
+                                              _obscurePassword =
+                                                  !_obscurePassword;
+                                            });
+                                          },
+                                    icon: Icon(
+                                      _obscurePassword
+                                          ? Icons.visibility_outlined
+                                          : Icons.visibility_off_outlined,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 22),
+                              GlassButton(
+                                label: _isSignUp ? 'Create Account' : 'Sign In',
+                                icon: _isSignUp
+                                    ? Icons.person_add_alt_1_rounded
+                                    : Icons.login_rounded,
+                                isLoading: isLoading,
+                                onPressed: _submit,
+                              ),
+                              if (!_isSignUp && ApiConstants.useMockRemote) ...[
+                                const SizedBox(height: 16),
+                                Center(
+                                  child: GlassPill(
+                                    onTap: isLoading
+                                        ? null
+                                        : _fillDemoCredentials,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                      vertical: 9,
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Icons.auto_fix_high_rounded,
+                                          size: 16,
+                                          color: colorScheme.primary,
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              'Use Demo Credentials',
+                                              style: theme.textTheme.labelMedium
+                                                  ?.copyWith(
+                                                    fontWeight: FontWeight.w700,
+                                                    color:
+                                                        colorScheme.onSurface,
+                                                  ),
+                                            ),
+                                            Text(
+                                              _demoEmail,
+                                              style: theme.textTheme.labelSmall
+                                                  ?.copyWith(
+                                                    color: colorScheme
+                                                        .onSurfaceVariant,
+                                                  ),
+                                            ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
                           ),
                         ),
                       ),
-                      const SizedBox(height: 16),
-                      TextButton.icon(
-                        onPressed: isLoading ? null : _fillDemoCredentials,
-                        icon: const Icon(Icons.auto_fix_high_rounded, size: 18),
-                        label: const Text('Use Demo Credentials'),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
-              ),
-            );
-          },
+              );
+            },
+          ),
         ),
       ),
     );
   }
 }
 
-/// SyncPulse logo badge, title, and offline-first tagline.
 class _BrandHeader extends StatelessWidget {
   const _BrandHeader({
     required this.colorScheme,
     required this.textTheme,
+    required this.isSignUp,
   });
 
   final ColorScheme colorScheme;
   final TextTheme textTheme;
+  final bool isSignUp;
 
   @override
   Widget build(BuildContext context) {
     return Column(
       children: [
         Container(
-          width: 64,
-          height: 64,
+          width: 68,
+          height: 68,
           decoration: BoxDecoration(
-            color: colorScheme.primaryContainer,
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(20),
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xFF3B82F6), Color(0xFF2563EB), Color(0xFF06B6D4)],
+            ),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.45)),
+            boxShadow: [
+              BoxShadow(
+                color: const Color(0xFF38BDF8).withValues(alpha: 0.35),
+                blurRadius: 18,
+                offset: const Offset(0, 6),
+              ),
+            ],
           ),
-          child: Icon(
-            Icons.sync_rounded,
-            size: 34,
-            color: colorScheme.onPrimaryContainer,
-          ),
+          child: const Icon(Icons.sync_rounded, size: 34, color: Colors.white),
         ),
         const SizedBox(height: 16),
         Text(
-          'SyncPulse',
+          isSignUp ? 'Join SyncPulse' : 'SyncPulse',
           style: textTheme.headlineMedium?.copyWith(
-            fontWeight: FontWeight.w700,
-            letterSpacing: -0.5,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.6,
           ),
         ),
         const SizedBox(height: 6),
         Text(
-          'Offline-first tasks, always in sync',
+          isSignUp
+              ? 'Create your offline-first workspace'
+              : 'Sign in to access your tasks & cloud sync',
           textAlign: TextAlign.center,
           style: textTheme.bodyMedium?.copyWith(
             color: colorScheme.onSurfaceVariant,
           ),
         ),
       ],
+    );
+  }
+}
+
+class _InlineAuthBanner extends StatelessWidget {
+  const _InlineAuthBanner({required this.message, required this.isError});
+
+  final String message;
+  final bool isError;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final accent = isError ? colorScheme.error : colorScheme.primary;
+
+    return GlassContainer(
+      borderRadius: 16,
+      blurSigma: 10,
+      enableBlur: false,
+      tintColor: accent,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      child: Row(
+        children: [
+          Icon(
+            isError ? Icons.error_outline_rounded : Icons.info_outline_rounded,
+            size: 18,
+            color: accent,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              message,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: accent,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

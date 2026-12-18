@@ -6,18 +6,21 @@ import '../../../../core/sync/sync_service.dart';
 class SyncState extends Equatable {
   const SyncState({
     this.isOnline = true,
+    this.isAuthenticated = true,
     this.status = SyncStatus.idle,
     this.lastSyncedAt,
     this.errorMessage,
   });
 
   final bool isOnline;
+  final bool isAuthenticated;
   final SyncStatus status;
   final DateTime? lastSyncedAt;
   final String? errorMessage;
 
   SyncState copyWith({
     bool? isOnline,
+    bool? isAuthenticated,
     SyncStatus? status,
     DateTime? lastSyncedAt,
     String? errorMessage,
@@ -25,6 +28,7 @@ class SyncState extends Equatable {
   }) {
     return SyncState(
       isOnline: isOnline ?? this.isOnline,
+      isAuthenticated: isAuthenticated ?? this.isAuthenticated,
       status: status ?? this.status,
       lastSyncedAt: lastSyncedAt ?? this.lastSyncedAt,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
@@ -32,5 +36,11 @@ class SyncState extends Equatable {
   }
 
   @override
-  List<Object?> get props => [isOnline, status, lastSyncedAt, errorMessage];
+  List<Object?> get props => [
+        isOnline,
+        isAuthenticated,
+        status,
+        lastSyncedAt,
+        errorMessage,
+      ];
 }

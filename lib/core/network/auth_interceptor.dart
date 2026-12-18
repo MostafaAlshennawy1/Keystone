@@ -21,20 +21,28 @@ class AuthInterceptor extends QueuedInterceptor {
 
   final TokenStorage _tokenStorage;
 
-  /// Separate unauthenticated Dio instance used for `/auth/refresh` and retries
+  /// Separate unauthenticated Dio instance used for token refresh and retries
   /// so refreshing a token never re-enters this interceptor and deadlocks.
   final Dio _refreshDio;
 
   final void Function()? _onSessionExpired;
+
+  bool _isAuthPath(String path) => path.startsWith('/auth/');
 
   @override
   Future<void> onRequest(
     RequestOptions options,
     RequestInterceptorHandler handler,
   ) async {
-    final accessToken = await _tokenStorage.getAccessToken();
-    if (accessToken != null && accessToken.isNotEmpty) {
-      options.headers['Authorization'] = 'Bearer $accessToken';
+    if (ApiConstants.useSupabase && options.headers['apikey'] == null) {
+      options.headers['apikey'] = ApiConstants.supabaseAnonKey;
+    }
+
+    if (!_isAuthPath(options.path)) {
+      final accessToken = await _tokenStorage.getAccessToken();
+      if (accessToken != null && accessToken.isNotEmpty) {
+        options.headers['Authorization'] = 'Bearer $accessToken';
+      }
     }
     handler.next(options);
   }
@@ -47,13 +55,15 @@ class AuthInterceptor extends QueuedInterceptor {
     final statusCode = err.response?.statusCode;
     final alreadyRetried = err.requestOptions.extra[_retriedKey] == true;
 
-    if (statusCode != 401 || alreadyRetried) {
+    if (statusCode != 401 ||
+        alreadyRetried ||
+        _isAuthPath(err.requestOptions.path)) {
       handler.next(err);
       return;
     }
 
     // If an earlier queued 401 already refreshed the token, retry directly
-    // instead of issuing a duplicate /auth/refresh request.
+    // instead of issuing a duplicate refresh request.
     final currentAccessToken = await _tokenStorage.getAccessToken();
     final failedAuthHeader =
         err.requestOptions.headers['Authorization'] as String?;
@@ -80,16 +90,21 @@ class AuthInterceptor extends QueuedInterceptor {
     }
 
     try {
+      final endpoint = ApiConstants.useSupabase
+          ? ApiConstants.supabaseRefreshEndpoint
+          : ApiConstants.refreshTokenEndpoint;
+
       final refreshResponse = await _refreshDio.post<Map<String, dynamic>>(
-        ApiConstants.refreshTokenEndpoint,
+        endpoint,
         data: {'refresh_token': refreshToken},
       );
 
       final data = refreshResponse.data;
       final newAccessToken = data?['access_token'] as String?;
-      final newRefreshToken = data?['refresh_token'] as String?;
+      final newRefreshToken =
+          (data?['refresh_token'] as String?) ?? refreshToken;
 
-      if (newAccessToken == null || newRefreshToken == null) {
+      if (newAccessToken == null || newAccessToken.isEmpty) {
         await _handleSessionExpired();
         handler.next(err);
         return;

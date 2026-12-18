@@ -6,7 +6,9 @@ import '../models/task_model.dart';
 
 /// Contract for remote REST operations on tasks.
 abstract interface class TaskRemoteDataSource {
-  Future<List<TaskModel>> fetchTasks();
+  /// Fetches tasks, optionally only those updated at/after [updatedSince]
+  /// (delta pull; null fetches the full snapshot).
+  Future<List<TaskModel>> fetchTasks({DateTime? updatedSince});
 
   Future<TaskModel> upsertTask(TaskModel task);
 
@@ -15,45 +17,93 @@ abstract interface class TaskRemoteDataSource {
 
 /// Dio-backed implementation of [TaskRemoteDataSource].
 class TaskRemoteDataSourceImpl implements TaskRemoteDataSource {
-  TaskRemoteDataSourceImpl(this._dio);
+  TaskRemoteDataSourceImpl(this._dio, {Future<String?> Function()? getUserId})
+    : _getUserId = getUserId;
 
   final Dio _dio;
+  final Future<String?> Function()? _getUserId;
 
   @override
-  Future<List<TaskModel>> fetchTasks() => _guard(() async {
-        final response = await _dio.get<Map<String, dynamic>>(
-          ApiConstants.tasksEndpoint,
+  Future<List<TaskModel>> fetchTasks({DateTime? updatedSince}) => _guard(
+    () async {
+      if (ApiConstants.useSupabase) {
+        final response = await _dio.get<List<dynamic>>(
+          ApiConstants.supabaseTasksEndpoint,
+          queryParameters: {
+            'select': '*',
+            'is_deleted': 'eq.false',
+            'order': 'updated_at.desc',
+            if (updatedSince != null)
+              'updated_at': 'gte.${updatedSince.toUtc().toIso8601String()}',
+          },
         );
-        final data = response.data;
-        final rawTasks = data?['tasks'] as List<dynamic>? ?? const [];
-        return rawTasks
-            .map(
-              (item) => TaskModel.fromJson(
-                Map<String, dynamic>.from(item as Map),
-              ),
-            )
+        final raw = response.data ?? const [];
+        return raw
+            .whereType<Map<dynamic, dynamic>>()
+            .map((item) => TaskModel.fromJson(Map<String, dynamic>.from(item)))
             .toList();
-      });
+      }
+
+      final response = await _dio.get<Map<String, dynamic>>(
+        ApiConstants.tasksEndpoint,
+        queryParameters: updatedSince == null
+            ? null
+            : {'updated_since': updatedSince.toUtc().toIso8601String()},
+      );
+      final data = response.data;
+      final rawTasks = data?['tasks'] as List<dynamic>? ?? const [];
+      return rawTasks
+          .whereType<Map<dynamic, dynamic>>()
+          .map((item) => TaskModel.fromJson(Map<String, dynamic>.from(item)))
+          .toList();
+    },
+  );
 
   @override
   Future<TaskModel> upsertTask(TaskModel task) => _guard(() async {
-        final response = await _dio.put<Map<String, dynamic>>(
-          '${ApiConstants.tasksEndpoint}/${task.id}',
-          data: task.toJson(),
-        );
-        final data = response.data;
-        if (data == null) {
-          throw const ServerException(
-            message: 'Empty response from server while upserting task.',
-          );
-        }
-        return TaskModel.fromJson(data);
-      });
+    if (ApiConstants.useSupabase) {
+      final userId = await _getUserId?.call();
+      final response = await _dio.post<List<dynamic>>(
+        ApiConstants.supabaseTasksEndpoint,
+        queryParameters: const {'on_conflict': 'id'},
+        data: [task.toJson(userId: userId)],
+        options: Options(
+          headers: const {
+            'Prefer': 'resolution=merge-duplicates,return=representation',
+          },
+        ),
+      );
+      final list = response.data;
+      if (list != null && list.isNotEmpty && list.first is Map) {
+        return TaskModel.fromJson(Map<String, dynamic>.from(list.first as Map));
+      }
+      return task.copyWith(isSynced: true);
+    }
+
+    final response = await _dio.put<Map<String, dynamic>>(
+      '${ApiConstants.tasksEndpoint}/${task.id}',
+      data: task.toJson(),
+    );
+    final data = response.data;
+    if (data == null) {
+      throw const ServerException(
+        message: 'Empty response from server while upserting task.',
+      );
+    }
+    return TaskModel.fromJson(data);
+  });
 
   @override
   Future<void> deleteTask(String id) => _guard(() async {
-        await _dio.delete<dynamic>('${ApiConstants.tasksEndpoint}/$id');
-      });
+    if (ApiConstants.useSupabase) {
+      await _dio.delete<dynamic>(
+        ApiConstants.supabaseTasksEndpoint,
+        queryParameters: {'id': 'eq.$id'},
+      );
+      return;
+    }
+    await _dio.delete<dynamic>('${ApiConstants.tasksEndpoint}/$id');
+  });
 
   Future<T> _guard<T>(Future<T> Function() action) async {
     try {
@@ -65,8 +115,15 @@ class TaskRemoteDataSourceImpl implements TaskRemoteDataSource {
           message: serverMessage ?? 'Session expired. Please sign in again.',
         );
       }
+      final fallbackMessage = switch (e.type) {
+        DioExceptionType.connectionTimeout ||
+        DioExceptionType.sendTimeout ||
+        DioExceptionType.receiveTimeout => 'Request timed out.',
+        DioExceptionType.connectionError => 'Unable to reach server.',
+        _ => e.message ?? 'Remote request failed.',
+      };
       throw ServerException(
-        message: serverMessage ?? e.message ?? 'Remote request failed.',
+        message: serverMessage ?? fallbackMessage,
         statusCode: e.response?.statusCode,
       );
     } on ServerException {
@@ -78,8 +135,21 @@ class TaskRemoteDataSourceImpl implements TaskRemoteDataSource {
 
   String? _extractErrorMessage(DioException e) {
     final data = e.response?.data;
-    if (data is Map && data['message'] is String) {
-      return data['message'] as String;
+    if (data is Map) {
+      final msg = data['message'] ?? data['msg'] ?? data['error_description'];
+      if (msg is String && msg.isNotEmpty) {
+        final code = data['code']?.toString();
+        final details = data['details']?.toString();
+        final buffer = StringBuffer();
+        if (code != null && code.isNotEmpty) {
+          buffer.write('[$code] ');
+        }
+        buffer.write(msg);
+        if (details != null && details.isNotEmpty && details != 'null') {
+          buffer.write(' — $details');
+        }
+        return buffer.toString();
+      }
     }
     return null;
   }

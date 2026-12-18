@@ -1,44 +1,106 @@
+import 'dart:convert';
+
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 /// Manages the local SQLite database connection, schema creation, and indexes.
 ///
 /// Supports optional [databaseFactoryOverride] and [databasePathOverride] so
-/// Phase 6 unit tests can run cleanly against `sqflite_common_ffi` in memory.
+/// unit tests can run cleanly against `sqflite_common_ffi` in memory.
 class LocalDatabase {
   LocalDatabase({
     DatabaseFactory? databaseFactoryOverride,
     String? databasePathOverride,
-  })  : _databaseFactoryOverride = databaseFactoryOverride,
-        _databasePathOverride = databasePathOverride;
+  }) : _databaseFactoryOverride = databaseFactoryOverride,
+       _databasePathOverride = databasePathOverride;
 
-  static const String _databaseName = 'syncpulse.db';
-  static const int _databaseVersion = 1;
+  static const String _defaultDatabaseName = 'syncpulse.db';
+  static const int _databaseVersion = 3;
   static const String tasksTable = 'tasks';
+  static const String settingsTable = 'app_settings';
 
   final DatabaseFactory? _databaseFactoryOverride;
   final String? _databasePathOverride;
 
+  String? _activeUserKey;
   Database? _database;
+  Future<Database>? _openFuture;
+
+  String get _resolvedDatabaseName {
+    final key = _activeUserKey;
+    if (key == null || key.isEmpty) {
+      return _defaultDatabaseName;
+    }
+    return 'syncpulse_${_stableTag(key)}.db';
+  }
+
+  /// File name of the currently active (per-user) database, exposed so the
+  /// native home-screen widget can open the same database file.
+  String get activeDatabaseName => _resolvedDatabaseName;
+
+  /// Switches the active SQLite database to the one scoped to [email].
+  ///
+  /// No-ops when [_databasePathOverride] is set (e.g. in-memory unit tests).
+  Future<void> switchUser(String? email) async {
+    if (_databasePathOverride != null) return;
+    final trimmed = email?.trim().toLowerCase();
+    final normalized = (trimmed == null || trimmed.isEmpty) ? null : trimmed;
+    if (normalized == _activeUserKey) return;
+
+    await close();
+    _activeUserKey = normalized;
+  }
+
+  static String _stableTag(String value) {
+    var hash = 0x811c9dc5;
+    for (final byte in utf8.encode(value)) {
+      hash ^= byte;
+      hash = (hash * 0x01000193) & 0xffffffff;
+    }
+    return hash.toRadixString(16).padLeft(8, '0');
+  }
 
   /// Returns an open [Database] instance, initializing it lazily on first use.
   Future<Database> get database async {
     if (_database != null && _database!.isOpen) {
       return _database!;
     }
-    _database = await _openDatabase();
-    return _database!;
+    _openFuture ??= _openDatabase()
+        .then((db) {
+          _database = db;
+          return db;
+        })
+        .whenComplete(() {
+          _openFuture = null;
+        });
+    return _openFuture!;
   }
 
   Future<Database> _openDatabase() async {
     final factory = _databaseFactoryOverride ?? databaseFactory;
-    final dbPath = _databasePathOverride ??
-        p.join(await factory.getDatabasesPath(), _databaseName);
+    final dbPath =
+        _databasePathOverride ??
+        p.join(await factory.getDatabasesPath(), _resolvedDatabaseName);
 
     return factory.openDatabase(
       dbPath,
       options: OpenDatabaseOptions(
         version: _databaseVersion,
+        onConfigure: (db) async {
+          await db.execute('PRAGMA foreign_keys = ON');
+          await db.rawQuery('PRAGMA busy_timeout = 5000');
+          // WAL + NORMAL sync avoids a full fsync on every single-row write;
+          // the larger cache/temp store keep list scans off disk.
+          // These PRAGMAs return a result row when set, so they must go
+          // through rawQuery — execute() (Android execSQL) rejects queries
+          // that produce rows ("Queries can be performed using ...
+          // rawQuery methods only"). The FFI test backend tolerates
+          // execute() here, which is why this only failed on device.
+          await db.rawQuery('PRAGMA journal_mode = WAL');
+          await db.rawQuery('PRAGMA synchronous = NORMAL');
+          await db.rawQuery('PRAGMA temp_store = MEMORY');
+          await db.rawQuery('PRAGMA cache_size = -2000');
+        },
         onCreate: _onCreate,
         onUpgrade: _onUpgrade,
       ),
@@ -56,7 +118,12 @@ class LocalDatabase {
         is_completed INTEGER NOT NULL DEFAULT 0,
         is_synced INTEGER NOT NULL DEFAULT 0,
         is_deleted INTEGER NOT NULL DEFAULT 0,
-        updated_at TEXT NOT NULL
+        updated_at TEXT NOT NULL,
+        category TEXT NOT NULL DEFAULT 'general',
+        recurrence INTEGER NOT NULL DEFAULT 0,
+        subtasks_json TEXT NOT NULL DEFAULT '[]',
+        reminder_minutes INTEGER,
+        completed_at TEXT
       )
     ''');
 
@@ -65,14 +132,95 @@ class LocalDatabase {
       CREATE INDEX idx_tasks_sync_state
       ON $tasksTable (is_deleted, is_synced)
     ''');
+    await _createIndexes(db);
+
+    await _createSettingsTable(db);
   }
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
-    // Future schema migrations go here (e.g., if (oldVersion < 2) ...).
+    if (oldVersion < 2) {
+      await db.execute(
+        "ALTER TABLE $tasksTable ADD COLUMN category TEXT NOT NULL DEFAULT 'general'",
+      );
+      await db.execute(
+        'ALTER TABLE $tasksTable ADD COLUMN recurrence INTEGER NOT NULL DEFAULT 0',
+      );
+      await db.execute(
+        "ALTER TABLE $tasksTable ADD COLUMN subtasks_json TEXT NOT NULL DEFAULT '[]'",
+      );
+      await db.execute(
+        'ALTER TABLE $tasksTable ADD COLUMN reminder_minutes INTEGER',
+      );
+      await db.execute('ALTER TABLE $tasksTable ADD COLUMN completed_at TEXT');
+      await _createSettingsTable(db);
+    }
+    if (oldVersion < 3) {
+      await _createIndexes(db);
+    }
+  }
+
+  Future<void> _createIndexes(Database db) async {
+    // Partial index matching the pending-sync scan (is_synced = 0 ordered by
+    // updated_at); the (is_deleted, is_synced) index cannot serve that query.
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_tasks_pending_sync
+      ON $tasksTable (updated_at)
+      WHERE is_synced = 0
+    ''');
+    // Covers the active-list ordering used by getActiveTasks.
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_tasks_active_order
+      ON $tasksTable (is_deleted, is_completed, priority DESC, updated_at DESC)
+    ''');
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_tasks_due_date
+      ON $tasksTable (due_date)
+      WHERE is_deleted = 0
+    ''');
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_tasks_completed_at
+      ON $tasksTable (completed_at)
+      WHERE is_completed = 1
+    ''');
+  }
+
+  Future<void> _createSettingsTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS $settingsTable (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      )
+    ''');
+  }
+
+  Future<String?> getSetting(String key) async {
+    final db = await database;
+    final rows = await db.query(
+      settingsTable,
+      columns: const ['value'],
+      where: 'key = ?',
+      whereArgs: [key],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    return rows.first['value'] as String?;
+  }
+
+  Future<void> setSetting(String key, String value) async {
+    final db = await database;
+    await db.insert(settingsTable, {
+      'key': key,
+      'value': value,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   /// Closes the underlying SQLite database (primarily used in tests/teardown).
   Future<void> close() async {
+    if (_openFuture != null) {
+      try {
+        await _openFuture;
+      } catch (_) {}
+    }
     if (_database != null && _database!.isOpen) {
       await _database!.close();
       _database = null;
