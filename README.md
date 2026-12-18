@@ -102,6 +102,10 @@ lib/
 
 ## 🚀 Getting Started
 
+### 📱 Direct Download (Release APK)
+You can directly download and install the latest built release APK:
+- [📥 Download Latest Release APK](releases/app-release.apk)
+
 ### Prerequisites
 
 * [Flutter SDK](https://docs.flutter.dev/get-started/install) (`>= 3.24.0`)
@@ -146,8 +150,3 @@ To run static analysis:
 flutter analyze
 ```
 
----
-
-## 📄 License
-
-Distributed under the MIT License. See `LICENSE` for more information.
