@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../../features/tasks/data/datasources/task_local_datasource.dart';
+import '../../features/tasks/domain/entities/task_entity.dart';
 import '../../features/tasks/data/datasources/task_remote_datasource.dart';
 import '../errors/exceptions.dart';
 import '../network/network_info.dart';
@@ -27,6 +28,19 @@ class SyncResult {
   final String? errorMessage;
 }
 
+/// Emitted after a sync cycle. [syncedTaskVersions] maps each successfully
+/// pushed task id to the local `updatedAt` snapshot that was sent, so the UI
+/// can flip `isSynced` only when the row has not changed mid-flight.
+class SyncCompletionEvent {
+  const SyncCompletionEvent({
+    required this.hasRemoteChanges,
+    this.syncedTaskVersions = const {},
+  });
+
+  final bool hasRemoteChanges;
+  final Map<String, DateTime> syncedTaskVersions;
+}
+
 /// Coordinates offline-first Push/Pull synchronization between
 /// [TaskLocalDataSource] and [TaskRemoteDataSource].
 class SyncService {
@@ -45,8 +59,8 @@ class SyncService {
   final NetworkInfo _networkInfo;
   final Future<bool> Function()? _canSync;
 
-  final StreamController<void> _syncController =
-      StreamController<void>.broadcast();
+  final StreamController<SyncCompletionEvent> _syncController =
+      StreamController<SyncCompletionEvent>.broadcast();
   final StreamController<SyncStatus> _statusController =
       StreamController<SyncStatus>.broadcast();
 
@@ -54,6 +68,13 @@ class SyncService {
   Timer? _scheduleTimer;
   bool _isSyncing = false;
   String? _lastErrorMessage;
+  int _sessionEpoch = 0;
+  bool _isStopped = false;
+  Future<SyncResult>? _activeSyncFuture;
+
+  /// Versions (`id|updatedAt`) that permanently failed (400/422) this session.
+  /// A user edit produces a new version key and retries automatically.
+  final Set<String> _permanentlyFailedVersions = {};
 
   /// How long mutation-triggered syncs coalesce before running, so a burst
   /// of edits (typing, bulk import) produces one sync cycle, not many.
@@ -63,7 +84,7 @@ class SyncService {
   static const int _maxConcurrentPushes = 4;
 
   /// Emits whenever a sync cycle completes successfully.
-  Stream<void> get onSyncCompleted => _syncController.stream;
+  Stream<SyncCompletionEvent> get onSyncCompleted => _syncController.stream;
 
   /// Emits [SyncStatus] transitions (`idle`, `syncing`, `error`).
   Stream<SyncStatus> get onStatusChanged => _statusController.stream;
@@ -87,13 +108,14 @@ class SyncService {
   /// coalesce into one cycle; if a cycle is already running when the timer
   /// fires, it retries shortly after instead of dropping the trigger.
   void scheduleSync() {
-    if (_syncController.isClosed) return;
+    if (_syncController.isClosed || _isStopped) return;
     _scheduleTimer?.cancel();
     _scheduleTimer = Timer(_syncDebounce, _onScheduleTimer);
   }
 
   void _onScheduleTimer() {
     _scheduleTimer = null;
+    if (_isStopped || _syncController.isClosed) return;
     if (_isSyncing) {
       _scheduleTimer = Timer(
         const Duration(milliseconds: 300),
@@ -111,8 +133,55 @@ class SyncService {
   /// [forceFullSync] pulls the full remote snapshot (and runs remote-deletion
   /// reconciliation); otherwise the pull is limited to rows changed since the
   /// persisted watermark.
-  Future<SyncResult> syncAll({bool forceFullSync = false}) async {
-    if (_isSyncing) {
+  Future<SyncResult> syncAll({bool forceFullSync = false}) {
+    if (_isSyncing || _isStopped) {
+      return Future.value(const SyncResult(skipped: true));
+    }
+    final epoch = _sessionEpoch;
+    final future = _runSyncAll(epoch: epoch, forceFullSync: forceFullSync);
+    _activeSyncFuture = future;
+    return future.whenComplete(() {
+      if (identical(_activeSyncFuture, future)) {
+        _activeSyncFuture = null;
+      }
+    });
+  }
+
+  /// Resumes scheduling after a fresh sign-in.
+  void resume() {
+    _isStopped = false;
+  }
+
+  /// Invalidates pending timers and in-flight sync work without closing the
+  /// stream controllers (the service survives sign-out). Late results from an
+  /// older epoch are dropped before touching SQLite.
+  Future<void> cancelAndReset({
+    Duration timeout = const Duration(seconds: 3),
+  }) async {
+    _isStopped = true;
+    _sessionEpoch++;
+    _scheduleTimer?.cancel();
+    _scheduleTimer = null;
+    await _connectivitySubscription?.cancel();
+    _connectivitySubscription = null;
+
+    final inFlight = _activeSyncFuture;
+    if (inFlight != null) {
+      try {
+        await inFlight.timeout(timeout);
+      } catch (_) {
+        // Timeout or failure: the epoch guard blocks late writes.
+      }
+    }
+  }
+
+  bool _isStale(int epoch) => _isStopped || epoch != _sessionEpoch;
+
+  Future<SyncResult> _runSyncAll({
+    required int epoch,
+    bool forceFullSync = false,
+  }) async {
+    if (_isStale(epoch)) {
       return const SyncResult(skipped: true);
     }
 
@@ -126,10 +195,12 @@ class SyncService {
       if (!await _networkInfo.isConnected) {
         return const SyncResult(skipped: true);
       }
+      if (_isStale(epoch)) return const SyncResult(skipped: true);
 
       if (_canSync != null && !await _canSync()) {
         return const SyncResult(skipped: true);
       }
+      if (_isStale(epoch)) return const SyncResult(skipped: true);
 
       _lastErrorMessage = null;
       _emitStatus(SyncStatus.syncing);
@@ -138,9 +209,11 @@ class SyncService {
       // failure does not block remaining queued mutations, then persist the
       // local bookkeeping in single batch writes instead of one per row.
       final pendingTasks = await _localDataSource.getPendingSyncTasks();
-      final syncedIds = <String>[];
-      final deletedIds = <String>[];
+      if (_isStale(epoch)) return const SyncResult(skipped: true);
+      final syncedTaskVersions = <String, DateTime>{};
+      final deletedTaskVersions = <String, DateTime>{};
       String? firstPushError;
+      var authAborted = false;
       for (
         var start = 0;
         start < pendingTasks.length;
@@ -152,13 +225,37 @@ class SyncService {
         await Future.wait([
           for (final task in pendingTasks.sublist(start, end))
             () async {
+              final versionKey = _versionKey(task);
+              if (_permanentlyFailedVersions.contains(versionKey)) return;
               try {
                 if (task.isDeleted) {
                   await _remoteDataSource.deleteTask(task.id);
-                  deletedIds.add(task.id);
+                  deletedTaskVersions[task.id] = task.updatedAt;
                 } else {
                   await _remoteDataSource.upsertTask(task);
-                  syncedIds.add(task.id);
+                  syncedTaskVersions[task.id] = task.updatedAt;
+                }
+              } on UnauthorizedException catch (e) {
+                authAborted = true;
+                failedCount++;
+                firstPushError ??= _formatError(e);
+              } on ServerException catch (e) {
+                final code = e.statusCode;
+                if (code == 401) {
+                  authAborted = true;
+                  failedCount++;
+                  firstPushError ??= _formatError(e);
+                } else if (task.isDeleted && code == 404) {
+                  // Already gone remotely; finish the local delete.
+                  deletedTaskVersions[task.id] = task.updatedAt;
+                } else if (code == 400 || code == 422) {
+                  _permanentlyFailedVersions.add(versionKey);
+                  failedCount++;
+                  firstPushError ??= _formatError(e);
+                } else {
+                  // Transient (408/429/5xx): retry on the next sync cycle.
+                  failedCount++;
+                  firstPushError ??= _formatError(e);
                 }
               } catch (e) {
                 failedCount++;
@@ -166,13 +263,31 @@ class SyncService {
               }
             }(),
         ]);
+        if (authAborted) break;
       }
-      pushedCount = syncedIds.length + deletedIds.length;
-      if (syncedIds.isNotEmpty) {
-        await _localDataSource.markAsSyncedBatch(syncedIds);
+      if (_isStale(epoch)) return const SyncResult(skipped: true);
+      pushedCount = syncedTaskVersions.length + deletedTaskVersions.length;
+      if (syncedTaskVersions.isNotEmpty) {
+        await _localDataSource.markAsSyncedBatch(syncedTaskVersions);
       }
-      if (deletedIds.isNotEmpty) {
-        await _localDataSource.hardDeleteTasks(deletedIds);
+      if (deletedTaskVersions.isNotEmpty) {
+        await _localDataSource.hardDeleteTasks(deletedTaskVersions);
+      }
+
+      if (authAborted) {
+        _lastErrorMessage = firstPushError ?? 'Authentication expired.';
+        _emitStatus(SyncStatus.error);
+        _emitSyncCompleted(
+          SyncCompletionEvent(
+            hasRemoteChanges: false,
+            syncedTaskVersions: Map.unmodifiable(syncedTaskVersions),
+          ),
+        );
+        return SyncResult(
+          pushedCount: pushedCount,
+          failedCount: failedCount,
+          errorMessage: _lastErrorMessage,
+        );
       }
 
       // Pull Phase: delta pull since the persisted watermark (full snapshot
@@ -183,6 +298,7 @@ class SyncService {
       final remoteTasks = await _remoteDataSource.fetchTasks(
         updatedSince: since,
       );
+      if (_isStale(epoch)) return const SyncResult(skipped: true);
       await _localDataSource.reconcileRemoteTasks(remoteTasks);
       pulledCount = remoteTasks.length;
 
@@ -197,7 +313,9 @@ class SyncService {
             if (!remoteIds.contains(localId)) localId,
         ];
         if (missingIds.isNotEmpty) {
-          await _localDataSource.hardDeleteTasks(missingIds);
+          final localVersions = await _localDataSource
+              .getSyncedActiveTaskVersions(missingIds);
+          await _localDataSource.hardDeleteTasks(localVersions);
           deletedLocallyCount = missingIds.length;
         }
       }
@@ -209,13 +327,19 @@ class SyncService {
         }
         await _localDataSource.setLastSyncAt(newest);
       }
+      if (_isStale(epoch)) return const SyncResult(skipped: true);
 
       if (failedCount > 0) {
         _lastErrorMessage = firstPushError ?? 'Some changes failed to sync.';
         _emitStatus(SyncStatus.error);
       } else {
         _emitStatus(SyncStatus.idle);
-        _emitSyncCompleted();
+        _emitSyncCompleted(
+          SyncCompletionEvent(
+            hasRemoteChanges: remoteTasks.isNotEmpty,
+            syncedTaskVersions: Map.unmodifiable(syncedTaskVersions),
+          ),
+        );
       }
 
       return SyncResult(
@@ -261,11 +385,14 @@ class SyncService {
     }
   }
 
-  void _emitSyncCompleted() {
+  void _emitSyncCompleted(SyncCompletionEvent event) {
     if (!_syncController.isClosed) {
-      _syncController.add(null);
+      _syncController.add(event);
     }
   }
+
+  static String _versionKey(TaskEntity task) =>
+      '${task.id}|${task.updatedAt.toUtc().toIso8601String()}';
 
   /// Cancels connectivity listeners and closes stream controllers.
   Future<void> dispose() async {

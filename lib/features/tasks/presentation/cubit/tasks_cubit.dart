@@ -22,8 +22,29 @@ class TasksCubit extends Cubit<TasksState> {
        _notificationService = notificationService,
        _homeWidgetService = homeWidgetService,
        super(const TasksInitial()) {
-    _syncSubscription = _syncService.onSyncCompleted.listen((_) {
-      loadTasks(showLoading: false);
+    _syncSubscription = _syncService.onSyncCompleted.listen((event) {
+      if (event.hasRemoteChanges) {
+        loadTasks(showLoading: false);
+        return;
+      }
+      if (event.syncedTaskVersions.isEmpty) return;
+
+      final current = state;
+      if (current is! TasksLoaded) return;
+      final patched = <TaskEntity>[];
+      var changed = false;
+      for (final task in current.allTasks) {
+        final pushedAt = event.syncedTaskVersions[task.id];
+        if (!task.isSynced &&
+            pushedAt != null &&
+            pushedAt.isAtSameMomentAs(task.updatedAt)) {
+          patched.add(task.copyWith(isSynced: true));
+          changed = true;
+        } else {
+          patched.add(task);
+        }
+      }
+      if (changed) emit(current.copyWith(allTasks: patched));
     });
   }
 
@@ -31,7 +52,7 @@ class TasksCubit extends Cubit<TasksState> {
   final SyncService _syncService;
   final NotificationService? _notificationService;
   final HomeWidgetService? _homeWidgetService;
-  StreamSubscription<void>? _syncSubscription;
+  StreamSubscription<SyncCompletionEvent>? _syncSubscription;
 
   void _refreshHomeWidget() {
     final service = _homeWidgetService;

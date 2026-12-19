@@ -46,10 +46,11 @@ class TaskCard extends StatelessWidget {
     final description = task.description?.trim();
     final hasDescription = description != null && description.isNotEmpty;
     final dueDate = task.dueDate;
-    final completedSubtasks = task.subtasks.where((s) => s.isCompleted).length;
+    final completedSubtasks = task.completedSubtaskCount;
 
     return GlassContainer(
       enableBlur: false,
+      lightweight: true,
       borderRadius: 20,
       padding: EdgeInsets.zero,
       child: Material(
@@ -185,18 +186,16 @@ class TaskCard extends StatelessWidget {
                         child: Row(
                           children: [
                             Expanded(
-                              child: ClipRRect(
+                              child: LinearProgressIndicator(
                                 borderRadius: BorderRadius.circular(999),
-                                child: LinearProgressIndicator(
-                                  value: task.subtaskProgress,
-                                  minHeight: 5,
+                                value: task.subtaskProgress,
+                                minHeight: 5,
                                   backgroundColor: colorScheme.onSurface
                                       .withValues(alpha: 0.1 * (task.isCompleted ? 0.65 : 1.0)),
                                   valueColor: AlwaysStoppedAnimation<Color>(
                                     catColor.withValues(alpha: task.isCompleted ? 0.65 : 1.0),
                                   ),
                                 ),
-                              ),
                             ),
                             const SizedBox(width: 8),
                             Text(

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
@@ -212,6 +213,34 @@ class LocalDatabase {
       'key': key,
       'value': value,
     }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  bool get hasActiveUser => _activeUserKey != null;
+
+  /// Deletes the active user's SQLite database (including WAL/SHM sidecars),
+  /// or clears user tables when [_databasePathOverride] is active (tests).
+  Future<void> clearCurrentUserData() async {
+    if (_databasePathOverride != null) {
+      final db = await database;
+      await db.transaction((txn) async {
+        await txn.delete(tasksTable);
+        await txn.delete(settingsTable);
+      });
+      return;
+    }
+
+    final dbName = _resolvedDatabaseName;
+    await close();
+    final dbDir = await getDatabasesPath();
+    final dbPath = p.join(dbDir, dbName);
+    await deleteDatabase(dbPath);
+
+    for (final suffix in const ['-wal', '-shm']) {
+      final sidecar = File('$dbPath$suffix');
+      if (await sidecar.exists()) {
+        await sidecar.delete();
+      }
+    }
   }
 
   /// Closes the underlying SQLite database (primarily used in tests/teardown).

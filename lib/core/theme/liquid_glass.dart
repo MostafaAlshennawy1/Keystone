@@ -128,6 +128,7 @@ class GlassContainer extends StatelessWidget {
     this.borderRadius = 22,
     this.blurSigma = 16,
     this.enableBlur = true,
+    this.lightweight = false,
     this.padding,
     this.margin,
     this.tintColor,
@@ -137,6 +138,7 @@ class GlassContainer extends StatelessWidget {
   final double borderRadius;
   final double blurSigma;
   final bool enableBlur;
+  final bool lightweight;
   final EdgeInsetsGeometry? padding;
   final EdgeInsetsGeometry? margin;
   final Color? tintColor;
@@ -145,7 +147,9 @@ class GlassContainer extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final radius = BorderRadius.circular(borderRadius);
-    final effectiveSigma = blurSigma.clamp(0.0, 18.0);
+    final effectiveSigma =
+        blurSigma.isFinite ? blurSigma.clamp(0.0, 18.0) : 0.0;
+    final shouldBlur = enableBlur && !lightweight && effectiveSigma > 0;
     final tint = tintColor;
 
     final topColor = tint != null
@@ -195,15 +199,21 @@ class GlassContainer extends StatelessWidget {
           : (padding != null ? Padding(padding: padding!) : child),
     );
 
-    if (enableBlur && effectiveSigma > 0) {
+    if (shouldBlur) {
       surface = BackdropFilter(
         filter: ImageFilter.blur(
           sigmaX: effectiveSigma,
           sigmaY: effectiveSigma,
+          tileMode: TileMode.clamp,
         ),
         child: surface,
       );
     }
+
+    final shadowBlur = lightweight ? 8.0 : 22.0;
+    final shadowOffset = lightweight
+        ? const Offset(0, 3)
+        : const Offset(0, 10);
 
     return Container(
       margin: margin,
@@ -213,15 +223,18 @@ class GlassContainer extends StatelessWidget {
           BoxShadow(
             color: (isDark ? Colors.black : const Color(0xFF0F172A))
                 .withValues(alpha: isDark ? 0.34 : 0.08),
-            blurRadius: 22,
-            offset: const Offset(0, 10),
+            blurRadius: shadowBlur,
+            offset: shadowOffset,
           ),
         ],
       ),
-      child: ClipRRect(
-        borderRadius: radius,
-        child: surface,
-      ),
+      child: shouldBlur
+          ? ClipRRect(
+              borderRadius: radius,
+              clipBehavior: Clip.antiAlias,
+              child: surface,
+            )
+          : surface,
     );
   }
 }
@@ -291,7 +304,7 @@ class GlassPill extends StatelessWidget {
             padding:
                 padding ??
                 const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            child: child,
+            child: Center(widthFactor: 1, child: child),
           ),
         ),
       ),

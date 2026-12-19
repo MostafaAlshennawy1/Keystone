@@ -17,14 +17,14 @@ void main() {
   late MockNetworkInfo mockNetworkInfo;
   late StreamController<bool> connectivityController;
   late StreamController<SyncStatus> statusController;
-  late StreamController<void> syncCompletedController;
+  late StreamController<SyncCompletionEvent> syncCompletedController;
 
   setUp(() {
     mockSyncService = MockSyncService();
     mockNetworkInfo = MockNetworkInfo();
     connectivityController = StreamController<bool>.broadcast();
     statusController = StreamController<SyncStatus>.broadcast();
-    syncCompletedController = StreamController<void>.broadcast();
+    syncCompletedController = StreamController<SyncCompletionEvent>.broadcast();
 
     when(
       () => mockNetworkInfo.onStatusChange,
@@ -123,7 +123,7 @@ void main() {
           await Future<void>.delayed(Duration.zero);
 
           statusController.add(SyncStatus.idle);
-          syncCompletedController.add(null);
+          syncCompletedController.add(const SyncCompletionEvent(hasRemoteChanges: false));
           await Future<void>.delayed(Duration.zero);
         },
         expect: () => [
@@ -274,7 +274,7 @@ void main() {
           final countAfterReset = emitted.length;
           connectivityController.add(false);
           statusController.add(SyncStatus.syncing);
-          syncCompletedController.add(null);
+          syncCompletedController.add(const SyncCompletionEvent(hasRemoteChanges: false));
           await pumpEventQueue();
 
           expect(emitted.length, countAfterReset);

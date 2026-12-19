@@ -87,6 +87,7 @@ class AuthCubit extends Cubit<AuthState> {
   /// Clears the local session. The user is signed out even if clearing
   /// storage fails, so the UI never stays stuck in an authenticated state.
   Future<void> logout() async {
+    if (state is AuthLoading) return;
     emit(const AuthLoading());
     final failure = await _repository.logout();
     if (isClosed) return;

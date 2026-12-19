@@ -114,8 +114,10 @@ class NotificationService {
 
   Future<void> cancelAll() async {
     _scheduledTaskIds.clear();
-    if (!_initialized) return;
     try {
+      if (!_initialized) {
+        await init();
+      }
       await _plugin.cancelAll();
     } catch (_) {}
   }

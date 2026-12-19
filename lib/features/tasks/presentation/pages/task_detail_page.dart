@@ -94,13 +94,7 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
       context.read<TasksCubit>().clearActionError();
     }
 
-    TaskEntity? matched;
-    for (final item in state.allTasks) {
-      if (item.id == widget.taskId) {
-        matched = item;
-        break;
-      }
-    }
+    final matched = state.taskById(widget.taskId);
 
     if (matched != _task || _isLoading) {
       setState(() {

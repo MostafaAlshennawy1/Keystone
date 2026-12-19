@@ -125,12 +125,12 @@ void main() {
         expect(
           verify(() => mockLocal.markAsSyncedBatch(captureAny())).captured,
           [
-            ['active-1'],
+            {'active-1': baseDate},
           ],
         );
         verify(() => mockRemote.deleteTask('deleted-1')).called(1);
         expect(verify(() => mockLocal.hardDeleteTasks(captureAny())).captured, [
-          ['deleted-1'],
+          {'deleted-1': baseDate},
         ]);
       },
     );
@@ -175,7 +175,7 @@ void main() {
         expect(
           verify(() => mockLocal.markAsSyncedBatch(captureAny())).captured,
           [
-            ['ok-2'],
+            {'ok-2': baseDate},
           ],
         );
         verify(
@@ -203,6 +203,9 @@ void main() {
         when(
           () => mockLocal.getSyncedActiveTaskIds(),
         ).thenAnswer((_) async => ['r-1', 'deleted-remotely']);
+        when(
+          () => mockLocal.getSyncedActiveTaskVersions(['deleted-remotely']),
+        ).thenAnswer((_) async => {'deleted-remotely': baseDate});
         when(() => mockLocal.hardDeleteTasks(any())).thenAnswer((_) async {});
 
         final statuses = <SyncStatus>[];
@@ -226,7 +229,7 @@ void main() {
         verify(() => mockLocal.reconcileRemoteTasks(remoteTasks)).called(1);
         verify(() => mockLocal.getSyncedActiveTaskIds()).called(1);
         expect(verify(() => mockLocal.hardDeleteTasks(captureAny())).captured, [
-          ['deleted-remotely'],
+          {'deleted-remotely': baseDate},
         ]);
 
         expect(statuses, [SyncStatus.syncing, SyncStatus.idle]);

@@ -17,7 +17,7 @@ class MockSyncService extends Mock implements SyncService {}
 void main() {
   late MockTaskRepository mockTaskRepository;
   late MockSyncService mockSyncService;
-  late StreamController<void> syncCompletedController;
+  late StreamController<SyncCompletionEvent> syncCompletedController;
 
   final now = DateTime.utc(2026, 5, 1, 10, 0);
 
@@ -64,7 +64,7 @@ void main() {
   setUp(() {
     mockTaskRepository = MockTaskRepository();
     mockSyncService = MockSyncService();
-    syncCompletedController = StreamController<void>.broadcast();
+    syncCompletedController = StreamController<SyncCompletionEvent>.broadcast();
 
     when(
       () => mockSyncService.onSyncCompleted,
@@ -268,7 +268,9 @@ void main() {
         build: buildCubit,
         seed: () => TasksLoaded(allTasks: [tHighActiveTask]),
         act: (_) async {
-          syncCompletedController.add(null);
+          syncCompletedController.add(
+            const SyncCompletionEvent(hasRemoteChanges: true),
+          );
           await Future<void>.delayed(Duration.zero);
         },
         expect: () => [
