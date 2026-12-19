@@ -21,10 +21,18 @@ class HomeWidgetService {
 
   /// Triggers a widget redraw. The active per-user database name is passed
   /// so the widget reads the signed-in user's database file.
+  bool get hasActiveUser => _localDatabase?.hasActiveUser ?? false;
+
   Future<void> updateWidget() async {
+    await _invokeUpdate(_localDatabase?.activeDatabaseName);
+  }
+
+  Future<void> clearWidget() => _invokeUpdate(null);
+
+  Future<void> _invokeUpdate(String? databaseName) async {
     try {
       await _channel.invokeMethod<void>('updateWidget', {
-        'databaseName': _localDatabase?.activeDatabaseName,
+        'databaseName': databaseName,
       });
     } on MissingPluginException {
       // No native widget on this platform (web/desktop/unit tests).

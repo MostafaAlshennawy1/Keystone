@@ -85,6 +85,12 @@ Future<void> initDependencies() async {
         sl<DioClient>().mockRemoteInterceptor?.setActiveUser(email);
         await sl<LocalDatabase>().switchUser(email);
       },
+      onBeforeLogout: () async {
+        await sl<SyncService>().cancelAndReset();
+        await sl<LocalDatabase>().clearCurrentUserData();
+        await sl<NotificationService>().cancelAll();
+        await sl<HomeWidgetService>().clearWidget();
+      },
     ),
   );
   sl.registerLazySingleton<AuthCubit>(

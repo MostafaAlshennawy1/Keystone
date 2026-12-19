@@ -51,6 +51,16 @@ final class TasksLoaded extends TasksState {
   // re-sorting on every getter access during build.
   _TasksDerived? _derivedCache;
 
+  // Seeds reused from a previous state when patching tasks, so unchanged
+  // tasks do not have their search text rebuilt from scratch.
+  Map<String, String>? _searchIndexSeed;
+  Map<String, TaskEntity>? _taskSeedById;
+
+  // Last search result cache (query -> list) for repeated builds.
+  String? _lastSearchQuery;
+  List<TaskEntity>? _lastSearchResult;
+  _TasksDerived? _lastDerivedForSearch;
+
   _TasksDerived get _derived => _derivedCache ??= _computeDerived();
 
   /// Tasks matching the currently selected [filter] and [categoryFilter].
@@ -64,16 +74,30 @@ final class TasksLoaded extends TasksState {
   int get pendingCount => _derived.pendingCount;
   int get overdueCount => _derived.overdueCount;
 
+  /// O(1) task lookup by id for detail pages and row-level selectors.
+  Map<String, TaskEntity> get tasksById => _derived.tasksById;
+
+  TaskEntity? taskById(String id) => _derived.tasksById[id];
+
   /// [visibleTasks] narrowed by a free-text [query] (normalized here), using
   /// the precomputed lowercase search index — no per-keystroke allocations.
   List<TaskEntity> searchVisible(String query) {
     final normalized = query.trim().toLowerCase();
     if (normalized.isEmpty) return visibleTasks;
+    if (_lastDerivedForSearch == _derivedCache &&
+        _lastSearchQuery == normalized &&
+        _lastSearchResult != null) {
+      return _lastSearchResult!;
+    }
     final index = _derived.searchIndex;
-    return [
+    final result = [
       for (final task in visibleTasks)
         if ((index[task.id] ?? _searchTextFor(task)).contains(normalized)) task,
     ];
+    _lastDerivedForSearch = _derivedCache;
+    _lastSearchQuery = normalized;
+    _lastSearchResult = result;
+    return result;
   }
 
   static String _searchTextFor(TaskEntity task) =>
@@ -88,7 +112,9 @@ final class TasksLoaded extends TasksState {
     var pending = 0;
     var overdue = 0;
     final searchIndex = <String, String>{};
+    final tasksById = <String, TaskEntity>{};
     for (final task in allTasks) {
+      tasksById[task.id] = task;
       if (task.isCompleted) {
         completed++;
       } else {
@@ -101,7 +127,15 @@ final class TasksLoaded extends TasksState {
         }
       }
       if (!task.isSynced) pending++;
-      searchIndex[task.id] = _searchTextFor(task);
+      final cached = _searchIndexSeed?[task.id];
+      final previous = _taskSeedById?[task.id];
+      searchIndex[task.id] =
+          cached != null &&
+              previous != null &&
+              previous.title == task.title &&
+              previous.description == task.description
+          ? cached
+          : _searchTextFor(task);
     }
 
     final byFilter = switch (filter) {
@@ -138,6 +172,7 @@ final class TasksLoaded extends TasksState {
       pendingCount: pending,
       overdueCount: overdue,
       searchIndex: searchIndex,
+      tasksById: tasksById,
     );
   }
 
@@ -191,7 +226,7 @@ final class TasksLoaded extends TasksState {
     String? actionErrorMessage,
     bool clearActionError = false,
   }) {
-    return TasksLoaded(
+    final next = TasksLoaded(
       allTasks: allTasks ?? this.allTasks,
       filter: filter ?? this.filter,
       sort: sort ?? this.sort,
@@ -202,6 +237,11 @@ final class TasksLoaded extends TasksState {
           ? null
           : (actionErrorMessage ?? this.actionErrorMessage),
     );
+    if (allTasks != null && _derivedCache != null) {
+      next._searchIndexSeed = _derivedCache!.searchIndex;
+      next._taskSeedById = _derivedCache!.tasksById;
+    }
+    return next;
   }
 
   @override
@@ -224,6 +264,7 @@ class _TasksDerived {
     required this.pendingCount,
     required this.overdueCount,
     required this.searchIndex,
+    required this.tasksById,
   });
 
   final List<TaskEntity> filteredTasks;
@@ -233,6 +274,7 @@ class _TasksDerived {
   final int pendingCount;
   final int overdueCount;
   final Map<String, String> searchIndex;
+  final Map<String, TaskEntity> tasksById;
 }
 
 /// Error state when loading or mutating tasks fails outside a loaded state.

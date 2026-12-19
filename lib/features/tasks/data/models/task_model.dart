@@ -101,22 +101,32 @@ class TaskModel extends TaskEntity {
     );
   }
 
+  static String normalizeUtcIso(DateTime value) {
+    final utc = value.toUtc();
+    String two(int n) => n.toString().padLeft(2, '0');
+    String six(int n) => n.toString().padLeft(6, '0');
+    final micros = utc.microsecond + utc.millisecond * 1000;
+    return '${utc.year.toString().padLeft(4, '0')}-${two(utc.month)}-${two(utc.day)}'
+        'T${two(utc.hour)}:${two(utc.minute)}:${two(utc.second)}'
+        '.${six(micros)}Z';
+  }
+
   Map<String, dynamic> toMap() {
     return {
       'id': id,
       'title': title,
       'description': description,
       'priority': priority.value,
-      'due_date': dueDate?.toUtc().toIso8601String(),
+      'due_date': dueDate == null ? null : normalizeUtcIso(dueDate!),
       'is_completed': isCompleted ? 1 : 0,
       'is_synced': isSynced ? 1 : 0,
       'is_deleted': isDeleted ? 1 : 0,
-      'updated_at': updatedAt.toUtc().toIso8601String(),
+      'updated_at': normalizeUtcIso(updatedAt),
       'category': category.value,
       'recurrence': recurrence.value,
       'subtasks_json': jsonEncode(subtasks.map((s) => s.toJson()).toList()),
       'reminder_minutes': reminderMinutes,
-      'completed_at': completedAt?.toUtc().toIso8601String(),
+      'completed_at': completedAt == null ? null : normalizeUtcIso(completedAt!),
     };
   }
 

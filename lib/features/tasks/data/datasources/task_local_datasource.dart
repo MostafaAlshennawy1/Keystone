@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:sqflite/sqflite.dart';
 
 import '../../../../core/database/local_database.dart';
@@ -22,12 +24,15 @@ abstract interface class TaskLocalDataSource {
   Future<void> markAsSynced(String id);
 
   /// Transactionally marks many tasks as synced in one batch write.
-  Future<void> markAsSyncedBatch(List<String> ids);
+  /// Each entry is `id -> updatedAt` captured before the push, so a task
+  /// edited mid-flight is not incorrectly marked synced.
+  Future<void> markAsSyncedBatch(Map<String, DateTime> taskVersions);
 
   Future<void> hardDeleteTask(String id);
 
   /// Transactionally hard-deletes many tasks in one batch write.
-  Future<void> hardDeleteTasks(List<String> ids);
+  /// Each entry is `id -> updatedAt`; rows changed mid-flight are preserved.
+  Future<void> hardDeleteTasks(Map<String, DateTime> taskVersions);
 
   /// Persisted sync watermark used for delta pulls; null before first sync.
   Future<DateTime?> getLastSyncAt();
@@ -35,6 +40,9 @@ abstract interface class TaskLocalDataSource {
   Future<void> setLastSyncAt(DateTime at);
 
   Future<List<String>> getSyncedActiveTaskIds();
+
+  /// Returns `id -> updated_at` for the given synced, active task ids.
+  Future<Map<String, DateTime>> getSyncedActiveTaskVersions(List<String> ids);
 
   Future<void> reconcileRemoteTasks(List<TaskModel> remoteTasks);
 }
@@ -110,7 +118,7 @@ class TaskLocalDataSourceImpl implements TaskLocalDataSource {
           {
             'is_deleted': 1,
             'is_synced': 0,
-            'updated_at': updatedAt.toUtc().toIso8601String(),
+            'updated_at': TaskModel.normalizeUtcIso(updatedAt),
           },
           where: 'id = ?',
           whereArgs: [id],
@@ -141,22 +149,26 @@ class TaskLocalDataSourceImpl implements TaskLocalDataSource {
   });
 
   @override
-  Future<void> markAsSyncedBatch(List<String> ids) => _guard(() async {
-    if (ids.isEmpty) return;
-    final db = await _localDatabase.database;
-    await db.transaction((txn) async {
-      final batch = txn.batch();
-      for (final id in ids) {
-        batch.update(
-          LocalDatabase.tasksTable,
-          const {'is_synced': 1},
-          where: 'id = ?',
-          whereArgs: [id],
-        );
-      }
-      await batch.commit(noResult: true);
-    });
-  });
+  Future<void> markAsSyncedBatch(Map<String, DateTime> taskVersions) =>
+      _guard(() async {
+        if (taskVersions.isEmpty) return;
+        final db = await _localDatabase.database;
+        await db.transaction((txn) async {
+          final batch = txn.batch();
+          for (final entry in taskVersions.entries) {
+            batch.update(
+              LocalDatabase.tasksTable,
+              const {'is_synced': 1},
+              where: 'id = ? AND updated_at = ?',
+              whereArgs: [
+                entry.key,
+                TaskModel.normalizeUtcIso(entry.value),
+              ],
+            );
+          }
+          await batch.commit(noResult: true);
+        });
+      });
 
   @override
   Future<void> hardDeleteTask(String id) => _guard(() async {
@@ -165,21 +177,25 @@ class TaskLocalDataSourceImpl implements TaskLocalDataSource {
   });
 
   @override
-  Future<void> hardDeleteTasks(List<String> ids) => _guard(() async {
-    if (ids.isEmpty) return;
-    final db = await _localDatabase.database;
-    await db.transaction((txn) async {
-      final batch = txn.batch();
-      for (final id in ids) {
-        batch.delete(
-          LocalDatabase.tasksTable,
-          where: 'id = ?',
-          whereArgs: [id],
-        );
-      }
-      await batch.commit(noResult: true);
-    });
-  });
+  Future<void> hardDeleteTasks(Map<String, DateTime> taskVersions) =>
+      _guard(() async {
+        if (taskVersions.isEmpty) return;
+        final db = await _localDatabase.database;
+        await db.transaction((txn) async {
+          final batch = txn.batch();
+          for (final entry in taskVersions.entries) {
+            batch.delete(
+              LocalDatabase.tasksTable,
+              where: 'id = ? AND updated_at = ? AND is_deleted = 1',
+              whereArgs: [
+                entry.key,
+                TaskModel.normalizeUtcIso(entry.value),
+              ],
+            );
+          }
+          await batch.commit(noResult: true);
+        });
+      });
 
   @override
   Future<DateTime?> getLastSyncAt() => _guard(() async {
@@ -209,41 +225,83 @@ class TaskLocalDataSourceImpl implements TaskLocalDataSource {
   });
 
   @override
+  Future<Map<String, DateTime>> getSyncedActiveTaskVersions(
+    List<String> ids,
+  ) => _guard(() async {
+    if (ids.isEmpty) return const {};
+    final db = await _localDatabase.database;
+    final result = <String, DateTime>{};
+    const chunkSize = 500;
+    for (var i = 0; i < ids.length; i += chunkSize) {
+      final chunk = ids.sublist(
+        i,
+        i + chunkSize > ids.length ? ids.length : i + chunkSize,
+      );
+      final rows = await db.query(
+        LocalDatabase.tasksTable,
+        columns: const ['id', 'updated_at'],
+        where:
+            'is_deleted = ? AND is_synced = ? AND id IN (${List.filled(chunk.length, '?').join(',')})',
+        whereArgs: [0, 1, ...chunk],
+      );
+      for (final row in rows) {
+        result[row['id'] as String] =
+            DateTime.parse(row['updated_at'] as String).toUtc();
+      }
+    }
+    return result;
+  });
+
+  @override
   Future<void> reconcileRemoteTasks(List<TaskModel> remoteTasks) =>
       _guard(() async {
         if (remoteTasks.isEmpty) return;
         final db = await _localDatabase.database;
         await db.transaction((txn) async {
-          // One scan for all local sync metadata instead of one query per
-          // remote task (only the columns LWW needs are read here).
-          final rows = await txn.query(
-            LocalDatabase.tasksTable,
-            columns: const ['id', 'is_synced', 'updated_at'],
-          );
-          final localById = <String, ({bool isSynced, DateTime updatedAt})>{
-            for (final row in rows)
-              row['id'] as String: (
-                isSynced: (row['is_synced'] as num?)?.toInt() == 1,
-                updatedAt:
-                    DateTime.tryParse(
-                      row['updated_at'] as String? ?? '',
-                    )?.toUtc() ??
-                    DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
-              ),
-          };
-
           final batch = txn.batch();
           for (final remote in remoteTasks) {
-            final local = localById[remote.id];
-            // Preserve unsynced local edits/deletes; otherwise apply LWW.
-            if (local == null ||
-                (local.isSynced && remote.updatedAt.isAfter(local.updatedAt))) {
-              batch.insert(
-                LocalDatabase.tasksTable,
-                remote.toMap(),
-                conflictAlgorithm: ConflictAlgorithm.replace,
-              );
-            }
+            batch.rawInsert(
+              '''INSERT INTO ${LocalDatabase.tasksTable} (
+                id, title, description, priority, due_date, is_completed,
+                is_synced, is_deleted, updated_at, category, recurrence,
+                subtasks_json, reminder_minutes, completed_at
+              ) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)
+              ON CONFLICT(id) DO UPDATE SET
+                title = excluded.title,
+                description = excluded.description,
+                priority = excluded.priority,
+                due_date = excluded.due_date,
+                is_completed = excluded.is_completed,
+                is_synced = 1,
+                is_deleted = excluded.is_deleted,
+                updated_at = excluded.updated_at,
+                category = excluded.category,
+                recurrence = excluded.recurrence,
+                subtasks_json = excluded.subtasks_json,
+                reminder_minutes = excluded.reminder_minutes,
+                completed_at = excluded.completed_at
+              WHERE ${LocalDatabase.tasksTable}.is_synced = 1
+                AND excluded.updated_at > ${LocalDatabase.tasksTable}.updated_at''',
+              <Object?>[
+                remote.id,
+                remote.title,
+                remote.description,
+                remote.priority.value,
+                remote.dueDate == null
+                    ? null
+                    : TaskModel.normalizeUtcIso(remote.dueDate!),
+                remote.isCompleted ? 1 : 0,
+                remote.isDeleted ? 1 : 0,
+                TaskModel.normalizeUtcIso(remote.updatedAt),
+                remote.category.value,
+                remote.recurrence.value,
+                jsonEncode(remote.subtasks.map((s) => s.toJson()).toList()),
+                remote.reminderMinutes,
+                remote.completedAt == null
+                    ? null
+                    : TaskModel.normalizeUtcIso(remote.completedAt!),
+              ],
+            );
           }
           await batch.commit(noResult: true);
         });

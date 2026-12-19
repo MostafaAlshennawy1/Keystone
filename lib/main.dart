@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show debugPrint, PlatformDispatcher;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -16,25 +17,59 @@ import 'features/tasks/presentation/cubit/tasks_cubit.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  FlutterError.onError = (details) {
+    FlutterError.presentError(details);
+  };
+  PlatformDispatcher.instance.onError = (error, stack) {
+    debugPrint('Unhandled platform error: $error\n$stack');
+    return true;
+  };
+
   await initDependencies();
 
   // Email-verification deep link (syncpulse://auth/callback): persist the
-  // session before first frame so the auth check passes on cold start,
-  // then listen for links delivered while the app is already running.
+  // session before the initial auth route decision so a cold start does not
+  // briefly resolve as unauthenticated. Bounded so a stalled platform channel
+  // cannot block the first frame forever.
   final deepLinks = sl<AuthDeepLinkService>();
-  await deepLinks.handleInitialLink();
-  deepLinks.init();
+  try {
+    await deepLinks
+        .handleInitialLink()
+        .timeout(const Duration(seconds: 3));
+  } on TimeoutException {
+    debugPrint('Initial deep link timed out; continuing startup.');
+  } catch (error, stack) {
+    debugPrint('Initial deep link failed: $error\n$stack');
+  }
 
   runApp(const SyncPulseApp());
 
   WidgetsBinding.instance.addPostFrameCallback((_) {
-    unawaited(sl<NotificationService>().init());
-    final pendingError = deepLinks.pendingErrorMessage;
-    if (pendingError != null) {
-      deepLinks.pendingErrorMessage = null;
-      sl<AuthCubit>().handleAuthRedirectError(pendingError);
-    }
+    unawaited(
+      _safeRun('notifications', () => sl<NotificationService>().init()),
+    );
+    unawaited(
+      _safeRun('deep links', () async {
+        deepLinks.init();
+        final pendingError = deepLinks.pendingErrorMessage;
+        if (pendingError != null) {
+          deepLinks.pendingErrorMessage = null;
+          sl<AuthCubit>().handleAuthRedirectError(pendingError);
+        }
+      }),
+    );
   });
+}
+
+/// Runs a fire-and-forget startup task without letting one failure escape or
+/// prevent the other post-frame tasks from running.
+Future<void> _safeRun(String label, Future<void> Function() action) async {
+  try {
+    await action();
+  } catch (error, stack) {
+    debugPrint('$label startup task failed: $error\n$stack');
+  }
 }
 
 /// Root application widget wiring global Cubits, Material 3 themes, and GoRouter.
@@ -75,7 +110,7 @@ class SyncPulseApp extends StatelessWidget {
             context.read<TasksCubit>().loadTasks();
             context.read<SyncCubit>().init();
           } else if (state is AuthUnauthenticated) {
-            context.read<SyncCubit>().reset();
+            unawaited(context.read<SyncCubit>().reset());
             context.read<TasksCubit>().reset();
           }
         },

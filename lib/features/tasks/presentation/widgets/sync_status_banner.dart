@@ -291,6 +291,7 @@ class _BannerContainer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return GlassContainer(
+      enableBlur: false,
       borderRadius: 16,
       blurSigma: 12,
       tintColor: tintColor,

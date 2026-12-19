@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -58,7 +57,11 @@ class _TasksHomePageState extends State<TasksHomePage> {
   void _onSearchChanged(String value) {
     // Debounce so each keystroke doesn't rebuild/filter the whole list.
     _searchDebounce?.cancel();
-    _searchDebounce = Timer(const Duration(milliseconds: 250), () {
+    if (value.trim().isEmpty) {
+      _searchQuery.value = value;
+      return;
+    }
+    _searchDebounce = Timer(const Duration(milliseconds: 150), () {
       if (!mounted) return;
       _searchQuery.value = value;
     });
@@ -249,18 +252,17 @@ class _TasksHomePageState extends State<TasksHomePage> {
 
                     final loaded = state as TasksLoaded;
                     
-                    return ValueListenableBuilder<String>(
-                      valueListenable: _searchQuery,
-                      builder: (context, queryStr, _) {
-                        final query = queryStr.trim().toLowerCase();
-                        final visibleTasks = loaded.searchVisible(query);
-                        
-                        return ValueListenableBuilder<bool>(
-                          valueListenable: _isAgendaView,
-                          builder: (context, isAgendaView, _) {
+                    return ValueListenableBuilder<bool>(
+                      valueListenable: _showInsights,
+                      builder: (context, showInsights, _) {
+                        return ValueListenableBuilder<String>(
+                          valueListenable: _searchQuery,
+                          builder: (context, queryStr, _) {
+                            final visibleTasks = loaded.searchVisible(queryStr);
+
                             return ValueListenableBuilder<bool>(
-                              valueListenable: _showInsights,
-                              builder: (context, showInsights, _) {
+                              valueListenable: _isAgendaView,
+                              builder: (context, isAgendaView, _) {
                                 return _TasksListView(
                                   allTasks: loaded.allTasks,
                                   tasks: visibleTasks,
@@ -271,7 +273,7 @@ class _TasksHomePageState extends State<TasksHomePage> {
                                   filter: loaded.filter,
                                   categoryFilter: loaded.categoryFilter,
                                   hasAnyTasks: loaded.allTasks.isNotEmpty,
-                                  searchQuery: query,
+                                  searchQuery: queryStr,
                                   isAgendaView: isAgendaView,
                                   showInsights: showInsights,
                                   onToggleAgenda: (agenda) => _isAgendaView.value = agenda,
@@ -316,6 +318,7 @@ class _FloatingGlassHeader extends StatelessWidget {
     final isDark = theme.brightness == Brightness.dark;
 
     return GlassContainer(
+      enableBlur: false,
       borderRadius: 22,
       blurSigma: 16,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -487,11 +490,12 @@ class _KpiProgressHeroCard extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       child: Row(
         children: [
-          TweenAnimationBuilder<double>(
-            tween: Tween<double>(begin: 0, end: progress),
-            duration: const Duration(milliseconds: 450),
-            curve: Curves.easeOutCubic,
-            builder: (context, animatedValue, _) {
+          RepaintBoundary(
+            child: TweenAnimationBuilder<double>(
+              tween: Tween<double>(begin: 0, end: progress),
+              duration: const Duration(milliseconds: 450),
+              curve: Curves.easeOutCubic,
+              builder: (context, animatedValue, _) {
               return SizedBox(
                 width: 62,
                 height: 62,
@@ -512,7 +516,8 @@ class _KpiProgressHeroCard extends StatelessWidget {
                   ),
                 ),
               );
-            },
+              },
+            ),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -863,7 +868,6 @@ class _TasksListView extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final statusColors = context.statusColors;
 
     final totalCount = allTasks.length;
 
@@ -1079,94 +1083,128 @@ class _TasksListView extends StatelessWidget {
                 itemCount: tasks.length,
                 itemBuilder: (context, index) {
                   final task = tasks[index];
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: Dismissible(
-                      key: ValueKey(task.id),
-                      direction: DismissDirection.horizontal,
-                      background: Container(
-                        alignment: Alignment.centerLeft,
-                        padding: const EdgeInsets.symmetric(horizontal: 20),
-                        decoration: BoxDecoration(
-                          color: statusColors.synced.withValues(alpha: 0.22),
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: statusColors.synced.withValues(alpha: 0.45),
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              task.isCompleted
-                                  ? Icons.undo_rounded
-                                  : Icons.check_circle_outline_rounded,
-                              color: statusColors.synced,
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              task.isCompleted ? 'Reopen' : 'Complete',
-                              style: theme.textTheme.labelLarge?.copyWith(
-                                color: statusColors.synced,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      secondaryBackground: Container(
-                        alignment: Alignment.centerRight,
-                        padding: const EdgeInsets.symmetric(horizontal: 20),
-                        decoration: BoxDecoration(
-                          color: theme.colorScheme.errorContainer,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              'Delete',
-                              style: theme.textTheme.labelLarge?.copyWith(
-                                color: theme.colorScheme.onErrorContainer,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Icon(
-                              Icons.delete_outline_rounded,
-                              color: theme.colorScheme.onErrorContainer,
-                            ),
-                          ],
-                        ),
-                      ),
-                      confirmDismiss: (direction) async {
-                        if (direction == DismissDirection.startToEnd) {
-                          HapticFeedback.lightImpact();
-                          await context.read<TasksCubit>().toggleComplete(
-                            task.id,
-                          );
-                          return false;
-                        }
-                        return true;
-                      },
-                      onDismissed: (_) => onDeleteTask(task),
-                      child: RepaintBoundary(
-                        child: TaskCard(
-                          task: task,
-                          onToggleComplete: () =>
-                              context.read<TasksCubit>().toggleComplete(task.id),
-                          onTap: () =>
-                              context.push(AppRoutes.taskDetails(task.id)),
-                          onDelete: () => onDeleteTask(task),
-                        ),
-                      ),
-                    ),
+                  return _TaskListRow(
+                    taskId: task.id,
+                    onToggleComplete: () =>
+                        context.read<TasksCubit>().toggleComplete(task.id),
+                    onTap: () => context.push(AppRoutes.taskDetails(task.id)),
+                    onDelete: () => onDeleteTask(task),
                   );
                 },
               ),
             ),
         ],
       ),
+    );
+  }
+}
+
+/// One lazy list row. Keeping this as its own widget (with a stable key on the
+/// [Dismissible]) lets Flutter reconcile rows by task id instead of rebuilding
+/// the entire row subtree whenever the parent list emits.
+class _TaskListRow extends StatelessWidget {
+  const _TaskListRow({
+    required this.taskId,
+    required this.onToggleComplete,
+    required this.onTap,
+    required this.onDelete,
+  });
+
+  final String taskId;
+  final VoidCallback onToggleComplete;
+  final VoidCallback onTap;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocSelector<TasksCubit, TasksState, TaskEntity?>(
+      selector: (state) => state is TasksLoaded ? state.taskById(taskId) : null,
+      builder: (context, task) {
+        if (task == null) return const SizedBox.shrink();
+        final theme = Theme.of(context);
+        final statusColors = context.statusColors;
+
+        return Padding(
+          key: ValueKey(task.id),
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Dismissible(
+            key: ValueKey('dismiss-${task.id}'),
+        direction: DismissDirection.horizontal,
+        background: Container(
+          alignment: Alignment.centerLeft,
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          decoration: BoxDecoration(
+            color: statusColors.synced.withValues(alpha: 0.22),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: statusColors.synced.withValues(alpha: 0.45),
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                task.isCompleted
+                    ? Icons.undo_rounded
+                    : Icons.check_circle_outline_rounded,
+                color: statusColors.synced,
+              ),
+              const SizedBox(width: 8),
+              Text(
+                task.isCompleted ? 'Reopen' : 'Complete',
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: statusColors.synced,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+        ),
+        secondaryBackground: Container(
+          alignment: Alignment.centerRight,
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          decoration: BoxDecoration(
+            color: theme.colorScheme.errorContainer,
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'Delete',
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: theme.colorScheme.onErrorContainer,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Icon(
+                Icons.delete_outline_rounded,
+                color: theme.colorScheme.onErrorContainer,
+              ),
+            ],
+          ),
+        ),
+        confirmDismiss: (direction) async {
+          if (direction == DismissDirection.startToEnd) {
+            HapticFeedback.lightImpact();
+            onToggleComplete();
+            return false;
+          }
+          return true;
+        },
+        onDismissed: (_) => onDelete(),
+        child: RepaintBoundary(
+          child: TaskCard(
+            task: task,
+            onToggleComplete: onToggleComplete,
+            onTap: onTap,
+            onDelete: onDelete,
+          ),
+        ),
+      ),
+      );
+      },
     );
   }
 }
@@ -1280,31 +1318,29 @@ class _AccountSyncBottomSheet extends StatelessWidget {
 
     return ClipRRect(
       borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: isDark
-                  ? [
-                      const Color(0xFF0F172A).withValues(alpha: 0.88),
-                      const Color(0xFF060A17).withValues(alpha: 0.94),
-                    ]
-                  : [
-                      Colors.white.withValues(alpha: 0.90),
-                      const Color(0xFFEEF4FF).withValues(alpha: 0.94),
-                    ],
-            ),
-            border: Border(
-              top: BorderSide(
-                color: Colors.white.withValues(alpha: isDark ? 0.24 : 0.90),
-              ),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: isDark
+                ? [
+                    const Color(0xFF0F172A).withValues(alpha: 0.94),
+                    const Color(0xFF060A17).withValues(alpha: 0.96),
+                  ]
+                : [
+                    Colors.white.withValues(alpha: 0.94),
+                    const Color(0xFFEEF4FF).withValues(alpha: 0.96),
+                  ],
+          ),
+          border: Border(
+            top: BorderSide(
+              color: Colors.white.withValues(alpha: isDark ? 0.24 : 0.90),
             ),
           ),
-          child: SingleChildScrollView(
+        ),
+        child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -1532,7 +1568,6 @@ class _AccountSyncBottomSheet extends StatelessWidget {
             ),
           ),
         ),
-      ),
     );
   }
 }
@@ -1692,13 +1727,13 @@ class _EmptyTasksView extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final hasSearchQuery = searchQuery.isNotEmpty;
+    final hasSearchQuery = searchQuery.trim().isNotEmpty;
 
     final (icon, title, subtitle) = hasSearchQuery
         ? (
             Icons.search_off_rounded,
             'No matching tasks',
-            'No tasks match "$searchQuery" in the current view.',
+            'No tasks match "${searchQuery.trim()}" in the current view.',
           )
         : !hasAnyTasks
         ? (

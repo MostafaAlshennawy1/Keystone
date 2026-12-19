@@ -113,7 +113,7 @@ void main() {
       expect(rows, hasLength(1));
       expect(rows.first['is_deleted'], 1);
       expect(rows.first['is_synced'], 0);
-      expect(rows.first['updated_at'], deleteTime.toIso8601String());
+      expect(rows.first['updated_at'], TaskModel.normalizeUtcIso(deleteTime));
 
       expect(await dataSource.getActiveTasks(), isEmpty);
     });
@@ -154,12 +154,21 @@ void main() {
         makeTask(id: 'batch-3'),
       ]);
 
-      await dataSource.markAsSyncedBatch(['batch-1', 'batch-2']);
+      await dataSource.markAsSyncedBatch({
+        'batch-1': DateTime.utc(2026, 1, 10, 12, 0, 0),
+        'batch-2': DateTime.utc(2026, 1, 10, 12, 0, 0),
+      });
       expect((await dataSource.getTaskById('batch-1'))?.isSynced, isTrue);
       expect((await dataSource.getTaskById('batch-2'))?.isSynced, isTrue);
       expect((await dataSource.getTaskById('batch-3'))?.isSynced, isFalse);
 
-      await dataSource.hardDeleteTasks(['batch-3']);
+      await dataSource.markSoftDeleted(
+        'batch-3',
+        DateTime.utc(2026, 1, 10, 12, 0, 0),
+      );
+      await dataSource.hardDeleteTasks({
+        'batch-3': DateTime.utc(2026, 1, 10, 12, 0, 0),
+      });
       expect(await dataSource.getTaskById('batch-3'), isNull);
 
       expect(await dataSource.getLastSyncAt(), isNull);

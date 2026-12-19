@@ -17,9 +17,11 @@ class AuthRepositoryImpl implements AuthRepository {
     required Dio dio,
     required AuthLocalDataSource localDataSource,
     Future<void> Function(String? email)? onUserChanged,
+    Future<void> Function()? onBeforeLogout,
   }) : _dio = dio,
        _local = localDataSource,
-       _onUserChanged = onUserChanged;
+       _onUserChanged = onUserChanged,
+       _onBeforeLogout = onBeforeLogout;
 
   /// Used when a token exists but no email was persisted (legacy sessions).
   static const String fallbackEmail = 'user@syncpulse.local';
@@ -27,6 +29,7 @@ class AuthRepositoryImpl implements AuthRepository {
   final Dio _dio;
   final AuthLocalDataSource _local;
   final Future<void> Function(String? email)? _onUserChanged;
+  final Future<void> Function()? _onBeforeLogout;
 
   @override
   Future<({Failure? failure, String? email})> login({
@@ -249,13 +252,22 @@ class AuthRepositoryImpl implements AuthRepository {
 
   @override
   Future<Failure?> logout() async {
-    try {
-      await _local.clearAll();
-      await _onUserChanged?.call(null);
-      return null;
-    } on CacheException catch (e) {
-      return CacheFailure(message: e.message);
+    Failure? firstFailure;
+
+    Future<void> runStep(Future<void> Function() step) async {
+      try {
+        await step();
+      } on CacheException catch (e) {
+        firstFailure ??= CacheFailure(message: e.message);
+      } catch (e) {
+        firstFailure ??= CacheFailure(message: e.toString());
+      }
     }
+
+    await runStep(() async => _onBeforeLogout?.call());
+    await runStep(_local.clearAll);
+    await runStep(() async => _onUserChanged?.call(null));
+    return firstFailure;
   }
 
   Failure _mapDioException(DioException e) {

@@ -23,11 +23,12 @@ class SyncCubit extends Cubit<SyncState> {
 
   StreamSubscription<bool>? _connectivitySubscription;
   StreamSubscription<SyncStatus>? _statusSubscription;
-  StreamSubscription<void>? _syncCompletedSubscription;
+  StreamSubscription<SyncCompletionEvent>? _syncCompletedSubscription;
 
   /// Checks initial connectivity, binds listeners, starts auto-sync on
   /// reconnect, and triggers an initial sync if online.
   Future<void> init() async {
+    _syncService.resume();
     final isOnline = await _networkInfo.isConnected;
     final isAuth = _checkAuthenticated != null
         ? await _checkAuthenticated()

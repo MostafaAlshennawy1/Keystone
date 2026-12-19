@@ -1,5 +1,3 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
@@ -203,31 +201,29 @@ class _TaskFormBottomSheetState extends State<TaskFormBottomSheet> {
 
     return ClipRRect(
       borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: isDark
-                  ? [
-                      const Color(0xFF0F172A).withValues(alpha: 0.88),
-                      const Color(0xFF060A17).withValues(alpha: 0.94),
-                    ]
-                  : [
-                      Colors.white.withValues(alpha: 0.90),
-                      const Color(0xFFEEF4FF).withValues(alpha: 0.94),
-                    ],
-            ),
-            border: Border(
-              top: BorderSide(
-                color: Colors.white.withValues(alpha: isDark ? 0.24 : 0.90),
-              ),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: isDark
+                ? [
+                    const Color(0xFF0F172A).withValues(alpha: 0.94),
+                    const Color(0xFF060A17).withValues(alpha: 0.96),
+                  ]
+                : [
+                    Colors.white.withValues(alpha: 0.94),
+                    const Color(0xFFEEF4FF).withValues(alpha: 0.96),
+                  ],
+          ),
+          border: Border(
+            top: BorderSide(
+              color: Colors.white.withValues(alpha: isDark ? 0.24 : 0.90),
             ),
           ),
-          child: Padding(
+        ),
+        child: Padding(
             padding: EdgeInsets.fromLTRB(20, 12, 20, 20 + bottomInset),
             child: SingleChildScrollView(
               child: Form(
@@ -561,7 +557,6 @@ class _TaskFormBottomSheetState extends State<TaskFormBottomSheet> {
             ),
           ),
         ),
-      ),
     );
   }
 }

@@ -147,9 +147,11 @@ class TaskEntity extends Equatable {
 
   double get subtaskProgress {
     if (subtasks.isEmpty) return 0;
-    final done = subtasks.where((s) => s.isCompleted).length;
-    return done / subtasks.length;
+    return completedSubtaskCount / subtasks.length;
   }
+
+  int get completedSubtaskCount =>
+      subtasks.where((s) => s.isCompleted).length;
 
   TaskEntity copyWith({
     String? id,
