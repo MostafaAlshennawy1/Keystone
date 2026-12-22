@@ -57,6 +57,8 @@ class TaskCard extends StatelessWidget {
         type: MaterialType.transparency,
         child: InkWell(
           borderRadius: BorderRadius.circular(20),
+          hoverColor: colorScheme.primary.withValues(alpha: 0.06),
+          highlightColor: colorScheme.primary.withValues(alpha: 0.08),
           onTap: onTap,
           child: Stack(
             children: [

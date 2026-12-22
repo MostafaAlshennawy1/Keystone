@@ -2,6 +2,8 @@
 
 A fast, offline-first task management app built with **Flutter**, **Clean Architecture**, and a custom **Liquid Glass** Material 3 design system. SyncPulse runs on **Android** and **Web**, persists data locally in SQLite (IndexedDB/WASM on web), and syncs automatically with **Supabase** when back online.
 
+🌐 **Live Web App:** [syncpulse-web.vercel.app](https://syncpulse-web.vercel.app)
+
 ---
 
 ## 📸 Screenshots

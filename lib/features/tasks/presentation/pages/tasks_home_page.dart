@@ -160,14 +160,17 @@ class _TasksHomePageState extends State<TasksHomePage> {
         backgroundColor: Colors.transparent,
         body: SafeArea(
           bottom: false,
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
-                child: _FloatingGlassHeader(
-                  onOpenProfile: () => _openAccountSheet(context),
-                ),
-              ),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1360),
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
+                    child: _FloatingGlassHeader(
+                      onOpenProfile: () => _openAccountSheet(context),
+                    ),
+                  ),
               BlocSelector<TasksCubit, TasksState, int>(
                 selector: (state) =>
                     state is TasksLoaded ? state.pendingCount : 0,
@@ -291,7 +294,9 @@ class _TasksHomePageState extends State<TasksHomePage> {
                   },
                 ),
               ),
-            ],
+                ],
+              ),
+            ),
           ),
         ),
         floatingActionButton: GlassButton(
@@ -871,230 +876,360 @@ class _TasksListView extends StatelessWidget {
 
     final totalCount = allTasks.length;
 
-    return RefreshIndicator(
-      onRefresh: () => context.read<SyncCubit>().triggerSync(),
-      child: CustomScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        slivers: [
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-              child: Column(
+    Widget buildViewTogglePills({bool includeInsightsToggle = true}) {
+      return Row(
+        children: [
+          GlassPill(
+            isSelected: !isAgendaView,
+            onTap: () => onToggleAgenda(false),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.view_agenda_outlined,
+                  size: 16,
+                  color: !isAgendaView
+                      ? colorScheme.primary
+                      : colorScheme.onSurface,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  'List',
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    fontWeight: !isAgendaView
+                        ? FontWeight.w700
+                        : FontWeight.w600,
+                    color: !isAgendaView
+                        ? colorScheme.primary
+                        : colorScheme.onSurface,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          GlassPill(
+            isSelected: isAgendaView,
+            onTap: () => onToggleAgenda(true),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.calendar_month_rounded,
+                  size: 16,
+                  color: isAgendaView
+                      ? colorScheme.primary
+                      : colorScheme.onSurface,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  'Agenda',
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    fontWeight: isAgendaView
+                        ? FontWeight.w700
+                        : FontWeight.w600,
+                    color: isAgendaView
+                        ? colorScheme.primary
+                        : colorScheme.onSurface,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (includeInsightsToggle) ...[
+            const Spacer(),
+            GlassPill(
+              isSelected: showInsights,
+              onTap: onToggleInsights,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+              child: Row(
                 mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (allTasks.isNotEmpty)
-                    _KpiProgressHeroCard(
-                      totalCount: totalCount,
-                      completedCount: completedCount,
-                      activeCount: activeCount,
-                      overdueCount: overdueCount,
-                      pendingCount: pendingCount,
-                    ),
-                  Row(
-                    children: [
-                      GlassPill(
-                        isSelected: !isAgendaView,
-                        onTap: () => onToggleAgenda(false),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 7,
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.view_agenda_outlined,
-                              size: 16,
-                              color: !isAgendaView
-                                  ? colorScheme.primary
-                                  : colorScheme.onSurface,
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              'List',
-                              style: theme.textTheme.labelMedium?.copyWith(
-                                fontWeight: !isAgendaView
-                                    ? FontWeight.w700
-                                    : FontWeight.w600,
-                                color: !isAgendaView
-                                    ? colorScheme.primary
-                                    : colorScheme.onSurface,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      GlassPill(
-                        isSelected: isAgendaView,
-                        onTap: () => onToggleAgenda(true),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 7,
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.calendar_month_rounded,
-                              size: 16,
-                              color: isAgendaView
-                                  ? colorScheme.primary
-                                  : colorScheme.onSurface,
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              'Agenda',
-                              style: theme.textTheme.labelMedium?.copyWith(
-                                fontWeight: isAgendaView
-                                    ? FontWeight.w700
-                                    : FontWeight.w600,
-                                color: isAgendaView
-                                    ? colorScheme.primary
-                                    : colorScheme.onSurface,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const Spacer(),
-                      GlassPill(
-                        isSelected: showInsights,
-                        onTap: onToggleInsights,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 7,
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.insights_rounded,
-                              size: 16,
-                              color: showInsights
-                                  ? colorScheme.primary
-                                  : colorScheme.onSurface,
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              'Insights',
-                              style: theme.textTheme.labelMedium?.copyWith(
-                                fontWeight: showInsights
-                                    ? FontWeight.w700
-                                    : FontWeight.w600,
-                                color: showInsights
-                                    ? colorScheme.primary
-                                    : colorScheme.onSurface,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
+                  Icon(
+                    Icons.insights_rounded,
+                    size: 16,
+                    color: showInsights
+                        ? colorScheme.primary
+                        : colorScheme.onSurface,
                   ),
-                  const SizedBox(height: 10),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        GlassPill(
-                          isSelected: categoryFilter == null,
-                          onTap: () => onSelectCategory(null),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 7,
-                          ),
-                          child: Text(
-                            'All Categories',
-                            style: theme.textTheme.labelMedium?.copyWith(
-                              fontWeight: categoryFilter == null
-                                  ? FontWeight.w700
-                                  : FontWeight.w600,
-                              color: categoryFilter == null
-                                  ? colorScheme.primary
-                                  : colorScheme.onSurface,
-                            ),
-                          ),
-                        ),
-                        ...TaskCategory.values.map(
-                          (cat) => Padding(
-                            padding: const EdgeInsets.only(left: 8),
-                            child: GlassPill(
-                              isSelected: categoryFilter == cat,
-                              onTap: () => onSelectCategory(cat),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 7,
-                              ),
-                              child: Text(
-                                cat.label,
-                                style: theme.textTheme.labelMedium?.copyWith(
-                                  fontWeight: categoryFilter == cat
-                                      ? FontWeight.w700
-                                      : FontWeight.w600,
-                                  color: categoryFilter == cat
-                                      ? colorScheme.primary
-                                      : colorScheme.onSurface,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
+                  const SizedBox(width: 6),
+                  Text(
+                    'Insights',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      fontWeight: showInsights
+                          ? FontWeight.w700
+                          : FontWeight.w600,
+                      color: showInsights
+                          ? colorScheme.primary
+                          : colorScheme.onSurface,
                     ),
                   ),
-                  if (showInsights && allTasks.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    WeeklyInsightsCard(allTasks: allTasks),
-                  ],
-                  const SizedBox(height: 12),
                 ],
               ),
             ),
-          ),
-          if (isAgendaView)
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 112),
-              sliver: CalendarAgendaView(
-                tasks: tasks,
-                onToggleComplete: (t) =>
-                    context.read<TasksCubit>().toggleComplete(t.id),
-                onTapTask: (t) => context.push(AppRoutes.taskDetails(t.id)),
-                onDeleteTask: onDeleteTask,
-              ),
-            )
-          else if (tasks.isEmpty)
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 112),
-                child: _EmptyTasksView(
-                  filter: filter,
-                  hasAnyTasks: hasAnyTasks,
-                  searchQuery: searchQuery,
-                  onClearSearch: onClearSearch,
+          ],
+        ],
+      );
+    }
+
+    Widget buildCategoryPills() {
+      return SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            GlassPill(
+              isSelected: categoryFilter == null,
+              onTap: () => onSelectCategory(null),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+              child: Text(
+                'All Categories',
+                style: theme.textTheme.labelMedium?.copyWith(
+                  fontWeight: categoryFilter == null
+                      ? FontWeight.w700
+                      : FontWeight.w600,
+                  color: categoryFilter == null
+                      ? colorScheme.primary
+                      : colorScheme.onSurface,
                 ),
               ),
-            )
-          else
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 112),
-              sliver: SliverList.builder(
-                itemCount: tasks.length,
-                itemBuilder: (context, index) {
-                  final task = tasks[index];
-                  return _TaskListRow(
-                    taskId: task.id,
-                    onToggleComplete: () =>
-                        context.read<TasksCubit>().toggleComplete(task.id),
-                    onTap: () => context.push(AppRoutes.taskDetails(task.id)),
-                    onDelete: () => onDeleteTask(task),
-                  );
-                },
+            ),
+            ...TaskCategory.values.map(
+              (cat) => Padding(
+                padding: const EdgeInsets.only(left: 8),
+                child: GlassPill(
+                  isSelected: categoryFilter == cat,
+                  onTap: () => onSelectCategory(cat),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 7,
+                  ),
+                  child: Text(
+                    cat.label,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      fontWeight: categoryFilter == cat
+                          ? FontWeight.w700
+                          : FontWeight.w600,
+                      color: categoryFilter == cat
+                          ? colorScheme.primary
+                          : colorScheme.onSurface,
+                    ),
+                  ),
+                ),
               ),
             ),
-        ],
-      ),
+          ],
+        ),
+      );
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth >= 980) {
+          final pairCount = (tasks.length / 2).ceil();
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: 360,
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 12, 32),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (allTasks.isNotEmpty) ...[
+                        _KpiProgressHeroCard(
+                          totalCount: totalCount,
+                          completedCount: completedCount,
+                          activeCount: activeCount,
+                          overdueCount: overdueCount,
+                          pendingCount: pendingCount,
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+                      buildViewTogglePills(includeInsightsToggle: false),
+                      if (allTasks.isNotEmpty) ...[
+                        const SizedBox(height: 14),
+                        WeeklyInsightsCard(allTasks: allTasks),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              Expanded(
+                child: RefreshIndicator(
+                  onRefresh: () => context.read<SyncCubit>().triggerSync(),
+                  child: CustomScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    slivers: [
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(8, 6, 16, 12),
+                          child: buildCategoryPills(),
+                        ),
+                      ),
+                      if (isAgendaView)
+                        SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(8, 0, 16, 112),
+                          sliver: CalendarAgendaView(
+                            tasks: tasks,
+                            onToggleComplete: (t) => context
+                                .read<TasksCubit>()
+                                .toggleComplete(t.id),
+                            onTapTask: (t) =>
+                                context.push(AppRoutes.taskDetails(t.id)),
+                            onDeleteTask: onDeleteTask,
+                          ),
+                        )
+                      else if (tasks.isEmpty)
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(8, 0, 16, 112),
+                            child: _EmptyTasksView(
+                              filter: filter,
+                              hasAnyTasks: hasAnyTasks,
+                              searchQuery: searchQuery,
+                              onClearSearch: onClearSearch,
+                            ),
+                          ),
+                        )
+                      else
+                        SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(8, 0, 16, 112),
+                          sliver: SliverList.builder(
+                            itemCount: pairCount,
+                            itemBuilder: (context, rowIndex) {
+                              final leftIndex = rowIndex * 2;
+                              final rightIndex = leftIndex + 1;
+                              final leftTask = tasks[leftIndex];
+                              final rightTask = rightIndex < tasks.length
+                                  ? tasks[rightIndex]
+                                  : null;
+
+                              return Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(
+                                    child: _TaskListRow(
+                                      taskId: leftTask.id,
+                                      onToggleComplete: () => context
+                                          .read<TasksCubit>()
+                                          .toggleComplete(leftTask.id),
+                                      onTap: () => context.push(
+                                        AppRoutes.taskDetails(leftTask.id),
+                                      ),
+                                      onDelete: () => onDeleteTask(leftTask),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: rightTask == null
+                                        ? const SizedBox.shrink()
+                                        : _TaskListRow(
+                                            taskId: rightTask.id,
+                                            onToggleComplete: () => context
+                                                .read<TasksCubit>()
+                                                .toggleComplete(rightTask.id),
+                                            onTap: () => context.push(
+                                              AppRoutes.taskDetails(
+                                                rightTask.id,
+                                              ),
+                                            ),
+                                            onDelete: () =>
+                                                onDeleteTask(rightTask),
+                                          ),
+                                  ),
+                                ],
+                              );
+                            },
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          );
+        }
+
+        return RefreshIndicator(
+          onRefresh: () => context.read<SyncCubit>().triggerSync(),
+          child: CustomScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (allTasks.isNotEmpty)
+                        _KpiProgressHeroCard(
+                          totalCount: totalCount,
+                          completedCount: completedCount,
+                          activeCount: activeCount,
+                          overdueCount: overdueCount,
+                          pendingCount: pendingCount,
+                        ),
+                      buildViewTogglePills(),
+                      const SizedBox(height: 10),
+                      buildCategoryPills(),
+                      if (showInsights && allTasks.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        WeeklyInsightsCard(allTasks: allTasks),
+                      ],
+                      const SizedBox(height: 12),
+                    ],
+                  ),
+                ),
+              ),
+              if (isAgendaView)
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 112),
+                  sliver: CalendarAgendaView(
+                    tasks: tasks,
+                    onToggleComplete: (t) =>
+                        context.read<TasksCubit>().toggleComplete(t.id),
+                    onTapTask: (t) => context.push(AppRoutes.taskDetails(t.id)),
+                    onDeleteTask: onDeleteTask,
+                  ),
+                )
+              else if (tasks.isEmpty)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 112),
+                    child: _EmptyTasksView(
+                      filter: filter,
+                      hasAnyTasks: hasAnyTasks,
+                      searchQuery: searchQuery,
+                      onClearSearch: onClearSearch,
+                    ),
+                  ),
+                )
+              else
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 112),
+                  sliver: SliverList.builder(
+                    itemCount: tasks.length,
+                    itemBuilder: (context, index) {
+                      final task = tasks[index];
+                      return _TaskListRow(
+                        taskId: task.id,
+                        onToggleComplete: () =>
+                            context.read<TasksCubit>().toggleComplete(task.id),
+                        onTap: () =>
+                            context.push(AppRoutes.taskDetails(task.id)),
+                        onDelete: () => onDeleteTask(task),
+                      );
+                    },
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

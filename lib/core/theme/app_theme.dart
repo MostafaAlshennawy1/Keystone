@@ -185,6 +185,18 @@ abstract final class AppTheme {
         foregroundColor: colorScheme.onPrimary,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
       ),
+      scrollbarTheme: ScrollbarThemeData(
+        radius: const Radius.circular(999),
+        thickness: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.hovered) ? 8 : 5,
+        ),
+        thumbColor: WidgetStateProperty.resolveWith((states) {
+          final base = isDark ? Colors.white : colorScheme.onSurfaceVariant;
+          return base.withValues(
+            alpha: states.contains(WidgetState.hovered) ? 0.42 : 0.22,
+          );
+        }),
+      ),
     );
   }
 }

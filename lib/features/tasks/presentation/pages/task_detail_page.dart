@@ -126,68 +126,73 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
         child: Scaffold(
           backgroundColor: Colors.transparent,
           body: SafeArea(
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
-                  child: GlassContainer(
-                    borderRadius: 20,
-                    blurSigma: 14,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 6,
-                    ),
-                    child: Row(
-                      children: [
-                        IconButton(
-                          tooltip: 'Back',
-                          icon: const Icon(Icons.arrow_back_rounded),
-                          onPressed: _goBack,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 780),
+                child: Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+                      child: GlassContainer(
+                        borderRadius: 20,
+                        blurSigma: 14,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 6,
                         ),
-                        const SizedBox(width: 4),
-                        Expanded(
-                          child: Text(
-                            'Task Details',
-                            style: Theme.of(context).textTheme.titleMedium
-                                ?.copyWith(fontWeight: FontWeight.w700),
-                          ),
-                        ),
-                        if (task != null) ...[
-                          IconButton(
-                            tooltip: 'Edit task',
-                            icon: const Icon(Icons.edit_outlined),
-                            onPressed: () => TaskFormBottomSheet.show(
-                              context,
-                              initialTask: task,
+                        child: Row(
+                          children: [
+                            IconButton(
+                              tooltip: 'Back',
+                              icon: const Icon(Icons.arrow_back_rounded),
+                              onPressed: _goBack,
                             ),
-                          ),
-                          IconButton(
-                            tooltip: 'Delete task',
-                            icon: const Icon(Icons.delete_outline),
-                            onPressed: () => _confirmAndDeleteTask(task),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-                Expanded(
-                  child: _isLoading
-                      ? const Center(child: CircularProgressIndicator())
-                      : task == null
-                      ? _TaskNotFoundView(onBackHome: _goBack)
-                      : _TaskDetailContent(
-                          task: task,
-                          onToggleComplete: () => context
-                              .read<TasksCubit>()
-                              .toggleComplete(task.id),
-                          onEdit: () => TaskFormBottomSheet.show(
-                            context,
-                            initialTask: task,
-                          ),
+                            const SizedBox(width: 4),
+                            Expanded(
+                              child: Text(
+                                'Task Details',
+                                style: Theme.of(context).textTheme.titleMedium
+                                    ?.copyWith(fontWeight: FontWeight.w700),
+                              ),
+                            ),
+                            if (task != null) ...[
+                              IconButton(
+                                tooltip: 'Edit task',
+                                icon: const Icon(Icons.edit_outlined),
+                                onPressed: () => TaskFormBottomSheet.show(
+                                  context,
+                                  initialTask: task,
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: 'Delete task',
+                                icon: const Icon(Icons.delete_outline),
+                                onPressed: () => _confirmAndDeleteTask(task),
+                              ),
+                            ],
+                          ],
                         ),
+                      ),
+                    ),
+                    Expanded(
+                      child: _isLoading
+                          ? const Center(child: CircularProgressIndicator())
+                          : task == null
+                          ? _TaskNotFoundView(onBackHome: _goBack)
+                          : _TaskDetailContent(
+                              task: task,
+                              onToggleComplete: () => context
+                                  .read<TasksCubit>()
+                                  .toggleComplete(task.id),
+                              onEdit: () => TaskFormBottomSheet.show(
+                                context,
+                                initialTask: task,
+                              ),
+                            ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         ),
