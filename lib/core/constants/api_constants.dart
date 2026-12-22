@@ -50,7 +50,8 @@ abstract final class ApiConstants {
   /// flow completes server-side, then redirects here with the session
   /// tokens in the URL fragment). Must be allow-listed under
   /// Dashboard → Authentication → URL Configuration → Redirect URLs.
-  static const String authRedirectUrl = 'syncpulse://auth/callback';
+  static String get authRedirectUrl =>
+      kIsWeb ? Uri.base.origin : 'syncpulse://auth/callback';
 
   // Secure Storage Keys
   static const String accessTokenKey = 'syncpulse_access_token';

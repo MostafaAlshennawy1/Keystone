@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:get_it/get_it.dart';
 import 'package:path/path.dart' as p;
@@ -34,6 +35,7 @@ Future<void> initDependencies() async {
   // The mock store path is resolved lazily by MockRemoteInterceptor on
   // first use, so startup does not block on a platform-path lookup.
   Future<String?> mockStorePath() async {
+    if (kIsWeb) return null;
     try {
       final dbPath = await databaseFactory.getDatabasesPath();
       return p.join(dbPath, 'mock_remote_store.json');

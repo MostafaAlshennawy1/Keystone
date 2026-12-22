@@ -99,7 +99,7 @@ class AuthRepositoryImpl implements AuthRepository {
         // GoTrue's REST API reads redirect_to from the query string, not from
         // an `options.email_redirect_to` body field (which is JS-SDK syntax).
         queryParameters: ApiConstants.useSupabase
-            ? const {'redirect_to': ApiConstants.authRedirectUrl}
+            ? {'redirect_to': ApiConstants.authRedirectUrl}
             : null,
         data: {'email': normalizedEmail, 'password': password},
       );
@@ -167,7 +167,7 @@ class AuthRepositoryImpl implements AuthRepository {
       await _dio.post<dynamic>(
         ApiConstants.supabaseResendEndpoint,
         queryParameters: ApiConstants.useSupabase
-            ? const {'redirect_to': ApiConstants.authRedirectUrl}
+            ? {'redirect_to': ApiConstants.authRedirectUrl}
             : null,
         data: {'type': 'signup', 'email': email.trim()},
       );

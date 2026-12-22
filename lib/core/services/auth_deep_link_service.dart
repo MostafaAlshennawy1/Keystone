@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 
 import '../../features/auth/presentation/cubit/auth_cubit.dart';
@@ -92,12 +93,24 @@ class AuthDeepLinkService {
   /// when the auth status check runs.
   Future<void> handleInitialLink() async {
     String? link;
-    try {
-      link = await _channel.invokeMethod<String>('getInitialLink');
-    } on MissingPluginException {
-      return;
-    } on PlatformException {
-      return;
+    if (kIsWeb) {
+      final uri = Uri.base;
+      final hasAuthParams =
+          uri.fragment.contains('access_token=') ||
+          uri.fragment.contains('error=') ||
+          uri.queryParameters.containsKey('error') ||
+          uri.queryParameters.containsKey('error_code');
+      if (hasAuthParams) {
+        link = uri.toString();
+      }
+    } else {
+      try {
+        link = await _channel.invokeMethod<String>('getInitialLink');
+      } on MissingPluginException {
+        return;
+      } on PlatformException {
+        return;
+      }
     }
     if (link == null || link.isEmpty) return;
     await _handleLink(link, stashErrors: true);
@@ -105,7 +118,7 @@ class AuthDeepLinkService {
 
   /// Subscribes to warm-start links (app already running).
   void init() {
-    if (_initialized) return;
+    if (_initialized || kIsWeb) return;
     _initialized = true;
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'onAuthLink') {

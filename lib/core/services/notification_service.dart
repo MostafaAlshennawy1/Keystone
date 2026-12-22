@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
@@ -25,7 +26,7 @@ class NotificationService {
       'Scheduled reminders for upcoming SyncPulse tasks';
 
   Future<void> init() async {
-    if (_initialized) return;
+    if (_initialized || kIsWeb) return;
     try {
       tz.initializeTimeZones();
       const settings = InitializationSettings(
@@ -114,6 +115,7 @@ class NotificationService {
 
   Future<void> cancelAll() async {
     _scheduledTaskIds.clear();
+    if (kIsWeb) return;
     try {
       if (!_initialized) {
         await init();

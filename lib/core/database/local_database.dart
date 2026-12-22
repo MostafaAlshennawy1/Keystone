@@ -1,8 +1,10 @@
 import 'dart:convert';
-import 'dart:io';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
+
+import 'local_db_platform.dart';
 
 /// Manages the local SQLite database connection, schema creation, and indexes.
 ///
@@ -78,7 +80,7 @@ class LocalDatabase {
   }
 
   Future<Database> _openDatabase() async {
-    final factory = _databaseFactoryOverride ?? databaseFactory;
+    final factory = _databaseFactoryOverride ?? resolveDefaultDatabaseFactory();
     final dbPath =
         _databasePathOverride ??
         p.join(await factory.getDatabasesPath(), _resolvedDatabaseName);
@@ -89,18 +91,20 @@ class LocalDatabase {
         version: _databaseVersion,
         onConfigure: (db) async {
           await db.execute('PRAGMA foreign_keys = ON');
-          await db.rawQuery('PRAGMA busy_timeout = 5000');
-          // WAL + NORMAL sync avoids a full fsync on every single-row write;
-          // the larger cache/temp store keep list scans off disk.
-          // These PRAGMAs return a result row when set, so they must go
-          // through rawQuery — execute() (Android execSQL) rejects queries
-          // that produce rows ("Queries can be performed using ...
-          // rawQuery methods only"). The FFI test backend tolerates
-          // execute() here, which is why this only failed on device.
-          await db.rawQuery('PRAGMA journal_mode = WAL');
-          await db.rawQuery('PRAGMA synchronous = NORMAL');
-          await db.rawQuery('PRAGMA temp_store = MEMORY');
-          await db.rawQuery('PRAGMA cache_size = -2000');
+          if (!kIsWeb) {
+            await db.rawQuery('PRAGMA busy_timeout = 5000');
+            // WAL + NORMAL sync avoids a full fsync on every single-row write;
+            // the larger cache/temp store keep list scans off disk.
+            // These PRAGMAs return a result row when set, so they must go
+            // through rawQuery — execute() (Android execSQL) rejects queries
+            // that produce rows ("Queries can be performed using ...
+            // rawQuery methods only"). The FFI test backend tolerates
+            // execute() here, which is why this only failed on device.
+            await db.rawQuery('PRAGMA journal_mode = WAL');
+            await db.rawQuery('PRAGMA synchronous = NORMAL');
+            await db.rawQuery('PRAGMA temp_store = MEMORY');
+            await db.rawQuery('PRAGMA cache_size = -2000');
+          }
         },
         onCreate: _onCreate,
         onUpgrade: _onUpgrade,
@@ -231,16 +235,11 @@ class LocalDatabase {
 
     final dbName = _resolvedDatabaseName;
     await close();
-    final dbDir = await getDatabasesPath();
+    final factory = _databaseFactoryOverride ?? resolveDefaultDatabaseFactory();
+    final dbDir = await factory.getDatabasesPath();
     final dbPath = p.join(dbDir, dbName);
-    await deleteDatabase(dbPath);
-
-    for (final suffix in const ['-wal', '-shm']) {
-      final sidecar = File('$dbPath$suffix');
-      if (await sidecar.exists()) {
-        await sidecar.delete();
-      }
-    }
+    await factory.deleteDatabase(dbPath);
+    await deleteDatabaseSidecars(dbPath);
   }
 
   /// Closes the underlying SQLite database (primarily used in tests/teardown).

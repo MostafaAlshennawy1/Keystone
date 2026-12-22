@@ -1,11 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 
 import '../constants/api_constants.dart';
+import 'mock_store.dart';
 
 /// Stateful in-memory mock backend implemented as a Dio [Interceptor].
 ///
@@ -41,7 +41,6 @@ class MockRemoteInterceptor extends Interceptor {
   String? _providedStoragePath;
   Future<String?>? _providedPathFuture;
   Timer? _persistTimer;
-  String? _ensuredDirForPath;
   String? _activeUserKey;
   bool _initialized;
   Future<void>? _loadFuture;
@@ -286,9 +285,8 @@ class MockRemoteInterceptor extends Interceptor {
 
     var loaded = false;
     try {
-      final file = File(path);
-      if (await file.exists()) {
-        final raw = await file.readAsString();
+      final raw = await readMockStore(path);
+      if (raw != null) {
         final decoded = jsonDecode(raw);
         if (decoded is Map<String, dynamic>) {
           _tasksStore.clear();
@@ -346,12 +344,7 @@ class MockRemoteInterceptor extends Interceptor {
     final path = await _resolveStorageFilePath();
     if (path == null) return;
     try {
-      final file = File(path);
-      if (_ensuredDirForPath != path) {
-        await file.parent.create(recursive: true);
-        _ensuredDirForPath = path;
-      }
-      await file.writeAsString(jsonEncode(_tasksStore));
+      await writeMockStore(path, jsonEncode(_tasksStore));
     } catch (_) {
       // Ignore persistence failures so mock requests still complete.
     }

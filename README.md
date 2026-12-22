@@ -1,152 +1,101 @@
 # SyncPulse ⚡
 
-**SyncPulse** is a modern, high-performance, offline-first task management application built with **Flutter**, **Clean Architecture**, and a custom **Liquid Glass** Material 3 design system.
-
-Designed for seamless productivity, SyncPulse operates instantly without a network connection by persisting data locally in SQLite, automatically synchronizing with remote backends (Supabase or built-in Stateful Mock Server) using an incremental push/pull strategy with conflict resolution.
+A fast, offline-first task management app built with **Flutter**, **Clean Architecture**, and a custom **Liquid Glass** Material 3 design system. SyncPulse runs on **Android** and **Web**, persists data locally in SQLite (IndexedDB/WASM on web), and syncs automatically with **Supabase** when back online.
 
 ---
 
-## 🌟 Key Features
+## 📸 Screenshots
 
-* **Offline-First Synchronization Engine**: 
-  - Instant local operations (create, edit, complete, delete) written directly to SQLite.
-  - Background debounced synchronization queue (`SyncService`) with Last-Write-Wins (LWW) conflict resolution and batch operations.
-  - Automatic connectivity monitoring for automatic recovery on reconnect.
-* **Dual Backend Support**:
-  - **Supabase**: Real-time cloud sync with PostgreSQL & GoTrue authentication.
-  - **Stateful Mock Server**: Zero-dependency offline testing/demo interceptor using `MockRemoteInterceptor`.
-* **Liquid Glass Aesthetic**:
-  - Custom glassmorphism design system featuring ambient orb gradients, specular highlights, and adaptive dark/light themes.
-* **Task Productivity Suite**:
-  - **KPI Progress Hero**: Visual progress ring tracking daily accomplishment percentage.
-  - **Weekly Pulse Insights**: Weekly completion streak counter and bar graphs (memoized for zero scroll jank).
-  - **Calendar Agenda View**: Interactive 14-day date strip with unscheduled & day-specific task filtering.
-  - **Task Categorization & Recurrence**: General, Work, Personal, Shopping, Health, and Study categories with daily/weekly recurrence options.
-  - **Subtask Checklists**: Detailed subtasks with interactive progress indicators.
-* **Security & Authentication**:
-  - Secure token storage (`FlutterSecureStorage`).
-  - Deep-link support (`syncpulse://auth/callback`) for OAuth and email verification flows.
-* **High-Performance Engineering**:
-  - Locked 60/120 FPS target with zero scroll jank.
-  - `RepaintBoundary` card isolation and non-blocking `ValueNotifier` UI state scoping.
-  - Background isolate parsing (`Isolate.run()`) for JSON backup import/export.
+| Home (Light) | Home (Dark) | Calendar Agenda | Task Details |
+| :---: | :---: | :---: | :---: |
+| <img width="220" alt="Home Light" src="https://github.com/user-attachments/assets/d489ae91-3bd2-4d07-a455-0c0f725dbff9" /> | <img width="220" alt="Home Dark" src="https://github.com/user-attachments/assets/aea00530-b58a-40c5-a3f1-4205ee523947" /> | <img width="220" alt="Calendar Agenda" src="https://github.com/user-attachments/assets/9c6493cc-be4a-49b4-9310-90229e6a372b" /> | <img width="220" alt="Task Details" src="https://github.com/user-attachments/assets/330c103e-9b26-4a3c-b2c5-b6479e93ff2f" /> |
 
 ---
 
-## 🏗️ Architecture & Project Structure
+## ✨ Features
 
-SyncPulse strictly adheres to **Clean Architecture** principles and the **BLoC/Cubit** state management pattern, keeping business logic, data persistence, and UI presentation completely decoupled.
-
-```
-lib/
-├── core/                        # Infrastructure, shared services, and utilities
-│   ├── constants/               # API endpoints, timeouts, and storage keys
-│   ├── database/                # SQLite database helper & schema definitions
-│   ├── di/                      # Dependency injection (GetIt service locator)
-│   ├── errors/                  # Core failures and exceptions
-│   ├── network/                 # Dio client, AuthInterceptor, MockRemoteInterceptor
-│   ├── routing/                 # App navigation (GoRouter)
-│   ├── services/                # Backup, HomeWidget, Notification, AuthDeepLink services
-│   ├── sync/                    # Offline synchronization engine (`SyncService`)
-│   └── theme/                   # Liquid Glass design system & theme management
-│
-└── features/                    # Modular feature layers
-    ├── auth/                    # Authentication feature
-    │   ├── data/                # Datasources (local & remote) and repository implementation
-    │   ├── domain/              # Entities and repository interfaces
-    │   └── presentation/        # AuthCubit, Login, and Splash views
-    │
-    └── tasks/                   # Core Task Management feature
-        ├── data/                # TaskModel, SQLite/REST datasources, TaskRepositoryImpl
-        ├── domain/              # TaskEntity, SubTask, TaskCategory, TaskPriority
-        └── presentation/        # TasksCubit, SyncCubit, TasksHomePage, TaskDetailPage, Widgets
-```
-
-### Data Flow Overview
-
-```
-┌────────────────────────────────────────────────────────┐
-│                    Presentation Layer                   │
-│   (TasksHomePage, TaskCard, WeeklyInsights, Cubits)   │
-└───────────────────────────┬────────────────────────────┘
-                            │ Calls Usecases / Repositories
-                            ▼
-┌────────────────────────────────────────────────────────┐
-│                      Domain Layer                      │
-│        (TaskEntity, TaskRepository Interface)          │
-└───────────────────────────▲────────────────────────────┘
-                            │ Implemented by
-┌───────────────────────────┴────────────────────────────┘
-│                       Data Layer                       │
-│    (TaskRepositoryImpl, LocalDatasource, SyncService)  │
-└─────────────┬────────────────────────────┬─────────────┘
-              │ Direct SQL Writes          │ Debounced Sync
-              ▼                            ▼
-┌──────────────────────────┐  ┌──────────────────────────┐
-│ SQLite (Local Database)  │  │   Supabase / Mock REST   │
-└──────────────────────────┘  └──────────────────────────┘
-```
+- **Offline-First Sync Engine** — Instant local CRUD backed by SQLite with a debounced background sync queue (`SyncService`), Last-Write-Wins conflict resolution, and automatic recovery on reconnect.
+- **Liquid Glass UI** — Minimalist Material 3 interface with adaptive **Light**, **Dark**, and **System** themes, ambient gradients, and smooth 60/120 FPS scrolling.
+- **Progress & Insights**
+  - **KPI Progress Ring** showing daily completion rate, active/overdue counts, and pending sync status.
+  - **Weekly Pulse Insights** with completion streaks and a 7-day productivity chart.
+- **Calendar Agenda View** — Interactive 14-day date strip to filter day-specific and unscheduled tasks.
+- **Structured Tasks** — Priorities, categories (*General, Work, Personal, Shopping, Health, Study*), recurring schedules, and interactive subtask checklists.
+- **Reminders, Widget & Backups** — Local notifications on mobile, Android home-screen widget, and JSON backup import/export.
+- **Dual Backend Support** — Connects to **Supabase** (PostgreSQL + GoTrue Auth) in production, or falls back to an in-memory `MockRemoteInterceptor` for zero-setup debugging.
 
 ---
 
-## ⚡ Performance Optimizations
+## 📥 Download (Android)
 
-1. **Eliminated Off-Screen GPU Layers (`saveLayer`)**: Removed all top-level `Opacity` and `AnimatedOpacity` wrappers from scrollable list items in favor of direct color alpha channels (`.withValues(alpha: ...)`), drastically reducing raster thread times.
-2. **BackdropFilter Scoping**: Restricted heavy GPU `BackdropFilter` blurs strictly to static modal sheets and background elements, disabling them on items scrolling within lists.
-3. **Isolated UI State Rebuilds**: Replaced full-page `setState` calls on search/filter changes with scoped `ValueNotifier` and `ValueListenableBuilder` widgets.
-4. **Memoized Computations**: Heavy analytics scans (Weekly Insights & 14-day Calendar Agenda calculations) are memoized and recomputed only when underlying task collections mutate.
-5. **Off-Main-Thread Processing**: Export/import operations for JSON backups execute off the main UI isolate via `Isolate.run()`.
-6. **SQLite Indexing & Batching**: Database tables feature composite indexes for pending state, due dates, and completion status, utilizing transactional SQL batches (`txn.batch()`) for bulk mutations.
+- **[Download Latest Release APK](releases/app-release.apk)**
+
+Install the APK on your Android device, sign in, and start organizing your tasks immediately.
 
 ---
 
 ## 🚀 Getting Started
 
-### 📱 Direct Download (Release APK)
-You can directly download and install the latest built release APK:
-- [📥 Download Latest Release APK](releases/app-release.apk)
-
 ### Prerequisites
 
-* [Flutter SDK](https://docs.flutter.dev/get-started/install) (`>= 3.24.0`)
-* [Dart SDK](https://dart.dev/get-dart) (`>= 3.5.0`)
+- [Flutter SDK](https://docs.flutter.dev/get-started/install) (`>= 3.24.0`)
+- [Dart SDK](https://dart.dev/get-dart) (`>= 3.5.0`)
 
-### Installation
+### Run Locally
 
-1. **Clone the repository**:
-   ```bash
-   git clone https://github.com/MostafaAlshennawy1/SyncPulse.git
-   cd SyncPulse
-   ```
+```bash
+git clone https://github.com/MostafaAlshennawy1/SyncPulse.git
+cd SyncPulse
+flutter pub get
+flutter run
+```
 
-2. **Install dependencies**:
-   ```bash
-   flutter pub get
-   ```
+To override the default Supabase configuration at build/run time:
 
-3. **Run the app**:
-   - **With Stateful Mock Server** (Default, no backend setup required):
-     ```bash
-     flutter run
-     ```
-   - **With Supabase Backend**:
-     ```bash
-     flutter run --dart-define=SUPABASE_URL=YOUR_SUPABASE_URL --dart-define=SUPABASE_ANON_KEY=YOUR_SUPABASE_ANON_KEY
-     ```
+```bash
+flutter run \
+  --dart-define=SUPABASE_URL=YOUR_SUPABASE_URL \
+  --dart-define=SUPABASE_ANON_KEY=YOUR_SUPABASE_ANON_KEY
+```
+
+### Build for Web & Deploy on Vercel
+
+The repository includes `vercel.json` and `vercel-build.sh` with SPA rewrites for `go_router` and WASM headers for `sqflite_common_ffi_web`:
+
+```bash
+flutter build web --release
+```
+
+When deploying to Vercel, add your production URL to **Supabase Dashboard → Authentication → URL Configuration → Redirect URLs** so email verification links redirect back to the web app.
 
 ---
 
-## 🧪 Testing
+## 🏗️ Architecture
 
-Run the full suite of unit, repository, datasource, and widget tests:
+SyncPulse follows **Clean Architecture** with **BLoC/Cubit** state management and **GetIt** dependency injection:
+
+```text
+lib/
+├── core/
+│   ├── constants/     # API endpoints, timeouts, storage keys
+│   ├── database/      # SQLite helper (native IO & Web WASM/IndexedDB)
+│   ├── di/            # GetIt service locator
+│   ├── errors/        # Failures and exceptions
+│   ├── network/       # Dio client, AuthInterceptor, MockRemoteInterceptor
+│   ├── routing/       # GoRouter navigation
+│   ├── services/      # Notifications, deep links, backups, home widget
+│   ├── sync/          # Offline synchronization engine (SyncService)
+│   └── theme/         # Liquid Glass design system & ThemeCubit
+└── features/
+    ├── auth/          # Authentication (data / domain / presentation)
+    └── tasks/         # Task management (data / domain / presentation)
+```
+
+---
+
+## 🧪 Testing & Analysis
 
 ```bash
 flutter test
-```
-
-To run static analysis:
-
-```bash
 flutter analyze
 ```
-
