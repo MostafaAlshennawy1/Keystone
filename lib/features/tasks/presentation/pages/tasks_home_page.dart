@@ -340,13 +340,13 @@ class _FloatingGlassHeader extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 12,
-                  letterSpacing: 2.16,
+                  fontSize: 11.5,
+                  letterSpacing: 1.5,
                   fontWeight: FontWeight.w500,
                   color: mutedColor,
                 ),
               ),
-              const SizedBox(height: 2),
+              const SizedBox(height: 3),
               Text(
                 'Today',
                 maxLines: 1,
@@ -354,8 +354,8 @@ class _FloatingGlassHeader extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 30,
                   fontWeight: FontWeight.w700,
-                  letterSpacing: -0.7,
-                  height: 1.15,
+                  letterSpacing: -0.8,
+                  height: 1.1,
                   color: boneColor,
                 ),
               ),
@@ -367,22 +367,33 @@ class _FloatingGlassHeader extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              InkWell(
-                borderRadius: BorderRadius.circular(999),
-                onTap: () => context.push(AppRoutes.unlocks),
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: surface2,
-                    borderRadius: BorderRadius.circular(999),
+              Material(
+                color: surface2,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(999),
+                  side: BorderSide(
+                    color: isDark
+                        ? const Color(0xFF28282C)
+                        : const Color(0xFFDAD4C9),
+                    width: 1,
                   ),
-                  child: Text(
-                    'Specialist',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                      color: pillText,
+                ),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(999),
+                  hoverColor: boneColor.withValues(alpha: 0.06),
+                  onTap: () => context.push(AppRoutes.unlocks),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    child: Text(
+                      'Specialist',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: pillText,
+                      ),
                     ),
                   ),
                 ),
@@ -390,24 +401,27 @@ class _FloatingGlassHeader extends StatelessWidget {
               const SizedBox(width: 8),
               Tooltip(
                 message: 'Account & Settings',
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(999),
-                  onTap: onOpenProfile,
-                  child: Container(
-                    width: 32,
-                    height: 32,
-                    decoration: BoxDecoration(
-                      color: surface2,
-                      shape: BoxShape.circle,
+                child: Material(
+                  color: surface2,
+                  shape: CircleBorder(
+                    side: BorderSide(
+                      color: isDark
+                          ? const Color(0xFF28282C)
+                          : const Color(0xFFDAD4C9),
+                      width: 1,
                     ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      '⋮',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
+                  ),
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    hoverColor: boneColor.withValues(alpha: 0.06),
+                    onTap: onOpenProfile,
+                    child: SizedBox(
+                      width: 34,
+                      height: 34,
+                      child: Icon(
+                        Icons.more_vert_rounded,
+                        size: 18,
                         color: mutedColor,
-                        height: 1,
                       ),
                     ),
                   ),
@@ -689,7 +703,7 @@ class _PlanSection extends StatelessWidget {
     Widget buildPlaceholderRow(int idx, String label) {
       final isFirst = idx == 0;
       return Container(
-        padding: const EdgeInsets.symmetric(vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
         decoration: BoxDecoration(
           border: idx < 2
               ? Border(bottom: BorderSide(color: dividerColor, width: 1))
@@ -758,8 +772,8 @@ class _PlanSection extends StatelessWidget {
               Text(
                 'PLAN',
                 style: TextStyle(
-                  fontSize: 12,
-                  letterSpacing: 1.92,
+                  fontSize: 11.5,
+                  letterSpacing: 1.5,
                   fontWeight: FontWeight.w500,
                   color: mutedColor,
                 ),
@@ -796,19 +810,32 @@ class _PlanSection extends StatelessWidget {
                 final isActive = i == firstActiveIdx;
                 return Opacity(
                   opacity: isDone ? 0.55 : 1.0,
-                  child: InkWell(
-                    onTap: () => context.push(AppRoutes.taskDetails(task.id)),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      decoration: BoxDecoration(
-                        border: i < slots.length - 1
-                            ? Border(
-                                bottom:
-                                    BorderSide(color: dividerColor, width: 1),
-                              )
-                            : null,
-                      ),
-                      child: Row(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      border: i < slots.length - 1
+                          ? Border(
+                              bottom: BorderSide(color: dividerColor, width: 1),
+                            )
+                          : null,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: InkWell(
+                          onTap: () =>
+                              context.push(AppRoutes.taskDetails(task.id)),
+                          borderRadius: BorderRadius.circular(10),
+                          hoverColor: isDark
+                              ? const Color(0xFFF2EFE9).withValues(alpha: 0.045)
+                              : const Color(0xFF171614).withValues(alpha: 0.04),
+                          splashColor: Colors.transparent,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 11,
+                            ),
+                            child: Row(
                         children: [
                           SizedBox(
                             width: 24,
@@ -859,21 +886,25 @@ class _PlanSection extends StatelessWidget {
                               ),
                             )
                           else
-                            Text(
-                              '50m',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: dimColor,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
+                              Text(
+                                '50m',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontFamily: 'monospace',
+                                  color: dimColor,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
                               ),
-                            ),
-                        ],
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                );
+                ),
+              );
               },
             ),
       ],
