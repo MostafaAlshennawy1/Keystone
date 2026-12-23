@@ -1,0 +1,243 @@
+import 'package:sqflite/sqflite.dart';
+
+import '../database/local_database.dart';
+
+/// Metadata describing a SQLite table managed by [SyncedRowEngine].
+class SyncedTable {
+  const SyncedTable({
+    required this.tableName,
+    required this.primaryKey,
+    required this.versionColumn,
+    required this.supportsSoftDelete,
+    this.hasSyncFlag = true,
+  });
+
+  final String tableName;
+  final String primaryKey;
+  final String versionColumn;
+  final bool supportsSoftDelete;
+  final bool hasSyncFlag;
+
+  static const SyncedTable focusSessions = SyncedTable(
+    tableName: LocalDatabase.focusSessionsTable,
+    primaryKey: 'id',
+    versionColumn: 'updated_at',
+    supportsSoftDelete: true,
+  );
+
+  static const SyncedTable proofEvents = SyncedTable(
+    tableName: LocalDatabase.proofEventsTable,
+    primaryKey: 'id',
+    versionColumn: 'updated_at',
+    supportsSoftDelete: true,
+  );
+
+  static const SyncedTable dailyPlan = SyncedTable(
+    tableName: LocalDatabase.dailyPlanTable,
+    primaryKey: 'id',
+    versionColumn: 'updated_at',
+    supportsSoftDelete: true,
+  );
+
+  static const SyncedTable unlocks = SyncedTable(
+    tableName: LocalDatabase.unlocksTable,
+    primaryKey: 'id',
+    versionColumn: 'updated_at',
+    supportsSoftDelete: false,
+  );
+
+  static const SyncedTable dailyStats = SyncedTable(
+    tableName: LocalDatabase.dailyStatsTable,
+    primaryKey: 'day',
+    versionColumn: 'computed_at',
+    supportsSoftDelete: false,
+    hasSyncFlag: false,
+  );
+
+  static const SyncedTable streakFreezes = SyncedTable(
+    tableName: LocalDatabase.streakFreezesTable,
+    primaryKey: 'week_key',
+    versionColumn: 'created_at',
+    supportsSoftDelete: false,
+    hasSyncFlag: false,
+  );
+
+  static const List<SyncedTable> all = [
+    focusSessions,
+    proofEvents,
+    dailyPlan,
+    unlocks,
+    dailyStats,
+    streakFreezes,
+  ];
+
+  static SyncedTable? byName(String tableName) {
+    for (final table in all) {
+      if (table.tableName == tableName) return table;
+    }
+    return null;
+  }
+}
+
+/// Generic Last-Write-Wins (LWW) row synchronization engine backed by [LocalDatabase].
+class SyncedRowEngine {
+  SyncedRowEngine(this._db);
+
+  static const int _maxSqlVariablesPerChunk = 500;
+
+  final LocalDatabase _db;
+
+  /// Upserts [row] into [table] if no existing row is present or if [row]'s
+  /// version timestamp is newer than or equal to the stored row.
+  ///
+  /// Returns `true` if the row was inserted or updated, `false` if skipped.
+  Future<bool> upsertRow(SyncedTable table, Map<String, Object?> row) async {
+    final db = await _db.database;
+    return db.transaction((txn) => _upsertInExecutor(txn, table, row));
+  }
+
+  /// Atomically upserts [rows] into [table] using LWW conflict resolution.
+  ///
+  /// Returns the number of rows inserted or updated.
+  Future<int> upsertBatch(
+    SyncedTable table,
+    List<Map<String, Object?>> rows,
+  ) async {
+    if (rows.isEmpty) return 0;
+    final db = await _db.database;
+    return db.transaction((txn) async {
+      var applied = 0;
+      for (final row in rows) {
+        if (await _upsertInExecutor(txn, table, row)) {
+          applied++;
+        }
+      }
+      return applied;
+    });
+  }
+
+  /// Returns unsynced rows for [table] ordered ascending by [SyncedTable.versionColumn].
+  ///
+  /// For tables without an `is_synced` column (e.g. `daily_stats`, `streak_freezes`),
+  /// returns all rows ordered by [SyncedTable.versionColumn].
+  Future<List<Map<String, Object?>>> pendingRows(
+    SyncedTable table, {
+    int? limit,
+  }) async {
+    final db = await _db.database;
+    return db.query(
+      table.tableName,
+      where: table.hasSyncFlag ? 'is_synced = 0' : null,
+      orderBy: '${table.versionColumn} ASC',
+      limit: limit,
+    );
+  }
+
+  /// Marks rows matching [keys] as synced (`is_synced = 1`) in chunked batches.
+  ///
+  /// No-ops and returns `0` when [keys] is empty or [SyncedTable.hasSyncFlag] is `false`.
+  Future<int> markSyncedBatch(SyncedTable table, List<Object> keys) async {
+    if (!table.hasSyncFlag || keys.isEmpty) return 0;
+    final db = await _db.database;
+    return db.transaction((txn) async {
+      var updated = 0;
+      for (var i = 0; i < keys.length; i += _maxSqlVariablesPerChunk) {
+        final end = (i + _maxSqlVariablesPerChunk < keys.length)
+            ? i + _maxSqlVariablesPerChunk
+            : keys.length;
+        final chunk = keys.sublist(i, end);
+        final placeholders = List.filled(chunk.length, '?').join(', ');
+        updated += await txn.rawUpdate(
+          'UPDATE ${table.tableName} SET is_synced = 1 '
+          'WHERE ${table.primaryKey} IN ($placeholders)',
+          chunk,
+        );
+      }
+      return updated;
+    });
+  }
+
+  /// Soft-deletes the row identified by [key], setting `is_deleted = 1`,
+  /// updating [SyncedTable.versionColumn], and clearing `is_synced` when present.
+  ///
+  /// Throws [UnsupportedError] if [SyncedTable.supportsSoftDelete] is `false`.
+  Future<bool> softDelete(
+    SyncedTable table,
+    Object key, {
+    DateTime? deletedAt,
+  }) async {
+    if (!table.supportsSoftDelete) {
+      throw UnsupportedError(
+        'Table "${table.tableName}" does not support soft delete.',
+      );
+    }
+
+    final db = await _db.database;
+    final timestamp = (deletedAt ?? DateTime.now()).toUtc().toIso8601String();
+    final values = <String, Object?>{
+      'is_deleted': 1,
+      table.versionColumn: timestamp,
+      if (table.hasSyncFlag) 'is_synced': 0,
+    };
+
+    final count = await db.update(
+      table.tableName,
+      values,
+      where: '${table.primaryKey} = ?',
+      whereArgs: [key],
+    );
+    return count > 0;
+  }
+
+  Future<bool> _upsertInExecutor(
+    DatabaseExecutor executor,
+    SyncedTable table,
+    Map<String, Object?> row,
+  ) async {
+    final key = row[table.primaryKey];
+    if (key == null) {
+      throw ArgumentError(
+        'Row for "${table.tableName}" is missing primary key "${table.primaryKey}".',
+      );
+    }
+
+    final incomingVersion = row[table.versionColumn];
+    if (incomingVersion is! String || incomingVersion.isEmpty) {
+      throw ArgumentError(
+        'Row for "${table.tableName}" is missing version column "${table.versionColumn}".',
+      );
+    }
+
+    final existing = await executor.query(
+      table.tableName,
+      columns: [table.versionColumn],
+      where: '${table.primaryKey} = ?',
+      whereArgs: [key],
+      limit: 1,
+    );
+
+    if (existing.isNotEmpty) {
+      final storedVersion = existing.first[table.versionColumn] as String?;
+      if (storedVersion != null &&
+          _compareVersions(incomingVersion, storedVersion) < 0) {
+        return false;
+      }
+    }
+
+    await executor.insert(
+      table.tableName,
+      row,
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+    return true;
+  }
+
+  int _compareVersions(String incoming, String existing) {
+    final incomingDt = DateTime.tryParse(incoming)?.toUtc();
+    final existingDt = DateTime.tryParse(existing)?.toUtc();
+    if (incomingDt != null && existingDt != null) {
+      return incomingDt.compareTo(existingDt);
+    }
+    return incoming.compareTo(existing);
+  }
+}
