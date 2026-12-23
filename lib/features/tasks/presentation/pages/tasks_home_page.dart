@@ -367,16 +367,7 @@ class _FloatingGlassHeader extends StatelessWidget {
             children: [
               InkWell(
                 borderRadius: BorderRadius.circular(999),
-                onTap: () {
-                  ScaffoldMessenger.of(context)
-                    ..hideCurrentSnackBar()
-                    ..showSnackBar(
-                      const SnackBar(
-                        behavior: SnackBarBehavior.floating,
-                        content: Text('Rank & Unlocks arrive in Phase 6'),
-                      ),
-                    );
-                },
+                onTap: () => context.push(AppRoutes.unlocks),
                 child: Container(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 5),

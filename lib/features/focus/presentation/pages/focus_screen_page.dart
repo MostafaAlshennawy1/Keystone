@@ -1,6 +1,8 @@
 import 'dart:async' show unawaited;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show DeviceOrientation, SystemChrome;
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../domain/entities/focus_theme_spec.dart';
@@ -10,6 +12,12 @@ import '../themes/theme_registry.dart';
 
 /// Optional hook for keeping the screen awake without coupling to a plugin.
 typedef WakelockCallback = Future<void> Function(bool enabled);
+
+/// Optional hook for loading the persisted `'focus.last_theme'` value.
+typedef LoadSavedThemeCallback = Future<String?> Function();
+
+/// Optional hook for persisting `'focus.last_theme'` changes.
+typedef SaveThemeCallback = Future<void> Function(String themeId);
 
 /// Editorial landscape focus timer screen consuming [FocusCubit] and [ThemeRegistry].
 class FocusScreenPage extends StatefulWidget {
@@ -21,6 +29,8 @@ class FocusScreenPage extends StatefulWidget {
     this.themeRegistry,
     this.onThemeChanged,
     this.onWakelockChanged,
+    this.loadSavedTheme,
+    this.saveTheme,
   });
 
   final String initialThemeId;
@@ -29,6 +39,8 @@ class FocusScreenPage extends StatefulWidget {
   final ThemeRegistry? themeRegistry;
   final ValueChanged<String>? onThemeChanged;
   final WakelockCallback? onWakelockChanged;
+  final LoadSavedThemeCallback? loadSavedTheme;
+  final SaveThemeCallback? saveTheme;
 
   @override
   State<FocusScreenPage> createState() => _FocusScreenPageState();
@@ -44,14 +56,44 @@ class _FocusScreenPageState extends State<FocusScreenPage> {
   void initState() {
     super.initState();
     _activeThemeId = _registry.byId(widget.initialThemeId).id;
+    if (!kIsWeb) {
+      try {
+        unawaited(
+          SystemChrome.setPreferredOrientations(const [
+            DeviceOrientation.landscapeLeft,
+            DeviceOrientation.landscapeRight,
+          ]),
+        );
+      } catch (_) {}
+    }
+    final loadSaved = widget.loadSavedTheme;
+    if (loadSaved != null) {
+      unawaited(_restoreSavedTheme(loadSaved));
+    }
     final wakelock = widget.onWakelockChanged;
     if (wakelock != null) {
       unawaited(wakelock(true));
     }
   }
 
+  Future<void> _restoreSavedTheme(LoadSavedThemeCallback loadSaved) async {
+    try {
+      final savedId = await loadSaved();
+      if (!mounted || savedId == null || savedId.isEmpty) return;
+      final resolved = _registry.byId(savedId).id;
+      if (resolved != _activeThemeId) {
+        setState(() => _activeThemeId = resolved);
+      }
+    } catch (_) {}
+  }
+
   @override
   void dispose() {
+    if (!kIsWeb) {
+      try {
+        unawaited(SystemChrome.setPreferredOrientations(DeviceOrientation.values));
+      } catch (_) {}
+    }
     final wakelock = widget.onWakelockChanged;
     if (wakelock != null) {
       unawaited(wakelock(false));
@@ -72,6 +114,10 @@ class _FocusScreenPageState extends State<FocusScreenPage> {
       _showThemePills = false;
     });
     widget.onThemeChanged?.call(spec.id);
+    final save = widget.saveTheme;
+    if (save != null) {
+      unawaited(save(spec.id));
+    }
   }
 
   @override

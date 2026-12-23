@@ -8,8 +8,10 @@ import '../../features/auth/presentation/cubit/auth_state.dart';
 import '../../features/auth/presentation/pages/login_page.dart';
 import '../../features/auth/presentation/pages/splash_page.dart';
 import '../../features/focus/presentation/pages/focus_screen_page.dart';
+import '../../features/onboarding/presentation/pages/onboarding_page.dart';
 import '../../features/tasks/presentation/pages/task_detail_page.dart';
 import '../../features/tasks/presentation/pages/tasks_home_page.dart';
+import '../../features/unlocks/presentation/pages/unlocks_page.dart';
 
 /// Route path constants.
 abstract final class AppRoutes {
@@ -17,6 +19,8 @@ abstract final class AppRoutes {
   static const String login = '/login';
   static const String home = '/';
   static const String focus = '/focus';
+  static const String unlocks = '/unlocks';
+  static const String onboarding = '/onboarding';
   static const String taskDetailsPattern = '/tasks/:id';
 
   static String taskDetails(String id) => '/tasks/$id';
@@ -69,6 +73,23 @@ class AppRouter {
         GoRoute(
           path: AppRoutes.focus,
           builder: (context, state) => const FocusScreenPage(),
+        ),
+        GoRoute(
+          path: AppRoutes.unlocks,
+          builder: (context, state) => const UnlocksPage(
+            availablePoints: 0,
+            lifetimePoints: 0,
+            currentRating: 800,
+            tierName: 'Newbie',
+            activeUnlockIds: <String>{},
+          ),
+        ),
+        GoRoute(
+          path: AppRoutes.onboarding,
+          builder: (context, state) => OnboardingPage(
+            onSkip: () => context.go(AppRoutes.home),
+            onGetStarted: () => context.go(AppRoutes.home),
+          ),
         ),
         GoRoute(
           path: AppRoutes.taskDetailsPattern,
