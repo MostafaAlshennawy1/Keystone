@@ -322,14 +322,15 @@ class _FloatingGlassHeader extends StatelessWidget {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
-    return GlassContainer(
-      enableBlur: false,
-      borderRadius: 22,
-      blurSigma: 16,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+    final dateLabel =
+        DateFormat('EEEE d MMM').format(DateTime.now()).toUpperCase();
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 6, 0, 8),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          const KeystoneLogo(size: 38, borderRadius: 12),
+          const KeystoneLogo(size: 34, borderRadius: 10),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -337,26 +338,24 @@ class _FloatingGlassHeader extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  'Keystone',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.3,
+                  dateLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    letterSpacing: 1.5,
+                    fontWeight: FontWeight.w500,
+                    color: colorScheme.onSurfaceVariant,
                   ),
                 ),
-                BlocBuilder<AuthCubit, AuthState>(
-                  builder: (context, authState) {
-                    final subtitle = authState is AuthAuthenticated
-                        ? authState.email
-                        : 'Local workspace';
-                    return Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                    );
-                  },
+                Text(
+                  'Today',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.5,
+                    height: 1.1,
+                  ),
                 ),
               ],
             ),
@@ -447,84 +446,118 @@ class _KpiProgressHeroCard extends StatelessWidget {
     final progress = totalCount == 0 ? 0.0 : completedCount / totalCount;
     final percent = (progress * 100).round();
 
-    return GlassContainer(
-      enableBlur: false,
-      borderRadius: 22,
-      blurSigma: 14,
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      child: Row(
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 4, 4, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          RepaintBoundary(
-            child: TweenAnimationBuilder<double>(
-              tween: Tween<double>(begin: 0, end: progress),
-              duration: const Duration(milliseconds: 450),
-              curve: Curves.easeOutCubic,
-              builder: (context, animatedValue, _) {
-              return SizedBox(
-                width: 62,
-                height: 62,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'PROGRESS',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        letterSpacing: 1.5,
+                        fontWeight: FontWeight.w600,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.baseline,
+                      textBaseline: TextBaseline.alphabetic,
+                      children: [
+                        Text(
+                          '$completedCount',
+                          style: theme.textTheme.headlineLarge?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -1.0,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            '/ $totalCount tasks',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: colorScheme.onSurfaceVariant,
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              SizedBox(
+                width: 48,
+                height: 48,
                 child: CustomPaint(
                   painter: _ProgressRingPainter(
-                    progress: animatedValue,
-                    trackColor: colorScheme.onSurface.withValues(alpha: 0.12),
+                    progress: progress,
+                    trackColor: colorScheme.outlineVariant,
                     progressColor: colorScheme.primary,
                     accentColor: colorScheme.primary,
                   ),
                   child: Center(
                     child: Text(
                       '$percent%',
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: colorScheme.onSurfaceVariant,
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ),
                 ),
-              );
-              },
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: LinearProgressIndicator(
+              value: progress,
+              minHeight: 4,
+              backgroundColor: colorScheme.outlineVariant,
+              valueColor: AlwaysStoppedAnimation<Color>(colorScheme.primary),
             ),
           ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 14,
+            runSpacing: 4,
+            children: [
+              Text(
+                '$activeCount active',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+              if (overdueCount > 0)
                 Text(
-                  '$completedCount of $totalCount completed',
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
+                  '$overdueCount overdue',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: statusColors.overdue,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    _KpiMicroPill(
-                      label: 'Active',
-                      count: activeCount,
-                      color: colorScheme.primary,
-                    ),
-                    _KpiMicroPill(
-                      label: 'Overdue',
-                      count: overdueCount,
-                      color: overdueCount > 0
-                          ? statusColors.overdue
-                          : colorScheme.onSurfaceVariant,
-                    ),
-                    _KpiMicroPill(
-                      label: 'Pending',
-                      count: pendingCount,
-                      color: pendingCount > 0
-                          ? statusColors.pending
-                          : colorScheme.onSurfaceVariant,
-                    ),
-                  ],
+              if (pendingCount > 0)
+                Text(
+                  '$pendingCount pending sync',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: statusColors.pending,
+                  ),
                 ),
-              ],
-            ),
+            ],
           ),
         ],
       ),
@@ -1135,7 +1168,10 @@ class _TasksListView extends StatelessWidget {
                       buildCategoryPills(),
                       if (showInsights && allTasks.isNotEmpty) ...[
                         const SizedBox(height: 12),
-                        WeeklyInsightsCard(allTasks: allTasks),
+                        WeeklyInsightsCard(
+                          allTasks: allTasks,
+                          initiallyExpanded: false,
+                        ),
                       ],
                       const SizedBox(height: 12),
                     ],

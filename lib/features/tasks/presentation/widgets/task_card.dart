@@ -48,17 +48,22 @@ class TaskCard extends StatelessWidget {
     final dueDate = task.dueDate;
     final completedSubtasks = task.completedSubtaskCount;
 
-    return GlassContainer(
-      enableBlur: false,
-      lightweight: true,
-      borderRadius: 20,
-      padding: EdgeInsets.zero,
+    final isDark = theme.brightness == Brightness.dark;
+    final dividerColor =
+        isDark ? const Color(0xFF1E1E21) : const Color(0xFFE5E0D6);
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(color: dividerColor, width: 1),
+        ),
+      ),
       child: Material(
         type: MaterialType.transparency,
         child: InkWell(
-          borderRadius: BorderRadius.circular(20),
-          hoverColor: colorScheme.primary.withValues(alpha: 0.06),
-          highlightColor: colorScheme.primary.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(12),
+          hoverColor: colorScheme.onSurface.withValues(alpha: 0.04),
+          highlightColor: colorScheme.onSurface.withValues(alpha: 0.06),
           onTap: onTap,
           child: Stack(
             children: [
