@@ -381,14 +381,38 @@ class _FloatingGlassHeader extends StatelessWidget {
                 child: InkWell(
                   borderRadius: BorderRadius.circular(999),
                   hoverColor: boneColor.withValues(alpha: 0.06),
-                  onTap: () => context.push(AppRoutes.unlocks),
+                  onTap: () {
+                    final tasksState = context.read<TasksCubit>().state;
+                    final tasks = tasksState is TasksLoaded
+                        ? tasksState.allTasks
+                        : const <TaskEntity>[];
+                    final now = DateTime.now();
+                    String fmtDay(DateTime d) =>
+                        '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+                    final tasksByDay = <String, int>{};
+                    for (final task in tasks) {
+                      if (!task.isCompleted || task.isDeleted) continue;
+                      final key = fmtDay(
+                        (task.completedAt ?? task.updatedAt).toLocal(),
+                      );
+                      tasksByDay[key] = (tasksByDay[key] ?? 0) + 1;
+                    }
+                    final summary = ProgressRules.compute(
+                      today: fmtDay(now),
+                      activities: [
+                        for (final e in tasksByDay.entries)
+                          DailyActivityInput(day: e.key, tasksDone: e.value),
+                      ],
+                    );
+                    context.push(AppRoutes.unlocks, extra: summary);
+                  },
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 12,
                       vertical: 6,
                     ),
                     child: Text(
-                      'Specialist',
+                      'Rank',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
@@ -399,32 +423,27 @@ class _FloatingGlassHeader extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              Tooltip(
-                message: 'Account & Settings',
-                child: Material(
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
                   color: surface2,
-                  shape: CircleBorder(
-                    side: BorderSide(
-                      color: isDark
-                          ? const Color(0xFF28282C)
-                          : const Color(0xFFDAD4C9),
-                      width: 1,
-                    ),
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: isDark
+                        ? const Color(0xFF28282C)
+                        : const Color(0xFFDAD4C9),
+                    width: 1,
                   ),
-                  child: InkWell(
-                    customBorder: const CircleBorder(),
-                    hoverColor: boneColor.withValues(alpha: 0.06),
-                    onTap: onOpenProfile,
-                    child: SizedBox(
-                      width: 34,
-                      height: 34,
-                      child: Icon(
-                        Icons.more_vert_rounded,
-                        size: 18,
-                        color: mutedColor,
-                      ),
-                    ),
-                  ),
+                ),
+                child: IconButton(
+                  tooltip: 'Account & Settings',
+                  onPressed: onOpenProfile,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(),
+                  iconSize: 18,
+                  color: mutedColor,
+                  icon: const Icon(Icons.more_vert_rounded),
                 ),
               ),
             ],
@@ -1710,16 +1729,7 @@ class _AccountSyncBottomSheet extends StatelessWidget {
                             },
                             onOpenCodeforces: () {
                               Navigator.of(sheetCtx).pop();
-                              ScaffoldMessenger.of(context)
-                                ..hideCurrentSnackBar()
-                                ..showSnackBar(
-                                  const SnackBar(
-                                    behavior: SnackBarBehavior.floating,
-                                    content: Text(
-                                      'Codeforces module enabled (isolated under lib/modules/codeforces/)',
-                                    ),
-                                  ),
-                                );
+                              context.push(AppRoutes.codeforces);
                             },
                           ),
                         ),

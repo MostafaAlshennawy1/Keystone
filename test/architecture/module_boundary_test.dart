@@ -19,6 +19,8 @@ void main() {
 
         final normalizedPath = entity.path.replaceAll('\\', '/');
         if (normalizedPath.startsWith('lib/modules/codeforces/')) continue;
+        // Single composition root allowed to register the /modules/codeforces route.
+        if (normalizedPath == 'lib/core/routing/app_router.dart') continue;
 
         final lines = entity.readAsLinesSync();
         for (var i = 0; i < lines.length; i++) {
