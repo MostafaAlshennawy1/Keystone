@@ -14,6 +14,7 @@ import '../../../../core/sync/sync_service.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/liquid_glass.dart';
 import '../../../../core/theme/theme_cubit.dart';
+import '../../../../core/widgets/keystone_logo.dart';
 import '../../../auth/presentation/cubit/auth_cubit.dart';
 import '../../../auth/presentation/cubit/auth_state.dart';
 import '../../domain/entities/task_entity.dart';
@@ -329,34 +330,7 @@ class _FloatingGlassHeader extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       child: Row(
         children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(12),
-              gradient: const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  Color(0xFF3B82F6),
-                  Color(0xFF2563EB),
-                  Color(0xFF06B6D4),
-                ],
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: const Color(0xFF38BDF8).withValues(alpha: 0.35),
-                  blurRadius: 12,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-            ),
-            child: const Icon(
-              Icons.sync_rounded,
-              size: 20,
-              color: Colors.white,
-            ),
-          ),
+          const KeystoneLogo(size: 38, borderRadius: 12),
           const SizedBox(width: 12),
           Expanded(
             child: Column(

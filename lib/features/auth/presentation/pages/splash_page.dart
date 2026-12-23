@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/liquid_glass.dart';
+import '../../../../core/widgets/keystone_logo.dart';
 
 /// Branded Liquid Glass splash screen shown while resolving persisted
 /// authentication state.
@@ -28,37 +29,7 @@ class SplashPage extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Container(
-                    width: 84,
-                    height: 84,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(24),
-                      gradient: const LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [
-                          Color(0xFF3B82F6),
-                          Color(0xFF2563EB),
-                          Color(0xFF06B6D4),
-                        ],
-                      ),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.45),
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: const Color(0xFF38BDF8).withValues(alpha: 0.4),
-                          blurRadius: 24,
-                          offset: const Offset(0, 8),
-                        ),
-                      ],
-                    ),
-                    child: const Icon(
-                      Icons.sync_rounded,
-                      size: 42,
-                      color: Colors.white,
-                    ),
-                  ),
+                  const KeystoneLogo(size: 84, borderRadius: 24),
                   const SizedBox(height: 22),
                   Text(
                     'Keystone',

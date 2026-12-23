@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/constants/api_constants.dart';
 import '../../../../core/theme/liquid_glass.dart';
+import '../../../../core/widgets/keystone_logo.dart';
 import '../cubit/auth_cubit.dart';
 import '../cubit/auth_state.dart';
 
@@ -422,27 +423,7 @@ class _BrandHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        Container(
-          width: 68,
-          height: 68,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(20),
-            gradient: const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [Color(0xFF3B82F6), Color(0xFF2563EB), Color(0xFF06B6D4)],
-            ),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.45)),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0xFF38BDF8).withValues(alpha: 0.35),
-                blurRadius: 18,
-                offset: const Offset(0, 6),
-              ),
-            ],
-          ),
-          child: const Icon(Icons.sync_rounded, size: 34, color: Colors.white),
-        ),
+        const KeystoneLogo(size: 68, borderRadius: 20),
         const SizedBox(height: 16),
         Text(
           isSignUp ? 'Join Keystone' : 'Keystone',
@@ -481,35 +462,7 @@ class _DesktopHeroPanel extends StatelessWidget {
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: 56,
-              height: 56,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(18),
-                gradient: const LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    Color(0xFF3B82F6),
-                    Color(0xFF2563EB),
-                    Color(0xFF06B6D4),
-                  ],
-                ),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.45)),
-                boxShadow: [
-                  BoxShadow(
-                    color: const Color(0xFF38BDF8).withValues(alpha: 0.35),
-                    blurRadius: 18,
-                    offset: const Offset(0, 6),
-                  ),
-                ],
-              ),
-              child: const Icon(
-                Icons.sync_rounded,
-                size: 30,
-                color: Colors.white,
-              ),
-            ),
+            const KeystoneLogo(size: 56, borderRadius: 18),
             const SizedBox(width: 14),
             Text(
               'Keystone',
