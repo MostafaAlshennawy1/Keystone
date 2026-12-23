@@ -139,7 +139,7 @@ class MockRemoteInterceptor extends Interceptor {
             path == ApiConstants.supabaseResendEndpoint)) {
       final body = options.data is Map ? options.data as Map : const {};
       final rawEmail = body['email']?.toString().trim() ?? '';
-      final email = rawEmail.isEmpty ? 'demo@syncpulse.app' : rawEmail;
+      final email = rawEmail.isEmpty ? 'demo@keystone.app' : rawEmail;
       handler.resolve(
         Response<Map<String, dynamic>>(
           requestOptions: options,

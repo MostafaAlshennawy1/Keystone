@@ -4,7 +4,9 @@ import 'package:intl/intl.dart';
 import '../../../../core/theme/liquid_glass.dart';
 import '../../domain/entities/task_entity.dart';
 
-/// Displays a 7-day completion bar chart and active completion streak.
+/// Displays a flat, minimal 7-day completion review card matching the Keystone
+/// Carbon / Bone / Ember design (no gradients, slim vertical bars, dashed goal
+/// hairline, ember dot for zero-activity days).
 class WeeklyInsightsCard extends StatefulWidget {
   const WeeklyInsightsCard({super.key, required this.allTasks});
   final List<TaskEntity> allTasks;
@@ -70,11 +72,20 @@ class _WeeklyInsightsCardState extends State<WeeklyInsightsCard> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final barColor = isDark
+        ? const Color(0xFFC9C5BD)
+        : const Color(0xFF4A4742);
+    final barPeakColor = isDark
+        ? const Color(0xFFF2EFE9)
+        : const Color(0xFF171614);
+    final emptyDotColor = const Color(0xFFE05A2B);
+    final dividerColor = isDark
+        ? const Color(0xFF2E2E33)
+        : const Color(0xFFD6D0C6);
 
     return GlassContainer(
-      enableBlur: false,
-      borderRadius: 22,
-      blurSigma: 14,
+      borderRadius: 18,
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -82,128 +93,80 @@ class _WeeklyInsightsCardState extends State<WeeklyInsightsCard> {
           Row(
             children: [
               Text(
-                'Weekly Pulse',
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
+                'WEEKLY REVIEW',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  letterSpacing: 1.4,
+                  fontWeight: FontWeight.w600,
+                  color: scheme.onSurfaceVariant,
                 ),
               ),
               const Spacer(),
-              GlassPill(
-                isSelected: _streak > 0,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 5,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.local_fire_department_rounded,
-                      size: 14,
-                      color: _streak > 0
-                          ? scheme.primary
-                          : scheme.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      '$_streak d streak',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: _streak > 0 ? scheme.primary : scheme.onSurface,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 6),
-              GlassPill(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 5,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.check_circle_outline_rounded,
-                      size: 14,
-                      color: scheme.primary,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      '$_weeklyTotal done',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
+              Text(
+                '$_streak d streak  ·  $_weeklyTotal done',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: scheme.onSurface,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 14),
-          SizedBox(
-            height: 76,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: List.generate(_days.length, (i) {
-                final count = _values[i];
-                final fraction = count == 0
-                    ? 0.1
-                    : (count / _maxCount).clamp(0.18, 1.0);
-                final isToday = i == _days.length - 1;
-                return Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        Expanded(
-                          child: Align(
-                            alignment: Alignment.bottomCenter,
-                            child: FractionallySizedBox(
-                              heightFactor: fraction,
-                              child: AnimatedContainer(
-                                duration: const Duration(milliseconds: 300),
-                                width: 16,
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(8),
-                                  gradient: count > 0
-                                      ? LinearGradient(
-                                          begin: Alignment.bottomCenter,
-                                          end: Alignment.topCenter,
-                                          colors: [
-                                            scheme.primary,
-                                            const Color(0xFF38BDF8),
-                                          ],
-                                        )
-                                      : null,
-                                  color: count == 0
-                                      ? scheme.onSurface.withValues(alpha: 0.1)
-                                      : null,
-                                ),
-                              ),
+          const SizedBox(height: 16),
+          Stack(
+            children: [
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: Divider(height: 1, thickness: 1, color: dividerColor),
+              ),
+              SizedBox(
+                height: 76,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: List.generate(_days.length, (i) {
+                    final count = _values[i];
+                    final isToday = i == _days.length - 1;
+                    final barHeight = count == 0
+                        ? 6.0
+                        : (14.0 + (count / _maxCount) * 40.0).clamp(14.0, 54.0);
+                    final isPeak = count > 0 && count == _maxCount;
+
+                    return Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          Container(
+                            width: 8,
+                            height: barHeight,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(999),
+                              color: count == 0
+                                  ? emptyDotColor
+                                  : (isPeak || isToday
+                                      ? barPeakColor
+                                      : barColor),
                             ),
                           ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          _WeeklyInsightsCardState._weekdayFormat.format(_days[i]).substring(0, 1),
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            fontWeight: isToday
-                                ? FontWeight.w800
-                                : FontWeight.w500,
-                            color: isToday
-                                ? scheme.primary
-                                : scheme.onSurfaceVariant,
+                          const SizedBox(height: 8),
+                          Text(
+                            _weekdayFormat.format(_days[i]).substring(0, 1),
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              fontWeight: isToday
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                              color: isToday
+                                  ? scheme.onSurface
+                                  : scheme.onSurfaceVariant,
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              }),
-            ),
+                        ],
+                      ),
+                    );
+                  }),
+                ),
+              ),
+            ],
           ),
         ],
       ),

@@ -203,20 +203,8 @@ class _TaskFormBottomSheetState extends State<TaskFormBottomSheet> {
       borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
       child: DecoratedBox(
         decoration: BoxDecoration(
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: isDark
-                ? const [
-                    Color(0xFF161618),
-                    Color(0xFF0D0D0E),
-                  ]
-                : const [
-                    Color(0xFFFFFFFF),
-                    Color(0xFFF5F2EC),
-                  ],
-          ),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          color: isDark ? const Color(0xFF141416) : const Color(0xFFFFFFFF),
           border: Border(
             top: BorderSide(
               color: isDark

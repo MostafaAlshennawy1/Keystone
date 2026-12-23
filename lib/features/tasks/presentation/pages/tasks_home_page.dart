@@ -469,7 +469,7 @@ class _KpiProgressHeroCard extends StatelessWidget {
                     progress: animatedValue,
                     trackColor: colorScheme.onSurface.withValues(alpha: 0.12),
                     progressColor: colorScheme.primary,
-                    accentColor: const Color(0xFFF28B5D),
+                    accentColor: colorScheme.primary,
                   ),
                   child: Center(
                     child: Text(
@@ -562,11 +562,7 @@ class _ProgressRingPainter extends CustomPainter {
     if (clamped <= 0) return;
 
     final sweepPaint = Paint()
-      ..shader = SweepGradient(
-        startAngle: -math.pi / 2,
-        endAngle: 1.5 * math.pi,
-        colors: [progressColor, accentColor, progressColor],
-      ).createShader(rect)
+      ..color = progressColor
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
       ..strokeWidth = strokeWidth;
@@ -1417,19 +1413,7 @@ class _AccountSyncBottomSheet extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: isDark
-                ? [
-                    const Color(0xFF161618),
-                    const Color(0xFF0D0D0E),
-                  ]
-                : [
-                    const Color(0xFFFFFFFF),
-                    const Color(0xFFF5F2EC),
-                  ],
-          ),
+          color: isDark ? const Color(0xFF141416) : const Color(0xFFFFFFFF),
           border: Border(
             top: BorderSide(
               color: isDark

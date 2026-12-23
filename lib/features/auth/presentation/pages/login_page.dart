@@ -16,7 +16,7 @@ class LoginPage extends StatefulWidget {
 }
 
 class _LoginPageState extends State<LoginPage> {
-  static const String _demoEmail = 'demo@syncpulse.app';
+  static const String _demoEmail = 'demo@keystone.app';
   static const String _demoPassword = 'password123';
 
   static final RegExp _emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
