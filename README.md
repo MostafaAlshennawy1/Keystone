@@ -11,9 +11,13 @@ An offline-first task & focus app built with **Flutter**, **Clean Architecture**
 
 ## 📸 Screenshots
 
-| Home (Light) | Home (Dark) | Calendar Agenda | Task Details |
+| Home (Dark) | Home (Light) | Unlocks & Rank | Sign In |
 | :---: | :---: | :---: | :---: |
-| <img width="220" alt="Home Light" src="https://github.com/user-attachments/assets/d489ae91-3bd2-4d07-a455-0c0f725dbff9" /> | <img width="220" alt="Home Dark" src="https://github.com/user-attachments/assets/aea00530-b58a-40c5-a3f1-4205ee523947" /> | <img width="220" alt="Calendar Agenda" src="https://github.com/user-attachments/assets/9c6493cc-be4a-49b4-9310-90229e6a372b" /> | <img width="220" alt="Task Details" src="https://github.com/user-attachments/assets/330c103e-9b26-4a3c-b2c5-b6479e93ff2f" /> |
+| <img width="210" alt="Home Dark" src="assets/screenshots/home-dark.jpg" /> | <img width="210" alt="Home Light" src="assets/screenshots/home-light.jpg" /> | <img width="210" alt="Unlocks & Rank" src="assets/screenshots/unlocks.jpg" /> | <img width="210" alt="Sign In" src="assets/screenshots/login.jpg" /> |
+
+<p align="center">
+  <img width="720" alt="Focus Screen — Pomodoro" src="assets/screenshots/focus-pomodoro.jpg" />
+</p>
 
 ---
 
