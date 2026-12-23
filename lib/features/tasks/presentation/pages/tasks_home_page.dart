@@ -14,7 +14,6 @@ import '../../../../core/sync/sync_service.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/liquid_glass.dart';
 import '../../../../core/theme/theme_cubit.dart';
-import '../../../../core/widgets/keystone_logo.dart';
 import '../../../auth/presentation/cubit/auth_cubit.dart';
 import '../../../auth/presentation/cubit/auth_state.dart';
 import '../../domain/entities/task_entity.dart';
@@ -22,7 +21,6 @@ import '../cubit/sync_cubit.dart';
 import '../cubit/sync_state.dart';
 import '../cubit/tasks_cubit.dart';
 import '../cubit/tasks_state.dart';
-import '../widgets/calendar_agenda_view.dart';
 import '../widgets/sync_status_banner.dart';
 import '../widgets/task_card.dart';
 import '../widgets/task_form_bottom_sheet.dart';
@@ -166,12 +164,12 @@ class _TasksHomePageState extends State<TasksHomePage> {
               constraints: const BoxConstraints(maxWidth: 1360),
               child: Column(
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
-                    child: _FloatingGlassHeader(
-                      onOpenProfile: () => _openAccountSheet(context),
-                    ),
-                  ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 16, 24, 4),
+                child: _FloatingGlassHeader(
+                  onOpenProfile: () => _openAccountSheet(context),
+                ),
+              ),
               BlocSelector<TasksCubit, TasksState, int>(
                 selector: (state) =>
                     state is TasksLoaded ? state.pendingCount : 0,
@@ -188,18 +186,6 @@ class _TasksHomePageState extends State<TasksHomePage> {
                   );
                 },
               ),
-              ValueListenableBuilder<String>(
-                valueListenable: _searchQuery,
-                builder: (context, query, _) {
-                  return _SearchAndSortRow(
-                    searchController: _searchController,
-                    searchQuery: query,
-                    onSearchChanged: _onSearchChanged,
-                    onClearSearch: _clearSearch,
-                  );
-                },
-              ),
-              const _FilterPillsBar(),
               Expanded(
                 child: BlocConsumer<TasksCubit, TasksState>(
                   listenWhen: (previous, current) {
@@ -277,7 +263,9 @@ class _TasksHomePageState extends State<TasksHomePage> {
                                   filter: loaded.filter,
                                   categoryFilter: loaded.categoryFilter,
                                   hasAnyTasks: loaded.allTasks.isNotEmpty,
+                                  searchController: _searchController,
                                   searchQuery: queryStr,
+                                  onSearchChanged: _onSearchChanged,
                                   isAgendaView: isAgendaView,
                                   showInsights: showInsights,
                                   onToggleAgenda: (agenda) => _isAgendaView.value = agenda,
@@ -320,105 +308,118 @@ class _FloatingGlassHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final mutedColor =
+        isDark ? const Color(0xFF8E8C88) : const Color(0xFF6B6760);
+    final boneColor =
+        isDark ? const Color(0xFFF2EFE9) : const Color(0xFF171614);
+    final surface2 =
+        isDark ? const Color(0xFF1A1A1D) : const Color(0xFFE7E2D8);
+    final pillText =
+        isDark ? const Color(0xFFC8C4BC) : const Color(0xFF4A4742);
 
     final dateLabel =
         DateFormat('EEEE d MMM').format(DateTime.now()).toUpperCase();
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 6, 0, 8),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          const KeystoneLogo(size: 34, borderRadius: 10),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  dateLabel,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    letterSpacing: 1.5,
-                    fontWeight: FontWeight.w500,
-                    color: colorScheme.onSurfaceVariant,
-                  ),
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                dateLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  letterSpacing: 2.16,
+                  fontWeight: FontWeight.w500,
+                  color: mutedColor,
                 ),
-                Text(
-                  'Today',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.5,
-                    height: 1.1,
-                  ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                'Today',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 30,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.7,
+                  height: 1.15,
+                  color: boneColor,
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-          BlocBuilder<SyncCubit, SyncState>(
-            builder: (context, syncState) {
-              final isSyncing = syncState.status == SyncStatus.syncing;
-              return IconButton(
-                tooltip: 'Sync now',
-                onPressed: isSyncing
-                    ? null
-                    : () => context.read<SyncCubit>().triggerSync(),
-                icon: Icon(
-                  Icons.sync,
-                  color: isSyncing
-                      ? colorScheme.primary
-                      : colorScheme.onSurface,
-                ),
-              );
-            },
-          ),
-          const SizedBox(width: 4),
-          BlocBuilder<AuthCubit, AuthState>(
-            builder: (context, authState) {
-              final initial =
-                  authState is AuthAuthenticated &&
-                      authState.email.trim().isNotEmpty
-                  ? authState.email.trim()[0].toUpperCase()
-                  : 'S';
-              return Tooltip(
-                message: 'Account & Sync',
-                child: Material(
-                  type: MaterialType.transparency,
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(999),
-                    onTap: onOpenProfile,
-                    child: Container(
-                      width: 36,
-                      height: 36,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: colorScheme.surfaceContainerHighest,
-                        border: Border.all(
-                          color: colorScheme.outlineVariant,
-                        ),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              InkWell(
+                borderRadius: BorderRadius.circular(999),
+                onTap: () {
+                  ScaffoldMessenger.of(context)
+                    ..hideCurrentSnackBar()
+                    ..showSnackBar(
+                      const SnackBar(
+                        behavior: SnackBarBehavior.floating,
+                        content: Text('Rank & Unlocks arrive in Phase 6'),
                       ),
-                      child: Center(
-                        child: Text(
-                          initial,
-                          style: theme.textTheme.labelLarge?.copyWith(
-                            fontWeight: FontWeight.w800,
-                            color: colorScheme.onSurface,
-                          ),
-                        ),
+                    );
+                },
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: surface2,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    'Specialist',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: pillText,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Tooltip(
+                message: 'Account & Settings',
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(999),
+                  onTap: onOpenProfile,
+                  child: Container(
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      color: surface2,
+                      shape: BoxShape.circle,
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      '⋮',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: mutedColor,
+                        height: 1,
                       ),
                     ),
                   ),
                 ),
-              );
-            },
+              ),
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -441,126 +442,108 @@ class _KpiProgressHeroCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final statusColors = context.statusColors;
-    final progress = totalCount == 0 ? 0.0 : completedCount / totalCount;
-    final percent = (progress * 100).round();
+    final isDark = theme.brightness == Brightness.dark;
+    final mutedColor =
+        isDark ? const Color(0xFF8E8C88) : const Color(0xFF6B6760);
+    final boneColor =
+        isDark ? const Color(0xFFF2EFE9) : const Color(0xFF171614);
+    final trackColor =
+        isDark ? const Color(0xFF232326) : const Color(0xFFDDD7CC);
+    const emberColor = Color(0xFFE05A2B);
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 4, 4, 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'PROGRESS',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        letterSpacing: 1.5,
-                        fontWeight: FontWeight.w600,
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.baseline,
-                      textBaseline: TextBaseline.alphabetic,
-                      children: [
-                        Text(
-                          '$completedCount',
-                          style: theme.textTheme.headlineLarge?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -1.0,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(
-                            '/ $totalCount tasks',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: colorScheme.onSurfaceVariant,
-                              fontFeatures: const [FontFeature.tabularFigures()],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              SizedBox(
-                width: 48,
-                height: 48,
-                child: CustomPaint(
-                  painter: _ProgressRingPainter(
-                    progress: progress,
-                    trackColor: colorScheme.outlineVariant,
-                    progressColor: colorScheme.primary,
-                    accentColor: colorScheme.primary,
-                  ),
-                  child: Center(
-                    child: Text(
-                      '$percent%',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: colorScheme.onSurfaceVariant,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
+    // Phase 2/4 will wire real focus minutes; currently 0h 00m / 5h (0%).
+    const focusProgress = 0.0;
+    const focusPercent = 0;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'FOCUSED TODAY',
+                    style: TextStyle(
+                      fontSize: 12,
+                      letterSpacing: 1.92,
+                      fontWeight: FontWeight.w500,
+                      color: mutedColor,
                     ),
                   ),
+                  const SizedBox(height: 4),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [
+                      Text(
+                        '0h 00m',
+                        style: TextStyle(
+                          fontSize: 36,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.9,
+                          height: 1.05,
+                          color: boneColor,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        '/ 5h',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w500,
+                          color: mutedColor,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            SizedBox(
+              width: 48,
+              height: 48,
+              child: CustomPaint(
+                painter: _ProgressRingPainter(
+                  progress: focusProgress,
+                  trackColor: trackColor,
+                  progressColor: emberColor,
+                  accentColor: emberColor,
+                ),
+                child: Center(
+                  child: Text(
+                    '$focusPercent%',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: mutedColor,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
                 ),
               ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(999),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(999),
+          child: SizedBox(
+            height: 4,
             child: LinearProgressIndicator(
-              value: progress,
-              minHeight: 4,
-              backgroundColor: colorScheme.outlineVariant,
-              valueColor: AlwaysStoppedAnimation<Color>(colorScheme.primary),
+              value: focusProgress,
+              backgroundColor: trackColor,
+              valueColor: const AlwaysStoppedAnimation<Color>(emberColor),
             ),
           ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 14,
-            runSpacing: 4,
-            children: [
-              Text(
-                '$activeCount active',
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                ),
-              ),
-              if (overdueCount > 0)
-                Text(
-                  '$overdueCount overdue',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: statusColors.overdue,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              if (pendingCount > 0)
-                Text(
-                  '$pendingCount pending sync',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: statusColors.pending,
-                  ),
-                ),
-            ],
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -580,7 +563,7 @@ class _ProgressRingPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    const strokeWidth = 6.0;
+    const strokeWidth = 3.5;
     final center = Offset(size.width / 2, size.height / 2);
     final radius = (math.min(size.width, size.height) - strokeWidth) / 2;
     final rect = Rect.fromCircle(center: center, radius: radius);
@@ -618,204 +601,343 @@ class _ProgressRingPainter extends CustomPainter {
   }
 }
 
-class _KpiMicroPill extends StatelessWidget {
-  const _KpiMicroPill({
-    required this.label,
-    required this.count,
-    required this.color,
-  });
-
-  final String label;
-  final int count;
-  final Color color;
+class _StartBlockButton extends StatelessWidget {
+  const _StartBlockButton();
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: color.withValues(alpha: 0.28)),
-      ),
-      child: Text(
-        '$label $count',
-        style: theme.textTheme.labelSmall?.copyWith(
-          color: color,
-          fontWeight: FontWeight.w700,
+    return SizedBox(
+      width: double.infinity,
+      child: Material(
+        color: const Color(0xFFE05A2B),
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () {
+            ScaffoldMessenger.of(context)
+              ..hideCurrentSnackBar()
+              ..showSnackBar(
+                const SnackBar(
+                  behavior: SnackBarBehavior.floating,
+                  content: Text('Focus timer arrives in Phase 2'),
+                ),
+              );
+          },
+          child: const Padding(
+            padding: EdgeInsets.symmetric(vertical: 14),
+            child: Center(
+              child: Text(
+                'Start block 1 · 50m',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.35,
+                  color: Color(0xFF0D0D0E),
+                ),
+              ),
+            ),
+          ),
         ),
       ),
     );
   }
 }
 
-class _SearchAndSortRow extends StatelessWidget {
-  const _SearchAndSortRow({
-    required this.searchController,
-    required this.searchQuery,
-    required this.onSearchChanged,
-    required this.onClearSearch,
-  });
+class _PlanSection extends StatelessWidget {
+  const _PlanSection({required this.allTasks});
 
-  final TextEditingController searchController;
-  final String searchQuery;
-  final ValueChanged<String> onSearchChanged;
-  final VoidCallback onClearSearch;
-
-  static String _sortLabel(TaskSort sort) => switch (sort) {
-    TaskSort.smart => 'Smart',
-    TaskSort.dueDate => 'Due Date',
-    TaskSort.priority => 'Priority',
-    TaskSort.updatedAt => 'Updated',
-  };
+  final List<TaskEntity> allTasks;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final mutedColor =
+        isDark ? const Color(0xFF8E8C88) : const Color(0xFF6B6760);
+    final dimColor =
+        isDark ? const Color(0xFF5E5D59) : const Color(0xFF8E8A82);
+    final boneColor =
+        isDark ? const Color(0xFFF2EFE9) : const Color(0xFF171614);
+    final queuedColor =
+        isDark ? const Color(0xFFD6D2CA) : const Color(0xFF3A3733);
+    final dividerColor =
+        isDark ? const Color(0xFF1E1E21) : const Color(0xFFE5E0D6);
+    const emberColor = Color(0xFFE05A2B);
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-      child: Row(
-        children: [
-          Expanded(
-            child: TextField(
-              controller: searchController,
-              textInputAction: TextInputAction.search,
-              onChanged: onSearchChanged,
-              decoration: InputDecoration(
-                hintText: 'Search tasks...',
-                prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                isDense: true,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 11,
+    final ordered = [...allTasks]
+      ..sort((a, b) {
+        if (a.isCompleted != b.isCompleted) {
+          return a.isCompleted ? 1 : -1;
+        }
+        return b.priority.index.compareTo(a.priority.index);
+      });
+    final slots = ordered.take(3).toList();
+    final firstActiveIdx = slots.indexWhere((t) => !t.isCompleted);
+
+    Widget buildPlaceholderRow(int idx, String label) {
+      final isFirst = idx == 0;
+      return Container(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        decoration: BoxDecoration(
+          border: idx < 2
+              ? Border(bottom: BorderSide(color: dividerColor, width: 1))
+              : null,
+        ),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 24,
+              child: Text(
+                '0${idx + 1}',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontFamily: 'monospace',
+                  fontWeight: isFirst ? FontWeight.w700 : FontWeight.w400,
+                  color: isFirst ? emberColor : mutedColor,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
-                suffixIcon: searchQuery.isNotEmpty
-                    ? IconButton(
-                        tooltip: 'Clear search',
-                        icon: const Icon(Icons.close_rounded, size: 18),
-                        onPressed: onClearSearch,
-                      )
-                    : null,
               ),
             ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: isFirst ? FontWeight.w500 : FontWeight.w400,
+                  color: isFirst ? boneColor : queuedColor,
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            if (isFirst)
+              Container(
+                width: 6,
+                height: 6,
+                decoration: const BoxDecoration(
+                  color: emberColor,
+                  shape: BoxShape.circle,
+                ),
+              )
+            else
+              Text(
+                '50m',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: dimColor,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+          ],
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'PLAN',
+                style: TextStyle(
+                  fontSize: 12,
+                  letterSpacing: 1.92,
+                  fontWeight: FontWeight.w500,
+                  color: mutedColor,
+                ),
+              ),
+              RichText(
+                text: TextSpan(
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: mutedColor,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                  children: const [
+                    TextSpan(text: '3 slots · '),
+                    TextSpan(
+                      text: '0 carried',
+                      style: TextStyle(color: emberColor),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
-          const SizedBox(width: 8),
-          BlocSelector<TasksCubit, TasksState, TaskSort>(
-            selector: (state) =>
-                state is TasksLoaded ? state.sort : TaskSort.smart,
-            builder: (context, activeSort) {
-              return PopupMenuButton<TaskSort>(
-                tooltip: 'Sort tasks',
-                initialValue: activeSort,
-                onSelected: (sort) => context.read<TasksCubit>().setSort(sort),
-                itemBuilder: (context) => [
-                  for (final sort in TaskSort.values)
-                    PopupMenuItem<TaskSort>(
-                      value: sort,
+        ),
+        if (slots.isEmpty) ...[
+          buildPlaceholderRow(0, 'Add your first focus block'),
+          buildPlaceholderRow(1, 'Pick a task for slot 2'),
+          buildPlaceholderRow(2, 'Keep slot 3 light'),
+        ] else
+          for (var i = 0; i < slots.length; i++)
+            Builder(
+              builder: (context) {
+                final task = slots[i];
+                final isDone = task.isCompleted;
+                final isActive = i == firstActiveIdx;
+                return Opacity(
+                  opacity: isDone ? 0.55 : 1.0,
+                  child: InkWell(
+                    onTap: () => context.push(AppRoutes.taskDetails(task.id)),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      decoration: BoxDecoration(
+                        border: i < slots.length - 1
+                            ? Border(
+                                bottom:
+                                    BorderSide(color: dividerColor, width: 1),
+                              )
+                            : null,
+                      ),
                       child: Row(
                         children: [
-                          Icon(
-                            sort == activeSort
-                                ? Icons.check_rounded
-                                : Icons.sort_rounded,
-                            size: 18,
-                            color: sort == activeSort
-                                ? colorScheme.primary
-                                : colorScheme.onSurfaceVariant,
+                          SizedBox(
+                            width: 24,
+                            child: Text(
+                              '0${i + 1}',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontFamily: 'monospace',
+                                fontWeight:
+                                    isActive ? FontWeight.w700 : FontWeight.w400,
+                                color: isActive ? emberColor : mutedColor,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
                           ),
                           const SizedBox(width: 10),
-                          Text(_sortLabel(sort)),
+                          Expanded(
+                            child: Text(
+                              task.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight:
+                                    isActive ? FontWeight.w500 : FontWeight.w400,
+                                color: isActive ? boneColor : queuedColor,
+                                decoration:
+                                    isDone ? TextDecoration.lineThrough : null,
+                                decorationColor: boneColor,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          if (isDone)
+                            Text(
+                              'done',
+                              style: TextStyle(fontSize: 12, color: dimColor),
+                            )
+                          else if (isActive)
+                            Container(
+                              width: 6,
+                              height: 6,
+                              decoration: const BoxDecoration(
+                                color: emberColor,
+                                shape: BoxShape.circle,
+                              ),
+                            )
+                          else
+                            Text(
+                              '50m',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: dimColor,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
                         ],
                       ),
                     ),
-                ],
-                child: GlassPill(
-                  isSelected: activeSort != TaskSort.smart,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 10,
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.sort_rounded,
-                        size: 17,
-                        color: colorScheme.primary,
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        _sortLabel(activeSort),
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            },
-          ),
-        ],
-      ),
+                );
+              },
+            ),
+      ],
     );
   }
 }
 
-class _FilterPillsBar extends StatelessWidget {
-  const _FilterPillsBar();
-
-  static const List<(TaskFilter, String)> _filters = [
-    (TaskFilter.all, 'All'),
-    (TaskFilter.today, 'Today'),
-    (TaskFilter.overdue, 'Overdue'),
-    (TaskFilter.active, 'Active'),
-    (TaskFilter.completed, 'Completed'),
-    (TaskFilter.highPriority, 'High Priority'),
-  ];
+class _StatsTrioRow extends StatelessWidget {
+  const _StatsTrioRow();
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final dividerColor =
+        isDark ? const Color(0xFF1E1E21) : const Color(0xFFE5E0D6);
+    final mutedColor =
+        isDark ? const Color(0xFF8E8C88) : const Color(0xFF6B6760);
+    final boneColor =
+        isDark ? const Color(0xFFF2EFE9) : const Color(0xFF171614);
 
-    return BlocSelector<TasksCubit, TasksState, TaskFilter>(
-      selector: (state) => state is TasksLoaded ? state.filter : TaskFilter.all,
-      builder: (context, activeFilter) {
-        return SizedBox(
-          height: 56,
-          child: ListView.separated(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            scrollDirection: Axis.horizontal,
-            itemCount: _filters.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 8),
-            itemBuilder: (context, index) {
-              final (filter, label) = _filters[index];
-              final isSelected = filter == activeFilter;
-              return GlassPill(
-                isSelected: isSelected,
-                onTap: () => context.read<TasksCubit>().setFilter(filter),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 7,
+    Widget statCell(String label, String value, {String? unit}) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              letterSpacing: 1.68,
+              color: mutedColor,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Text(
+                value,
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                  color: boneColor,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
-                child: Text(
-                  label,
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
-                    color: isSelected
-                        ? colorScheme.primary
-                        : colorScheme.onSurface,
+              ),
+              if (unit != null) ...[
+                const SizedBox(width: 4),
+                Text(
+                  unit,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                    color: mutedColor,
                   ),
                 ),
-              );
-            },
+              ],
+            ],
           ),
-        );
-      },
+        ],
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.only(top: 14),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: dividerColor, width: 1)),
+      ),
+      child: Row(
+        children: [
+          Expanded(child: statCell('STREAK', '0', unit: 'd')),
+          Expanded(child: statCell('POINTS', '0')),
+          Expanded(child: statCell('RATING', '0')),
+        ],
+      ),
     );
   }
 }
@@ -831,7 +953,9 @@ class _TasksListView extends StatelessWidget {
     required this.filter,
     required this.categoryFilter,
     required this.hasAnyTasks,
+    required this.searchController,
     required this.searchQuery,
+    required this.onSearchChanged,
     required this.isAgendaView,
     required this.showInsights,
     required this.onToggleAgenda,
@@ -850,7 +974,9 @@ class _TasksListView extends StatelessWidget {
   final TaskFilter filter;
   final TaskCategory? categoryFilter;
   final bool hasAnyTasks;
+  final TextEditingController searchController;
   final String searchQuery;
+  final ValueChanged<String> onSearchChanged;
   final bool isAgendaView;
   final bool showInsights;
   final ValueChanged<bool> onToggleAgenda;
@@ -859,190 +985,115 @@ class _TasksListView extends StatelessWidget {
   final VoidCallback onClearSearch;
   final ValueChanged<TaskEntity> onDeleteTask;
 
+  Widget _buildTasksHeader(BuildContext context, int totalCount) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final mutedColor =
+        isDark ? const Color(0xFF8E8C88) : const Color(0xFF6B6760);
+    final dimColor =
+        isDark ? const Color(0xFF5E5D59) : const Color(0xFF8E8A82);
+    final surfaceColor =
+        isDark ? const Color(0xFF141416) : const Color(0xFFECE8E0);
+    final boneColor =
+        isDark ? const Color(0xFFF2EFE9) : const Color(0xFF171614);
+    final focusBorder =
+        isDark ? const Color(0xFF2E2E33) : const Color(0xFFC5BEB2);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'TASKS',
+                style: TextStyle(
+                  fontSize: 12,
+                  letterSpacing: 1.92,
+                  fontWeight: FontWeight.w500,
+                  color: mutedColor,
+                ),
+              ),
+              Text(
+                '$completedCount of $totalCount',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: mutedColor,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
+        ),
+        TextField(
+          controller: searchController,
+          textInputAction: TextInputAction.search,
+          onChanged: onSearchChanged,
+          style: TextStyle(fontSize: 12, color: boneColor),
+          decoration: InputDecoration(
+            hintText: 'Search tasks…',
+            hintStyle: TextStyle(fontSize: 12, color: dimColor),
+            filled: true,
+            fillColor: surfaceColor,
+            isDense: true,
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide.none,
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide.none,
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide(color: focusBorder, width: 1),
+            ),
+            suffixIcon: searchQuery.isNotEmpty
+                ? IconButton(
+                    tooltip: 'Clear search',
+                    icon: Icon(Icons.close_rounded, size: 16, color: mutedColor),
+                    onPressed: onClearSearch,
+                  )
+                : null,
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-
     final totalCount = allTasks.length;
-
-    Widget buildViewTogglePills({bool includeInsightsToggle = true}) {
-      return Row(
-        children: [
-          GlassPill(
-            isSelected: !isAgendaView,
-            onTap: () => onToggleAgenda(false),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.view_agenda_outlined,
-                  size: 16,
-                  color: !isAgendaView
-                      ? colorScheme.primary
-                      : colorScheme.onSurface,
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  'List',
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    fontWeight: !isAgendaView
-                        ? FontWeight.w700
-                        : FontWeight.w600,
-                    color: !isAgendaView
-                        ? colorScheme.primary
-                        : colorScheme.onSurface,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          GlassPill(
-            isSelected: isAgendaView,
-            onTap: () => onToggleAgenda(true),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.calendar_month_rounded,
-                  size: 16,
-                  color: isAgendaView
-                      ? colorScheme.primary
-                      : colorScheme.onSurface,
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  'Agenda',
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    fontWeight: isAgendaView
-                        ? FontWeight.w700
-                        : FontWeight.w600,
-                    color: isAgendaView
-                        ? colorScheme.primary
-                        : colorScheme.onSurface,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (includeInsightsToggle) ...[
-            const Spacer(),
-            GlassPill(
-              isSelected: showInsights,
-              onTap: onToggleInsights,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.insights_rounded,
-                    size: 16,
-                    color: showInsights
-                        ? colorScheme.primary
-                        : colorScheme.onSurface,
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    'Insights',
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      fontWeight: showInsights
-                          ? FontWeight.w700
-                          : FontWeight.w600,
-                      color: showInsights
-                          ? colorScheme.primary
-                          : colorScheme.onSurface,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ],
-      );
-    }
-
-    Widget buildCategoryPills() {
-      return SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
-            GlassPill(
-              isSelected: categoryFilter == null,
-              onTap: () => onSelectCategory(null),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-              child: Text(
-                'All Categories',
-                style: theme.textTheme.labelMedium?.copyWith(
-                  fontWeight: categoryFilter == null
-                      ? FontWeight.w700
-                      : FontWeight.w600,
-                  color: categoryFilter == null
-                      ? colorScheme.primary
-                      : colorScheme.onSurface,
-                ),
-              ),
-            ),
-            ...TaskCategory.values.map(
-              (cat) => Padding(
-                padding: const EdgeInsets.only(left: 8),
-                child: GlassPill(
-                  isSelected: categoryFilter == cat,
-                  onTap: () => onSelectCategory(cat),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 7,
-                  ),
-                  child: Text(
-                    cat.label,
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      fontWeight: categoryFilter == cat
-                          ? FontWeight.w700
-                          : FontWeight.w600,
-                      color: categoryFilter == cat
-                          ? colorScheme.primary
-                          : colorScheme.onSurface,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
 
     return LayoutBuilder(
       builder: (context, constraints) {
         if (constraints.maxWidth >= 980) {
-          final pairCount = (tasks.length / 2).ceil();
           return Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               SizedBox(
-                width: 360,
+                width: 380,
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 12, 32),
+                  padding: const EdgeInsets.fromLTRB(24, 16, 16, 40),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (allTasks.isNotEmpty) ...[
-                        _KpiProgressHeroCard(
-                          totalCount: totalCount,
-                          completedCount: completedCount,
-                          activeCount: activeCount,
-                          overdueCount: overdueCount,
-                          pendingCount: pendingCount,
-                        ),
-                        const SizedBox(height: 12),
-                      ],
-                      buildViewTogglePills(includeInsightsToggle: false),
-                      if (allTasks.isNotEmpty) ...[
-                        const SizedBox(height: 14),
-                        WeeklyInsightsCard(allTasks: allTasks),
-                      ],
+                      _KpiProgressHeroCard(
+                        totalCount: totalCount,
+                        completedCount: completedCount,
+                        activeCount: activeCount,
+                        overdueCount: overdueCount,
+                        pendingCount: pendingCount,
+                      ),
+                      const SizedBox(height: 24),
+                      const _StartBlockButton(),
+                      const SizedBox(height: 24),
+                      const _StatsTrioRow(),
+                      const SizedBox(height: 24),
+                      WeeklyInsightsCard(allTasks: allTasks),
                     ],
                   ),
                 ),
@@ -1055,27 +1106,22 @@ class _TasksListView extends StatelessWidget {
                     slivers: [
                       SliverToBoxAdapter(
                         child: Padding(
-                          padding: const EdgeInsets.fromLTRB(8, 6, 16, 12),
-                          child: buildCategoryPills(),
+                          padding: const EdgeInsets.fromLTRB(16, 16, 24, 0),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _PlanSection(allTasks: allTasks),
+                              const SizedBox(height: 24),
+                              _buildTasksHeader(context, totalCount),
+                              const SizedBox(height: 4),
+                            ],
+                          ),
                         ),
                       ),
-                      if (isAgendaView)
-                        SliverPadding(
-                          padding: const EdgeInsets.fromLTRB(8, 0, 16, 112),
-                          sliver: CalendarAgendaView(
-                            tasks: tasks,
-                            onToggleComplete: (t) => context
-                                .read<TasksCubit>()
-                                .toggleComplete(t.id),
-                            onTapTask: (t) =>
-                                context.push(AppRoutes.taskDetails(t.id)),
-                            onDeleteTask: onDeleteTask,
-                          ),
-                        )
-                      else if (tasks.isEmpty)
+                      if (tasks.isEmpty)
                         SliverToBoxAdapter(
                           child: Padding(
-                            padding: const EdgeInsets.fromLTRB(8, 0, 16, 112),
+                            padding: const EdgeInsets.fromLTRB(16, 12, 24, 112),
                             child: _EmptyTasksView(
                               filter: filter,
                               hasAnyTasks: hasAnyTasks,
@@ -1086,51 +1132,19 @@ class _TasksListView extends StatelessWidget {
                         )
                       else
                         SliverPadding(
-                          padding: const EdgeInsets.fromLTRB(8, 0, 16, 112),
+                          padding: const EdgeInsets.fromLTRB(16, 0, 24, 112),
                           sliver: SliverList.builder(
-                            itemCount: pairCount,
-                            itemBuilder: (context, rowIndex) {
-                              final leftIndex = rowIndex * 2;
-                              final rightIndex = leftIndex + 1;
-                              final leftTask = tasks[leftIndex];
-                              final rightTask = rightIndex < tasks.length
-                                  ? tasks[rightIndex]
-                                  : null;
-
-                              return Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Expanded(
-                                    child: _TaskListRow(
-                                      taskId: leftTask.id,
-                                      onToggleComplete: () => context
-                                          .read<TasksCubit>()
-                                          .toggleComplete(leftTask.id),
-                                      onTap: () => context.push(
-                                        AppRoutes.taskDetails(leftTask.id),
-                                      ),
-                                      onDelete: () => onDeleteTask(leftTask),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: rightTask == null
-                                        ? const SizedBox.shrink()
-                                        : _TaskListRow(
-                                            taskId: rightTask.id,
-                                            onToggleComplete: () => context
-                                                .read<TasksCubit>()
-                                                .toggleComplete(rightTask.id),
-                                            onTap: () => context.push(
-                                              AppRoutes.taskDetails(
-                                                rightTask.id,
-                                              ),
-                                            ),
-                                            onDelete: () =>
-                                                onDeleteTask(rightTask),
-                                          ),
-                                  ),
-                                ],
+                            itemCount: tasks.length,
+                            itemBuilder: (context, index) {
+                              final task = tasks[index];
+                              return _TaskListRow(
+                                taskId: task.id,
+                                onToggleComplete: () => context
+                                    .read<TasksCubit>()
+                                    .toggleComplete(task.id),
+                                onTap: () => context
+                                    .push(AppRoutes.taskDetails(task.id)),
+                                onDelete: () => onDeleteTask(task),
                               );
                             },
                           ),
@@ -1150,49 +1164,32 @@ class _TasksListView extends StatelessWidget {
             slivers: [
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                  padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
                   child: Column(
-                    mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (allTasks.isNotEmpty)
-                        _KpiProgressHeroCard(
-                          totalCount: totalCount,
-                          completedCount: completedCount,
-                          activeCount: activeCount,
-                          overdueCount: overdueCount,
-                          pendingCount: pendingCount,
-                        ),
-                      buildViewTogglePills(),
-                      const SizedBox(height: 10),
-                      buildCategoryPills(),
-                      if (showInsights && allTasks.isNotEmpty) ...[
-                        const SizedBox(height: 12),
-                        WeeklyInsightsCard(
-                          allTasks: allTasks,
-                          initiallyExpanded: false,
-                        ),
-                      ],
-                      const SizedBox(height: 12),
+                      _KpiProgressHeroCard(
+                        totalCount: totalCount,
+                        completedCount: completedCount,
+                        activeCount: activeCount,
+                        overdueCount: overdueCount,
+                        pendingCount: pendingCount,
+                      ),
+                      const SizedBox(height: 24),
+                      const _StartBlockButton(),
+                      const SizedBox(height: 24),
+                      _PlanSection(allTasks: allTasks),
+                      const SizedBox(height: 24),
+                      _buildTasksHeader(context, totalCount),
+                      const SizedBox(height: 4),
                     ],
                   ),
                 ),
               ),
-              if (isAgendaView)
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 112),
-                  sliver: CalendarAgendaView(
-                    tasks: tasks,
-                    onToggleComplete: (t) =>
-                        context.read<TasksCubit>().toggleComplete(t.id),
-                    onTapTask: (t) => context.push(AppRoutes.taskDetails(t.id)),
-                    onDeleteTask: onDeleteTask,
-                  ),
-                )
-              else if (tasks.isEmpty)
+              if (tasks.isEmpty)
                 SliverToBoxAdapter(
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 112),
+                    padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
                     child: _EmptyTasksView(
                       filter: filter,
                       hasAnyTasks: hasAnyTasks,
@@ -1203,7 +1200,7 @@ class _TasksListView extends StatelessWidget {
                 )
               else
                 SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 112),
+                  padding: const EdgeInsets.fromLTRB(24, 0, 24, 0),
                   sliver: SliverList.builder(
                     itemCount: tasks.length,
                     itemBuilder: (context, index) {
@@ -1219,6 +1216,22 @@ class _TasksListView extends StatelessWidget {
                     },
                   ),
                 ),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 24, 24, 112),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const _StatsTrioRow(),
+                      const SizedBox(height: 24),
+                      WeeklyInsightsCard(
+                        allTasks: allTasks,
+                        initiallyExpanded: false,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ],
           ),
         );
@@ -1252,11 +1265,8 @@ class _TaskListRow extends StatelessWidget {
         final theme = Theme.of(context);
         final statusColors = context.statusColors;
 
-        return Padding(
-          key: ValueKey(task.id),
-          padding: const EdgeInsets.only(bottom: 10),
-          child: Dismissible(
-            key: ValueKey('dismiss-${task.id}'),
+        return Dismissible(
+          key: ValueKey('dismiss-${task.id}'),
         direction: DismissDirection.horizontal,
         background: Container(
           alignment: Alignment.centerLeft,
@@ -1330,8 +1340,7 @@ class _TaskListRow extends StatelessWidget {
             onDelete: onDelete,
           ),
         ),
-      ),
-      );
+        );
       },
     );
   }

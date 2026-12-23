@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:intl/intl.dart';
 import 'package:syncpulse/core/sync/sync_service.dart';
 import 'package:syncpulse/features/tasks/domain/entities/task_entity.dart';
 import 'package:syncpulse/features/tasks/presentation/cubit/sync_state.dart';
@@ -15,14 +14,17 @@ void main() {
 
   group('TaskCard', () {
     final dueDate = DateTime.utc(2026, 6, 15, 12, 0);
-    final formattedDueDate = DateFormat.yMMMd().format(dueDate.toLocal());
 
-    TaskEntity buildTask({bool isCompleted = false, bool isSynced = false}) {
+    TaskEntity buildTask({
+      bool isCompleted = false,
+      bool isSynced = false,
+      TaskPriority priority = TaskPriority.high,
+    }) {
       return TaskEntity(
         id: 'task-1',
         title: 'Prepare release notes',
         description: 'Summarize sprint items',
-        priority: TaskPriority.high,
+        priority: priority,
         dueDate: dueDate,
         isCompleted: isCompleted,
         isSynced: isSynced,
@@ -32,12 +34,12 @@ void main() {
     }
 
     testWidgets(
-      'displays title, priority chip, due date, Checkbox, and pending sync icon',
+      'displays title, mono priority code, and flat checkbox',
       (tester) async {
         await tester.pumpWidget(
           wrapWithApp(
             TaskCard(
-              task: buildTask(isSynced: false),
+              task: buildTask(priority: TaskPriority.high),
               onToggleComplete: () {},
               onTap: () {},
               onDelete: () {},
@@ -46,21 +48,22 @@ void main() {
         );
 
         expect(find.text('Prepare release notes'), findsOneWidget);
-        expect(find.text('High'), findsOneWidget);
-        expect(find.text(formattedDueDate), findsOneWidget);
-        expect(find.byType(Checkbox), findsOneWidget);
-        expect(find.byIcon(Icons.cloud_upload_outlined), findsOneWidget);
-        expect(find.byIcon(Icons.cloud_done_outlined), findsNothing);
+        expect(find.text('P1'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('task-checkbox-task-1')),
+          findsOneWidget,
+        );
+        expect(find.byIcon(Icons.check_rounded), findsNothing);
       },
     );
 
-    testWidgets('displays cloud_done_outlined when isSynced is true', (
+    testWidgets('shows checkmark and strikethrough when completed', (
       tester,
     ) async {
       await tester.pumpWidget(
         wrapWithApp(
           TaskCard(
-            task: buildTask(isSynced: true),
+            task: buildTask(isCompleted: true, priority: TaskPriority.low),
             onToggleComplete: () {},
             onTap: () {},
             onDelete: () {},
@@ -68,16 +71,19 @@ void main() {
         ),
       );
 
-      expect(find.byIcon(Icons.cloud_done_outlined), findsOneWidget);
-      expect(find.byIcon(Icons.cloud_upload_outlined), findsNothing);
+      expect(find.text('P3'), findsOneWidget);
+      expect(find.byIcon(Icons.check_rounded), findsOneWidget);
+      final titleText = tester.widget<Text>(
+        find.text('Prepare release notes'),
+      );
+      expect(titleText.style?.decoration, TextDecoration.lineThrough);
     });
 
-    testWidgets('invokes onToggleComplete, onTap, and onDelete callbacks', (
+    testWidgets('invokes onToggleComplete and onTap callbacks', (
       tester,
     ) async {
       var toggleCount = 0;
       var tapCount = 0;
-      var deleteCount = 0;
 
       await tester.pumpWidget(
         wrapWithApp(
@@ -85,22 +91,18 @@ void main() {
             task: buildTask(),
             onToggleComplete: () => toggleCount++,
             onTap: () => tapCount++,
-            onDelete: () => deleteCount++,
+            onDelete: () {},
           ),
         ),
       );
 
-      await tester.tap(find.byType(Checkbox));
+      await tester.tap(find.byKey(const ValueKey('task-checkbox-task-1')));
       await tester.pump();
       expect(toggleCount, 1);
 
       await tester.tap(find.text('Prepare release notes'));
       await tester.pump();
       expect(tapCount, 1);
-
-      await tester.tap(find.byIcon(Icons.delete_outline));
-      await tester.pump();
-      expect(deleteCount, 1);
     });
   });
 
