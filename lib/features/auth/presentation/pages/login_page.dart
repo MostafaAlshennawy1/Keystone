@@ -6,7 +6,7 @@ import '../../../../core/theme/liquid_glass.dart';
 import '../cubit/auth_cubit.dart';
 import '../cubit/auth_state.dart';
 
-/// Login-First Liquid Glass authentication screen for signing into SyncPulse.
+/// Login-First Liquid Glass authentication screen for signing into Keystone.
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
 
@@ -445,7 +445,7 @@ class _BrandHeader extends StatelessWidget {
         ),
         const SizedBox(height: 16),
         Text(
-          isSignUp ? 'Join SyncPulse' : 'SyncPulse',
+          isSignUp ? 'Join Keystone' : 'Keystone',
           style: textTheme.headlineMedium?.copyWith(
             fontWeight: FontWeight.w800,
             letterSpacing: -0.6,
@@ -512,7 +512,7 @@ class _DesktopHeroPanel extends StatelessWidget {
             ),
             const SizedBox(width: 14),
             Text(
-              'SyncPulse',
+              'Keystone',
               style: theme.textTheme.headlineMedium?.copyWith(
                 fontWeight: FontWeight.w800,
                 letterSpacing: -0.6,

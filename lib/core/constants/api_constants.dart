@@ -21,13 +21,13 @@ abstract final class ApiConstants {
   static bool get useSupabase =>
       supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty;
 
-  /// Toggle to run SyncPulse against the built-in stateful mock server.
+  /// Toggle to run Keystone against the built-in stateful mock server.
   static bool get useMockRemote => kDebugMode && !useSupabase;
 
   /// Default base URL. When [useMockRemote] is true, [MockRemoteInterceptor]
   /// intercepts requests in-memory so the app works without a live server.
   static String get baseUrl =>
-      useSupabase ? supabaseUrl : 'https://api.syncpulse.local/v1';
+      useSupabase ? supabaseUrl : 'https://api.keystone.local/v1';
 
   static const Duration connectTimeout = Duration(seconds: 15);
   static const Duration receiveTimeout = Duration(seconds: 15);
@@ -51,11 +51,11 @@ abstract final class ApiConstants {
   /// tokens in the URL fragment). Must be allow-listed under
   /// Dashboard → Authentication → URL Configuration → Redirect URLs.
   static String get authRedirectUrl =>
-      kIsWeb ? Uri.base.origin : 'syncpulse://auth/callback';
+      kIsWeb ? Uri.base.origin : 'keystone://auth/callback';
 
   // Secure Storage Keys
-  static const String accessTokenKey = 'syncpulse_access_token';
-  static const String refreshTokenKey = 'syncpulse_refresh_token';
-  static const String userEmailKey = 'syncpulse_user_email';
-  static const String userIdKey = 'syncpulse_user_id';
+  static const String accessTokenKey = 'keystone_access_token';
+  static const String refreshTokenKey = 'keystone_refresh_token';
+  static const String userEmailKey = 'keystone_user_email';
+  static const String userIdKey = 'keystone_user_id';
 }

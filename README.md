@@ -1,6 +1,8 @@
-# SyncPulse ⚡
+# Keystone
 
-A fast, offline-first task management app built with **Flutter**, **Clean Architecture**, and a custom **Liquid Glass** Material 3 design system. SyncPulse runs on **Android** and **Web**, persists data locally in SQLite (IndexedDB/WASM on web), and syncs automatically with **Supabase** when back online.
+*(Formerly SyncPulse)*
+
+A fast, offline-first task management app built with **Flutter**, **Clean Architecture**, and a custom **Liquid Glass** Material 3 design system. Keystone runs on **Android** and **Web**, persists data locally in SQLite (IndexedDB/WASM on web), and syncs automatically with **Supabase** when back online.
 
 🌐 **Live Web App:** [syncpulse-web.vercel.app](https://syncpulse-web.vercel.app)
 
@@ -46,8 +48,8 @@ Install the APK on your Android device, sign in, and start organizing your tasks
 ### Run Locally
 
 ```bash
-git clone https://github.com/MostafaAlshennawy1/SyncPulse.git
-cd SyncPulse
+git clone https://github.com/MostafaAlshennawy1/Keystone.git
+cd Keystone
 flutter pub get
 flutter run
 ```

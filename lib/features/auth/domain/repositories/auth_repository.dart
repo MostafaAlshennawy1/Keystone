@@ -24,7 +24,7 @@ abstract interface class AuthRepository {
   Future<Failure?> resendConfirmationEmail(String email);
 
   /// Persists a session delivered via the email-verification deep link
-  /// (`syncpulse://auth/callback#access_token=…&refresh_token=…`) and
+  /// (`keystone://auth/callback#access_token=…&refresh_token=…`) and
   /// returns the signed-in user's email.
   Future<({Failure? failure, String? email})> completeEmailConfirmation({
     required String accessToken,

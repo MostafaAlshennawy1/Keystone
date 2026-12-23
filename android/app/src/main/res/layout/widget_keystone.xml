@@ -11,7 +11,7 @@
         android:id="@+id/widget_header"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="SyncPulse"
+        android:text="Keystone"
         android:textColor="#FFFFFF"
         android:textSize="15sp"
         android:textStyle="bold" />
@@ -24,7 +24,7 @@
         android:ellipsize="end"
         android:lineSpacingMultiplier="1.3"
         android:maxLines="5"
-        android:text="Open SyncPulse to load your tasks"
+        android:text="Open Keystone to load your tasks"
         android:textColor="#E0E7FF"
         android:textSize="13sp" />
 
@@ -32,7 +32,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
-        android:text="Tap to open SyncPulse"
+        android:text="Tap to open Keystone"
         android:textColor="#93C5FD"
         android:textSize="11sp" />
 </LinearLayout>

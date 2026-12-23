@@ -95,7 +95,7 @@ class AuthCubit extends Cubit<AuthState> {
   }
 
   /// Completes sign-in from an email-verification deep link
-  /// (`syncpulse://auth/callback#access_token=…&refresh_token=…`).
+  /// (`keystone://auth/callback#access_token=…&refresh_token=…`).
   Future<void> handleEmailConfirmed({
     required String accessToken,
     required String refreshToken,

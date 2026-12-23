@@ -6,7 +6,7 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <application
         android:allowBackup="false"
-        android:label="syncpulse"
+        android:label="Keystone"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round">
@@ -32,13 +32,22 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
             <!-- Disable Flutter's built-in deep-link routing so GoRouter does not
-                 try to match syncpulse://auth/callback as an app route; links are
+                 try to match keystone://auth/callback as an app route; links are
                  handled by MainActivity + AuthDeepLinkService instead. -->
             <meta-data
               android:name="flutter_deeplinking_enabled"
               android:value="false"
               />
-            <!-- Supabase email-verification deep link: syncpulse://auth/callback -->
+            <!-- Supabase email-verification deep link: keystone://auth/callback -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:host="auth"
+                    android:scheme="keystone" />
+            </intent-filter>
+            <!-- Legacy scheme kept for one release so older inbox links still open -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -58,15 +67,15 @@
             android:value="false" />
         <!-- Home-screen widget showing open tasks -->
         <receiver
-            android:name=".SyncPulseWidgetProvider"
+            android:name=".KeystoneWidgetProvider"
             android:exported="true"
-            android:label="SyncPulse tasks">
+            android:label="Keystone tasks">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
-                android:resource="@xml/syncpulse_widget_info" />
+                android:resource="@xml/keystone_widget_info" />
         </receiver>
         <receiver
             android:exported="false"

@@ -28,7 +28,7 @@ Future<void> main() async {
 
   await initDependencies();
 
-  // Email-verification deep link (syncpulse://auth/callback): persist the
+  // Email-verification deep link (keystone://auth/callback): persist the
   // session before the initial auth route decision so a cold start does not
   // briefly resolve as unauthenticated. Bounded so a stalled platform channel
   // cannot block the first frame forever.
@@ -43,7 +43,7 @@ Future<void> main() async {
     debugPrint('Initial deep link failed: $error\n$stack');
   }
 
-  runApp(const SyncPulseApp());
+  runApp(const KeystoneApp());
 
   WidgetsBinding.instance.addPostFrameCallback((_) {
     unawaited(
@@ -73,8 +73,8 @@ Future<void> _safeRun(String label, Future<void> Function() action) async {
 }
 
 /// Root application widget wiring global Cubits, Material 3 themes, and GoRouter.
-class SyncPulseApp extends StatelessWidget {
-  const SyncPulseApp({super.key});
+class KeystoneApp extends StatelessWidget {
+  const KeystoneApp({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -117,7 +117,7 @@ class SyncPulseApp extends StatelessWidget {
         child: BlocBuilder<ThemeCubit, ThemeMode>(
           builder: (context, themeMode) {
             return MaterialApp.router(
-              title: 'SyncPulse',
+              title: 'Keystone',
               // showPerformanceOverlay: true,
               debugShowCheckedModeBanner: false,
               theme: AppTheme.lightTheme,

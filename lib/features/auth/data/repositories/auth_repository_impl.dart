@@ -24,7 +24,7 @@ class AuthRepositoryImpl implements AuthRepository {
        _onBeforeLogout = onBeforeLogout;
 
   /// Used when a token exists but no email was persisted (legacy sessions).
-  static const String fallbackEmail = 'user@syncpulse.local';
+  static const String fallbackEmail = 'user@keystone.local';
 
   final Dio _dio;
   final AuthLocalDataSource _local;

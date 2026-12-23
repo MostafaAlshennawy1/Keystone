@@ -29,6 +29,7 @@ android/.gradle/
 # Local notes & guides (kept local only)
 syncpulse_antigravity_ide_execution_plan.md
 syncpulse_features_supabase_guide.md
+keystone_implementation_plan.md
 
 # The .vscode folder contains launch configuration and tasks you configure in
 # VS Code which you may wish to be included in version control, so this line
