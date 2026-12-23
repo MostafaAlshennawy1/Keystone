@@ -75,32 +75,49 @@ class CfContestDto {
 }
 
 /// Public Codeforces REST API client backed by [Dio].
+///
+/// Calls `codeforces.com/api/` directly on native platforms and routes through
+/// the Supabase `codeforces-proxy` Edge Function on web (CORS bypass).
 class CodeforcesApi {
-  CodeforcesApi({Dio? dio})
-    : _dio =
+  CodeforcesApi({Dio? dio, String? webProxyUrl})
+    : _webProxyUrl = webProxyUrl ?? defaultWebProxyUrl,
+      _dio =
           dio ??
           Dio(
             BaseOptions(
-              baseUrl: 'https://codeforces.com/api/',
               connectTimeout: const Duration(seconds: 10),
               receiveTimeout: const Duration(seconds: 15),
             ),
           );
 
-  static const String _webUnsupportedMessage =
-      'Codeforces API requests are disabled on web builds.';
+  static const String _baseUrl = 'https://codeforces.com/api/';
+  static const String defaultWebProxyUrl =
+      'https://hrlcortxhwajzxlcquuh.supabase.co/functions/v1/codeforces-proxy';
 
   final Dio _dio;
+  final String _webProxyUrl;
+
+  Future<Response<Map<String, Object?>>> _getEndpoint(
+    String endpoint,
+    Map<String, Object> params,
+  ) {
+    if (kIsWeb) {
+      return _dio.get<Map<String, Object?>>(
+        _webProxyUrl,
+        queryParameters: <String, Object>{'endpoint': endpoint, ...params},
+      );
+    }
+    return _dio.get<Map<String, Object?>>(
+      '$_baseUrl$endpoint',
+      queryParameters: params,
+    );
+  }
 
   Future<({String? error, List<CfSubmissionDto> data})> fetchUserStatus({
     required String handle,
     int from = 1,
     int count = 200,
   }) async {
-    if (kIsWeb) {
-      return (error: _webUnsupportedMessage, data: const <CfSubmissionDto>[]);
-    }
-
     final trimmed = handle.trim();
     if (trimmed.isEmpty) {
       return (
@@ -110,9 +127,9 @@ class CodeforcesApi {
     }
 
     try {
-      final response = await _dio.get<Map<String, Object?>>(
+      final response = await _getEndpoint(
         'user.status',
-        queryParameters: <String, Object>{
+        <String, Object>{
           'handle': trimmed,
           'from': from,
           'count': count,
@@ -144,14 +161,10 @@ class CodeforcesApi {
   Future<({String? error, List<CfContestDto> data})> fetchContestList({
     bool gym = false,
   }) async {
-    if (kIsWeb) {
-      return (error: _webUnsupportedMessage, data: const <CfContestDto>[]);
-    }
-
     try {
-      final response = await _dio.get<Map<String, Object?>>(
+      final response = await _getEndpoint(
         'contest.list',
-        queryParameters: <String, Object>{'gym': gym},
+        <String, Object>{'gym': gym},
       );
       final parsed = _extractResultList(response.data);
       if (parsed.error != null) {
