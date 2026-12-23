@@ -1,5 +1,5 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../codeforces_api.dart';
 import '../../domain/codeforces_analytics.dart';
@@ -19,7 +19,7 @@ class CodeforcesPage extends StatefulWidget {
     this.isWebOverride,
   });
 
-  static const String defaultCodeforcesHandle = 'MostafaAlshennawy';
+  static const String defaultCodeforcesHandle = '';
 
   final String defaultHandle;
   final CodeforcesApi? api;
@@ -51,7 +51,7 @@ class _CodeforcesPageState extends State<CodeforcesPage> {
   bool _isLoading = false;
   String? _errorMessage;
 
-  bool get _webDisabled => widget.isWebOverride ?? kIsWeb;
+  bool get _webDisabled => widget.isWebOverride ?? false;
 
   @override
   void initState() {
@@ -363,17 +363,49 @@ class _UpsolveCard extends StatelessWidget {
 
   final UpsolveItem item;
 
+  Uri? _problemUri(String problemKey) {
+    final match = RegExp(r'^(\d+)([A-Za-z]\d*)$').firstMatch(problemKey.trim());
+    if (match == null) return null;
+    final contestId = match.group(1);
+    final index = match.group(2);
+    return Uri.parse('https://codeforces.com/problemset/problem/$contestId/$index');
+  }
+
+  Future<void> _openProblem(BuildContext context) async {
+    final uri = _problemUri(item.problemKey);
+    if (uri == null) return;
+    try {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            behavior: SnackBarBehavior.floating,
+            content: Text('Could not open ${uri.toString()}'),
+          ),
+        );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: const Color(0xFF151517),
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: const Color(0xFF262629)),
       ),
-      child: Row(
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: () => _openProblem(context),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(
         children: [
           Expanded(
             child: Column(
@@ -422,6 +454,9 @@ class _UpsolveCard extends StatelessWidget {
             ],
           ),
         ],
+      ),
+          ),
+        ),
       ),
     );
   }

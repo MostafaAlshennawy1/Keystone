@@ -2,7 +2,8 @@ import 'dart:async' show unawaited;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show DeviceOrientation, SystemChrome;
+import 'package:flutter/services.dart'
+    show DeviceOrientation, SystemChrome, SystemUiMode;
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../domain/entities/focus_theme_spec.dart';
@@ -49,6 +50,7 @@ class FocusScreenPage extends StatefulWidget {
 class _FocusScreenPageState extends State<FocusScreenPage> {
   late String _activeThemeId;
   bool _showThemePills = false;
+  final ScrollController _themeScrollController = ScrollController();
 
   ThemeRegistry get _registry => widget.themeRegistry ?? ThemeRegistry.instance;
 
@@ -58,6 +60,9 @@ class _FocusScreenPageState extends State<FocusScreenPage> {
     _activeThemeId = _registry.byId(widget.initialThemeId).id;
     if (!kIsWeb) {
       try {
+        unawaited(
+          SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky),
+        );
         unawaited(
           SystemChrome.setPreferredOrientations(const [
             DeviceOrientation.landscapeLeft,
@@ -89,8 +94,12 @@ class _FocusScreenPageState extends State<FocusScreenPage> {
 
   @override
   void dispose() {
+    _themeScrollController.dispose();
     if (!kIsWeb) {
       try {
+        unawaited(
+          SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge),
+        );
         unawaited(SystemChrome.setPreferredOrientations(DeviceOrientation.values));
       } catch (_) {}
     }
@@ -162,6 +171,7 @@ class _FocusScreenPageState extends State<FocusScreenPage> {
                         if (_showThemePills) ...[
                           const SizedBox(height: 14),
                           _ThemeSwitcherPills(
+                            controller: _themeScrollController,
                             themes: _registry.all,
                             activeThemeId: theme.id,
                             unlockedIds: widget.unlockedIds,
@@ -562,6 +572,7 @@ class _ProgressAndControls extends StatelessWidget {
 
 class _ThemeSwitcherPills extends StatelessWidget {
   const _ThemeSwitcherPills({
+    required this.controller,
     required this.themes,
     required this.activeThemeId,
     required this.unlockedIds,
@@ -569,6 +580,7 @@ class _ThemeSwitcherPills extends StatelessWidget {
     required this.onSelected,
   });
 
+  final ScrollController controller;
   final List<FocusThemeSpec> themes;
   final String activeThemeId;
   final Set<String> unlockedIds;
@@ -577,21 +589,28 @@ class _ThemeSwitcherPills extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: [
-          for (final spec in themes) ...[
-            _ThemePill(
+    return RepaintBoundary(
+      child: SizedBox(
+        height: 36,
+        child: ListView.separated(
+          controller: controller,
+          scrollDirection: Axis.horizontal,
+          physics: const BouncingScrollPhysics(
+            parent: AlwaysScrollableScrollPhysics(),
+          ),
+          itemCount: themes.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 8),
+          itemBuilder: (context, index) {
+            final spec = themes[index];
+            return _ThemePill(
               spec: spec,
               isSelected: spec.id == activeThemeId,
               isLocked: !spec.isFree && !unlockedIds.contains(spec.unlockId),
               activeTheme: activeTheme,
               onTap: () => onSelected(spec),
-            ),
-            const SizedBox(width: 8),
-          ],
-        ],
+            );
+          },
+        ),
       ),
     );
   }

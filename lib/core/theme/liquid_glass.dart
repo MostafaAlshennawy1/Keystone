@@ -179,8 +179,9 @@ class _GlassButtonState extends State<GlassButton> {
   Widget build(BuildContext context) {
     final isInteractive = widget.onPressed != null && !widget.isLoading;
     final buttonRadius = BorderRadius.circular(16);
-    const bgColor = Color(0xFFE05A2B);
-    const fgColor = Color(0xFF0D0D0E);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bgColor = isDark ? const Color(0xFFE05A2B) : const Color(0xFFC84B20);
+    final fgColor = isDark ? const Color(0xFF0D0D0E) : const Color(0xFFFFFFFF);
 
     final content = widget.isLoading
         ? const SizedBox(

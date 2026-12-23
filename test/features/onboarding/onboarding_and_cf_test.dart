@@ -213,7 +213,7 @@ void main() {
         ),
       );
 
-      expect(find.text('MostafaAlshennawy'), findsOneWidget);
+      expect(find.text('MostafaAlshennawy'), findsNothing);
       expect(find.byKey(const Key('cf_web_disabled_banner')), findsOneWidget);
       expect(find.text('1950D'), findsOneWidget);
       expect(find.text('2 attempts'), findsOneWidget);

@@ -430,6 +430,7 @@ class _BrandHeader extends StatelessWidget {
           style: textTheme.headlineMedium?.copyWith(
             fontWeight: FontWeight.w800,
             letterSpacing: -0.6,
+            color: colorScheme.onSurface,
           ),
         ),
         const SizedBox(height: 6),
@@ -469,6 +470,7 @@ class _DesktopHeroPanel extends StatelessWidget {
               style: theme.textTheme.headlineMedium?.copyWith(
                 fontWeight: FontWeight.w800,
                 letterSpacing: -0.6,
+                color: colorScheme.onSurface,
               ),
             ),
           ],
@@ -480,6 +482,7 @@ class _DesktopHeroPanel extends StatelessWidget {
             fontWeight: FontWeight.w800,
             height: 1.12,
             letterSpacing: -1.0,
+            color: colorScheme.onSurface,
           ),
         ),
         const SizedBox(height: 16),
