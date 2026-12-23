@@ -208,18 +208,20 @@ class _TaskFormBottomSheetState extends State<TaskFormBottomSheet> {
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: isDark
-                ? [
-                    const Color(0xFF0F172A).withValues(alpha: 0.94),
-                    const Color(0xFF060A17).withValues(alpha: 0.96),
+                ? const [
+                    Color(0xFF161618),
+                    Color(0xFF0D0D0E),
                   ]
-                : [
-                    Colors.white.withValues(alpha: 0.94),
-                    const Color(0xFFEEF4FF).withValues(alpha: 0.96),
+                : const [
+                    Color(0xFFFFFFFF),
+                    Color(0xFFF5F2EC),
                   ],
           ),
           border: Border(
             top: BorderSide(
-              color: Colors.white.withValues(alpha: isDark ? 0.24 : 0.90),
+              color: isDark
+                  ? const Color(0xFF26262A)
+                  : const Color(0xFFE2DDD3),
             ),
           ),
         ),

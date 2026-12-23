@@ -2,8 +2,11 @@ import 'dart:ui';
 
 import 'package:flutter/material.dart';
 
-/// Fullscreen ambient iOS Liquid Glass canvas with adaptive light/dark
-/// gradient and soft glowing radial ambient orbs.
+/// Fullscreen Keystone ambient canvas with a very subtle static carbon
+/// gradient (dark) or warm paper gradient (light).
+///
+/// Painted once inside a [RepaintBoundary] so scrolling content stays locked
+/// at 60/120 FPS with zero per-frame blur or saveLayer cost.
 class LiquidGlassBackground extends StatelessWidget {
   const LiquidGlassBackground({
     super.key,
@@ -18,14 +21,14 @@ class LiquidGlassBackground extends StatelessWidget {
 
     final backgroundColors = isDark
         ? const [
-            Color(0xFF060A17),
-            Color(0xFF0D152B),
-            Color(0xFF070C1A),
+            Color(0xFF0D0D0E),
+            Color(0xFF111011),
+            Color(0xFF141211),
           ]
         : const [
-            Color(0xFFEAF2FF),
-            Color(0xFFF7FAFF),
-            Color(0xFFE6EFFC),
+            Color(0xFFF6F3EE),
+            Color(0xFFF2EEE6),
+            Color(0xFFECE7DE),
           ];
 
     return Stack(
@@ -36,39 +39,39 @@ class LiquidGlassBackground extends StatelessWidget {
             child: DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
                   colors: backgroundColors,
                 ),
               ),
               child: Stack(
                 fit: StackFit.expand,
                 children: [
+                  // Subtle warm top-edge glow (single static radial shader).
                   Positioned(
-                    top: -90,
-                    left: -70,
-                    child: _AmbientOrb(
-                      size: 290,
-                      color: const Color(0xFF38BDF8),
-                      alpha: isDark ? 0.22 : 0.20,
-                    ),
-                  ),
-                  Positioned(
-                    top: 140,
-                    right: -95,
-                    child: _AmbientOrb(
-                      size: 320,
-                      color: const Color(0xFF6366F1),
-                      alpha: isDark ? 0.20 : 0.16,
-                    ),
-                  ),
-                  Positioned(
-                    bottom: -110,
-                    left: 30,
-                    child: _AmbientOrb(
-                      size: 300,
-                      color: const Color(0xFFA855F7),
-                      alpha: isDark ? 0.16 : 0.13,
+                    top: -140,
+                    left: -80,
+                    right: -80,
+                    height: 420,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: RadialGradient(
+                          center: const Alignment(0, -0.2),
+                          radius: 0.9,
+                          colors: [
+                            (isDark
+                                    ? const Color(0xFF2B1C16)
+                                    : const Color(0xFFEBD9CC))
+                                .withValues(alpha: isDark ? 0.42 : 0.45),
+                            (isDark
+                                    ? const Color(0xFF181413)
+                                    : const Color(0xFFF2EEE6))
+                                .withValues(alpha: isDark ? 0.14 : 0.15),
+                            Colors.transparent,
+                          ],
+                          stops: const [0.0, 0.5, 1.0],
+                        ),
+                      ),
                     ),
                   ),
                 ],
@@ -82,51 +85,18 @@ class LiquidGlassBackground extends StatelessWidget {
   }
 }
 
-class _AmbientOrb extends StatelessWidget {
-  const _AmbientOrb({
-    required this.size,
-    required this.color,
-    required this.alpha,
-  });
-
-  final double size;
-  final Color color;
-  final double alpha;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: size,
-      height: size,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: RadialGradient(
-            colors: [
-              color.withValues(alpha: alpha),
-              color.withValues(alpha: alpha * 0.35),
-              color.withValues(alpha: 0.0),
-            ],
-            stops: const [0.0, 0.45, 1.0],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Frosted Liquid Glass surface container with optional backdrop blur,
-/// vertical translucent gradient, specular border, and soft depth shadow.
+/// Calm, smooth Keystone surface container with subtle rounded corners and
+/// hairline border (replacing heavy boxed glass frames).
 ///
+/// Backwards-compatible with the previous `GlassContainer` signature.
 /// Set [enableBlur] to `false` inside scrolling list items (e.g. `TaskCard`)
-/// to maintain 60fps scrolling performance while preserving the layered glass
-/// aesthetic. Blur sigma is capped at `18.0`.
+/// to sustain 60/120 FPS scrolling.
 class GlassContainer extends StatelessWidget {
   const GlassContainer({
     super.key,
     this.child,
-    this.borderRadius = 22,
-    this.blurSigma = 16,
+    this.borderRadius = 20,
+    this.blurSigma = 12,
     this.enableBlur = true,
     this.lightweight = false,
     this.padding,
@@ -148,47 +118,32 @@ class GlassContainer extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final radius = BorderRadius.circular(borderRadius);
     final effectiveSigma =
-        blurSigma.isFinite ? blurSigma.clamp(0.0, 18.0) : 0.0;
+        blurSigma.isFinite ? blurSigma.clamp(0.0, 14.0) : 0.0;
     final shouldBlur = enableBlur && !lightweight && effectiveSigma > 0;
     final tint = tintColor;
 
-    final topColor = tint != null
-        ? Color.alphaBlend(
-            tint.withValues(alpha: isDark ? 0.22 : 0.16),
-            isDark
-                ? Colors.white.withValues(alpha: 0.12)
-                : Colors.white.withValues(alpha: 0.78),
-          )
-        : (isDark
-              ? Colors.white.withValues(alpha: 0.14)
-              : Colors.white.withValues(alpha: 0.80));
+    final baseSurface = isDark
+        ? (lightweight ? const Color(0xFF141416) : const Color(0xD9161618))
+        : (lightweight ? const Color(0xFFFFFFFF) : const Color(0xF2FFFFFF));
 
-    final bottomColor = tint != null
+    final surfaceColor = tint != null
         ? Color.alphaBlend(
             tint.withValues(alpha: isDark ? 0.14 : 0.08),
-            isDark
-                ? Colors.white.withValues(alpha: 0.05)
-                : Colors.white.withValues(alpha: 0.56),
+            baseSurface,
           )
-        : (isDark
-              ? Colors.white.withValues(alpha: 0.06)
-              : Colors.white.withValues(alpha: 0.58));
+        : baseSurface;
 
     final borderColor = tint != null
         ? Color.alphaBlend(
-            tint.withValues(alpha: isDark ? 0.35 : 0.28),
-            Colors.white.withValues(alpha: isDark ? 0.20 : 0.85),
+            tint.withValues(alpha: isDark ? 0.30 : 0.24),
+            isDark ? const Color(0xFF232326) : const Color(0xFFE2DDD3),
           )
-        : Colors.white.withValues(alpha: isDark ? 0.20 : 0.85);
+        : (isDark ? const Color(0xFF222225) : const Color(0xFFE5E0D6));
 
     Widget surface = DecoratedBox(
       decoration: BoxDecoration(
+        color: surfaceColor,
         borderRadius: radius,
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [topColor, bottomColor],
-        ),
         border: Border.all(
           color: borderColor,
           width: 1,
@@ -210,23 +165,19 @@ class GlassContainer extends StatelessWidget {
       );
     }
 
-    final shadowBlur = lightweight ? 8.0 : 22.0;
-    final shadowOffset = lightweight
-        ? const Offset(0, 3)
-        : const Offset(0, 10);
-
     return Container(
       margin: margin,
       decoration: BoxDecoration(
         borderRadius: radius,
-        boxShadow: [
-          BoxShadow(
-            color: (isDark ? Colors.black : const Color(0xFF0F172A))
-                .withValues(alpha: isDark ? 0.34 : 0.08),
-            blurRadius: shadowBlur,
-            offset: shadowOffset,
-          ),
-        ],
+        boxShadow: lightweight
+            ? null
+            : [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: isDark ? 0.22 : 0.04),
+                  blurRadius: 18,
+                  offset: const Offset(0, 6),
+                ),
+              ],
       ),
       child: shouldBlur
           ? ClipRRect(
@@ -239,7 +190,7 @@ class GlassContainer extends StatelessWidget {
   }
 }
 
-/// Interactive capsule pill with smooth selection transitions and glow.
+/// Smooth capsule pill using warm Carbon/Bone/Ember tokens.
 class GlassPill extends StatelessWidget {
   const GlassPill({
     super.key,
@@ -265,35 +216,22 @@ class GlassPill extends StatelessWidget {
 
     final backgroundColor = isSelected
         ? Color.alphaBlend(
-            accent.withValues(alpha: isDark ? 0.34 : 0.16),
-            isDark
-                ? const Color(0xFF0F172A).withValues(alpha: 0.88)
-                : Colors.white.withValues(alpha: 0.94),
+            accent.withValues(alpha: isDark ? 0.20 : 0.12),
+            isDark ? const Color(0xFF1A1A1D) : const Color(0xFFFFFFFF),
           )
-        : (isDark
-              ? Colors.white.withValues(alpha: 0.08)
-              : Colors.white.withValues(alpha: 0.78));
+        : (isDark ? const Color(0xFF18181B) : const Color(0xFFFFFFFF));
 
     final borderColor = isSelected
-        ? accent.withValues(alpha: isDark ? 0.70 : 0.55)
-        : Colors.white.withValues(alpha: isDark ? 0.18 : 0.85);
+        ? accent.withValues(alpha: isDark ? 0.60 : 0.45)
+        : (isDark ? const Color(0xFF26262A) : const Color(0xFFE2DDD3));
 
     return AnimatedContainer(
-      duration: const Duration(milliseconds: 200),
+      duration: const Duration(milliseconds: 180),
       curve: Curves.easeOutCubic,
       decoration: BoxDecoration(
         color: backgroundColor,
         borderRadius: pillRadius,
         border: Border.all(color: borderColor, width: 1),
-        boxShadow: isSelected
-            ? [
-                BoxShadow(
-                  color: accent.withValues(alpha: isDark ? 0.32 : 0.22),
-                  blurRadius: 14,
-                  offset: const Offset(0, 4),
-                ),
-              ]
-            : null,
       ),
       child: Material(
         type: MaterialType.transparency,
@@ -312,8 +250,8 @@ class GlassPill extends StatelessWidget {
   }
 }
 
-/// Luminous Liquid Glass primary action capsule button with specular top rim
-/// and tactile press-scale feedback.
+/// Primary saturated Ember action button with high-contrast carbon ink
+/// (`#0D0D0E` on `#E05A2B`) and subtle tactile press feedback.
 class GlassButton extends StatefulWidget {
   const GlassButton({
     super.key,
@@ -321,7 +259,7 @@ class GlassButton extends StatefulWidget {
     this.onPressed,
     this.icon,
     this.isLoading = false,
-    this.height = 52,
+    this.height = 50,
     this.expand = true,
   });
 
@@ -342,7 +280,9 @@ class _GlassButtonState extends State<GlassButton> {
   @override
   Widget build(BuildContext context) {
     final isInteractive = widget.onPressed != null && !widget.isLoading;
-    final capsuleRadius = BorderRadius.circular(999);
+    final capsuleRadius = BorderRadius.circular(16);
+    const bgColor = Color(0xFFE05A2B);
+    const fgColor = Color(0xFF0D0D0E);
 
     final content = widget.isLoading
         ? const SizedBox(
@@ -350,7 +290,7 @@ class _GlassButtonState extends State<GlassButton> {
             height: 20,
             child: CircularProgressIndicator(
               strokeWidth: 2.2,
-              color: Colors.white,
+              color: fgColor,
             ),
           )
         : Row(
@@ -361,7 +301,7 @@ class _GlassButtonState extends State<GlassButton> {
                 Icon(
                   widget.icon,
                   size: 19,
-                  color: Colors.white,
+                  color: fgColor,
                 ),
                 const SizedBox(width: 8),
               ],
@@ -370,11 +310,8 @@ class _GlassButtonState extends State<GlassButton> {
                   widget.label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context)
-                      .textTheme
-                      .labelLarge
-                      ?.copyWith(
-                        color: Colors.white,
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                        color: fgColor,
                         fontWeight: FontWeight.w700,
                         letterSpacing: 0.1,
                       ),
@@ -384,7 +321,7 @@ class _GlassButtonState extends State<GlassButton> {
           );
 
     return AnimatedScale(
-      scale: _isPressed && isInteractive ? 0.97 : 1.0,
+      scale: _isPressed && isInteractive ? 0.98 : 1.0,
       duration: const Duration(milliseconds: 110),
       curve: Curves.easeOutCubic,
       child: AnimatedOpacity(
@@ -393,24 +330,12 @@ class _GlassButtonState extends State<GlassButton> {
         child: DecoratedBox(
           decoration: BoxDecoration(
             borderRadius: capsuleRadius,
-            gradient: const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                Color(0xFF3B82F6),
-                Color(0xFF2563EB),
-                Color(0xFF06B6D4),
-              ],
-            ),
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.38),
-              width: 1,
-            ),
+            color: bgColor,
             boxShadow: [
               BoxShadow(
-                color: const Color(0xFF2563EB).withValues(alpha: 0.34),
-                blurRadius: 18,
-                offset: const Offset(0, 8),
+                color: bgColor.withValues(alpha: 0.24),
+                blurRadius: 16,
+                offset: const Offset(0, 6),
               ),
             ],
           ),

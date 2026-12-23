@@ -22,19 +22,19 @@ class AppStatusColors extends ThemeExtension<AppStatusColors> {
   static const AppStatusColors light = AppStatusColors(
     synced: Color(0xFF15803D),
     pending: Color(0xFFB45309),
-    overdue: Color(0xFFDC2626),
-    lowPriority: Color(0xFF0F766E),
+    overdue: Color(0xFFC84B20),
+    lowPriority: Color(0xFF4B6B68),
     mediumPriority: Color(0xFFC2410C),
     highPriority: Color(0xFFB91C1C),
   );
 
   static const AppStatusColors dark = AppStatusColors(
-    synced: Color(0xFF4ADE80),
-    pending: Color(0xFFFBBF24),
-    overdue: Color(0xFFF87171),
-    lowPriority: Color(0xFF2DD4BF),
-    mediumPriority: Color(0xFFFB923C),
-    highPriority: Color(0xFFF87171),
+    synced: Color(0xFF6EE7B7),
+    pending: Color(0xFFE5A95C),
+    overdue: Color(0xFFE05A2B),
+    lowPriority: Color(0xFF8E8C88),
+    mediumPriority: Color(0xFFE5A95C),
+    highPriority: Color(0xFFE05A2B),
   );
 
   @override
@@ -86,9 +86,10 @@ extension AppStatusColorsX on BuildContext {
   }
 }
 
-/// Material 3 Light & Dark theme definitions tuned for Liquid Glass surfaces.
+/// Material 3 Light & Dark theme definitions tuned for Keystone's warm
+/// Carbon / Bone / Ember palette.
 abstract final class AppTheme {
-  static const Color _seedColor = Color(0xFF2563EB);
+  static const Color _seedColor = Color(0xFFE05A2B);
 
   // Built once: ColorScheme.fromSeed generation is comparatively expensive
   // and was previously re-run on every MaterialApp build.
@@ -97,20 +98,41 @@ abstract final class AppTheme {
   static final ThemeData darkTheme = _buildTheme(Brightness.dark);
 
   static ThemeData _buildTheme(Brightness brightness) {
-    final colorScheme = ColorScheme.fromSeed(
+    final isDark = brightness == Brightness.dark;
+    final baseScheme = ColorScheme.fromSeed(
       seedColor: _seedColor,
       brightness: brightness,
     );
-
-    final isDark = brightness == Brightness.dark;
+    final colorScheme = isDark
+        ? baseScheme.copyWith(
+            primary: const Color(0xFFE05A2B),
+            onPrimary: const Color(0xFF0D0D0E),
+            surface: const Color(0xFF141416),
+            onSurface: const Color(0xFFF2EFE9),
+            onSurfaceVariant: const Color(0xFF8E8C88),
+            outlineVariant: const Color(0xFF26262A),
+            secondary: const Color(0xFFC9C5BD),
+          )
+        : baseScheme.copyWith(
+            primary: const Color(0xFFC84B20),
+            onPrimary: const Color(0xFFFFFFFF),
+            surface: const Color(0xFFFFFFFF),
+            onSurface: const Color(0xFF171614),
+            onSurfaceVariant: const Color(0xFF6E6A63),
+            outlineVariant: const Color(0xFFE2DDD3),
+            secondary: const Color(0xFF5A564F),
+          );
 
     return ThemeData(
       useMaterial3: true,
       colorScheme: colorScheme,
       extensions: [isDark ? AppStatusColors.dark : AppStatusColors.light],
       scaffoldBackgroundColor: isDark
-          ? const Color(0xFF060A17)
-          : const Color(0xFFEEF4FF),
+          ? const Color(0xFF0D0D0E)
+          : const Color(0xFFF6F3EE),
+      dividerColor: isDark
+          ? const Color(0xFF1E1E21)
+          : const Color(0xFFE5E0D6),
       appBarTheme: AppBarTheme(
         centerTitle: false,
         elevation: 0,
@@ -121,13 +143,11 @@ abstract final class AppTheme {
       cardTheme: CardThemeData(
         elevation: 0,
         margin: EdgeInsets.zero,
-        color: isDark
-            ? Colors.white.withValues(alpha: 0.08)
-            : Colors.white.withValues(alpha: 0.72),
+        color: isDark ? const Color(0xFF141416) : const Color(0xFFFFFFFF),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
           side: BorderSide(
-            color: Colors.white.withValues(alpha: isDark ? 0.18 : 0.85),
+            color: isDark ? const Color(0xFF222225) : const Color(0xFFE5E0D6),
           ),
         ),
       ),
@@ -145,19 +165,17 @@ abstract final class AppTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: isDark
-            ? Colors.white.withValues(alpha: 0.07)
-            : Colors.white.withValues(alpha: 0.72),
+        fillColor: isDark ? const Color(0xFF141416) : const Color(0xFFFFFFFF),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(14),
           borderSide: BorderSide(
-            color: colorScheme.outlineVariant.withValues(alpha: 0.55),
+            color: isDark ? const Color(0xFF232326) : const Color(0xFFE2DDD3),
           ),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(14),
           borderSide: BorderSide(
-            color: colorScheme.outlineVariant.withValues(alpha: 0.55),
+            color: isDark ? const Color(0xFF232326) : const Color(0xFFE2DDD3),
           ),
         ),
         focusedBorder: OutlineInputBorder(

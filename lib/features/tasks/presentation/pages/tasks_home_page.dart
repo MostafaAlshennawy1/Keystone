@@ -321,7 +321,6 @@ class _FloatingGlassHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
 
     return GlassContainer(
       enableBlur: false,
@@ -399,22 +398,9 @@ class _FloatingGlassHeader extends StatelessWidget {
                       height: 36,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [
-                            colorScheme.primary.withValues(
-                              alpha: isDark ? 0.45 : 0.25,
-                            ),
-                            const Color(
-                              0xFF06B6D4,
-                            ).withValues(alpha: isDark ? 0.40 : 0.22),
-                          ],
-                        ),
+                        color: colorScheme.surfaceContainerHighest,
                         border: Border.all(
-                          color: Colors.white.withValues(
-                            alpha: isDark ? 0.30 : 0.85,
-                          ),
+                          color: colorScheme.outlineVariant,
                         ),
                       ),
                       child: Center(
@@ -422,7 +408,7 @@ class _FloatingGlassHeader extends StatelessWidget {
                           initial,
                           style: theme.textTheme.labelLarge?.copyWith(
                             fontWeight: FontWeight.w800,
-                            color: isDark ? Colors.white : colorScheme.primary,
+                            color: colorScheme.onSurface,
                           ),
                         ),
                       ),
@@ -483,13 +469,14 @@ class _KpiProgressHeroCard extends StatelessWidget {
                     progress: animatedValue,
                     trackColor: colorScheme.onSurface.withValues(alpha: 0.12),
                     progressColor: colorScheme.primary,
-                    accentColor: const Color(0xFF06B6D4),
+                    accentColor: const Color(0xFFF28B5D),
                   ),
                   child: Center(
                     child: Text(
                       '$percent%',
                       style: theme.textTheme.labelMedium?.copyWith(
                         fontWeight: FontWeight.w800,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ),
@@ -1435,17 +1422,19 @@ class _AccountSyncBottomSheet extends StatelessWidget {
             end: Alignment.bottomCenter,
             colors: isDark
                 ? [
-                    const Color(0xFF0F172A).withValues(alpha: 0.94),
-                    const Color(0xFF060A17).withValues(alpha: 0.96),
+                    const Color(0xFF161618),
+                    const Color(0xFF0D0D0E),
                   ]
                 : [
-                    Colors.white.withValues(alpha: 0.94),
-                    const Color(0xFFEEF4FF).withValues(alpha: 0.96),
+                    const Color(0xFFFFFFFF),
+                    const Color(0xFFF5F2EC),
                   ],
           ),
           border: Border(
             top: BorderSide(
-              color: Colors.white.withValues(alpha: isDark ? 0.24 : 0.90),
+              color: isDark
+                  ? const Color(0xFF26262A)
+                  : const Color(0xFFE2DDD3),
             ),
           ),
         ),
@@ -1475,18 +1464,16 @@ class _AccountSyncBottomSheet extends StatelessWidget {
                       height: 46,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        gradient: const LinearGradient(
-                          colors: [Color(0xFF3B82F6), Color(0xFF06B6D4)],
-                        ),
+                        color: const Color(0xFFE05A2B),
                         border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.4),
+                          color: Colors.black.withValues(alpha: 0.12),
                         ),
                       ),
                       child: Center(
                         child: Text(
-                          email.isNotEmpty ? email[0].toUpperCase() : 'S',
+                          email.isNotEmpty ? email[0].toUpperCase() : 'K',
                           style: theme.textTheme.titleMedium?.copyWith(
-                            color: Colors.white,
+                            color: const Color(0xFF0D0D0E),
                             fontWeight: FontWeight.w800,
                           ),
                         ),
