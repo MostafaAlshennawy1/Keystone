@@ -423,27 +423,47 @@ class _FloatingGlassHeader extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: surface2,
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: isDark
-                        ? const Color(0xFF28282C)
-                        : const Color(0xFFDAD4C9),
-                    width: 1,
+              Tooltip(
+                message: 'Account & Settings',
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    onTap: onOpenProfile,
+                    borderRadius: BorderRadius.circular(999),
+                    hoverColor: boneColor.withValues(alpha: 0.08),
+                    child: Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: surface2,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: isDark
+                              ? const Color(0xFF28282C)
+                              : const Color(0xFFDAD4C9),
+                          width: 1,
+                        ),
+                      ),
+                      child: Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            for (var i = 0; i < 3; i++) ...[
+                              Container(
+                                width: 3.5,
+                                height: 3.5,
+                                decoration: BoxDecoration(
+                                  color: boneColor.withValues(alpha: 0.85),
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              if (i < 2) const SizedBox(height: 3),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
-                ),
-                child: IconButton(
-                  tooltip: 'Account & Settings',
-                  onPressed: onOpenProfile,
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(),
-                  iconSize: 18,
-                  color: mutedColor,
-                  icon: const Icon(Icons.more_vert_rounded),
                 ),
               ),
             ],
