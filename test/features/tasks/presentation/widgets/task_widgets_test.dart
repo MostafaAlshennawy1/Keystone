@@ -169,7 +169,8 @@ void main() {
         ),
       );
 
-      expect(find.text('All changes synced'), findsOneWidget);
+      expect(find.text('All changes synced'), findsNothing);
+      expect(find.byKey(const ValueKey('synced')), findsOneWidget);
     });
 
     testWidgets(

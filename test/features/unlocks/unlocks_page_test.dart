@@ -199,31 +199,34 @@ void main() {
   });
 
   group('UnlocksPage', () {
-    testWidgets('renders points, tier badge, tier unlocks, and shop rentals', (
+    testWidgets('renders points, tier pill, tier unlocks, and Rent/Own actions', (
       tester,
     ) async {
       UnlockItem? rentedItem;
+      UnlockItem? ownedItem;
 
       await tester.pumpWidget(
         MaterialApp(
           home: UnlocksPage(
-            availablePoints: 35,
-            lifetimePoints: 75,
-            currentRating: 950,
+            availablePoints: 120,
+            lifetimePoints: 250,
+            currentRating: 1050,
             tierName: 'Pupil',
             activeUnlockIds: const {'theme.rental.norse'},
             onRent: (item) => rentedItem = item,
+            onOwn: (item) => ownedItem = item,
           ),
         ),
       );
 
       expect(find.text('AVAILABLE POINTS'), findsOneWidget);
-      expect(find.text('35'), findsOneWidget);
-      expect(find.text('75 lifetime points'), findsOneWidget);
-      expect(find.text('Pupil · 950'), findsOneWidget);
+      expect(find.text('120'), findsOneWidget);
+      expect(find.text('· 250 lifetime'), findsOneWidget);
+      expect(find.text('Pupil · 1,050'), findsOneWidget);
       expect(find.text('TIER UNLOCKS'), findsOneWidget);
       expect(find.text('Dim Focus Mode'), findsOneWidget);
-      expect(find.text('Owned'), findsWidgets);
+      expect(find.text('Unlocked'), findsWidgets);
+      expect(find.text('Requires 1,100'), findsWidgets);
 
       await tester.scrollUntilVisible(
         find.text('7-DAY SHOP RENTALS'),
@@ -238,13 +241,16 @@ void main() {
         scrollable: find.byType(Scrollable),
       );
       expect(find.text('Norse Theme (7d Rental)'), findsOneWidget);
+      expect(find.text('20 pts / 7d · 70 pts own'), findsWidgets);
+      expect(find.text('Owned'), findsOneWidget);
 
       await tester.scrollUntilVisible(
         find.widgetWithText(FilledButton, 'Rent').first,
         200,
         scrollable: find.byType(Scrollable),
       );
-      expect(find.text('Rent'), findsWidgets);
+      expect(find.widgetWithText(FilledButton, 'Rent'), findsWidgets);
+      expect(find.widgetWithText(FilledButton, 'Own'), findsWidgets);
 
       final firstRentButton = find.widgetWithText(FilledButton, 'Rent').first;
       await tester.ensureVisible(firstRentButton);
@@ -254,6 +260,15 @@ void main() {
 
       expect(rentedItem, isNotNull);
       expect(rentedItem!.id, 'theme.rental.eighties');
+
+      final firstOwnButton = find.widgetWithText(FilledButton, 'Own').first;
+      await tester.ensureVisible(firstOwnButton);
+      await tester.pumpAndSettle();
+      await tester.tap(firstOwnButton);
+      await tester.pump();
+
+      expect(ownedItem, isNotNull);
+      expect(ownedItem!.id, 'theme.rental.eighties');
     });
   });
 }

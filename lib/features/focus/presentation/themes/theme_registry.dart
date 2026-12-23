@@ -23,6 +23,7 @@ class ThemeRegistry {
     digitColor: Color(0xFFF2EFE9),
     accentColor: Color(0xFFE05A2B),
     mutedColor: Color(0xFF8C8984),
+    showPixelTomato: true,
   );
 
   static const FocusThemeSpec cyberpunk = FocusThemeSpec(
@@ -32,15 +33,23 @@ class ThemeRegistry {
     digitColor: Color(0xFFE8FF3A),
     accentColor: Color(0xFFE8FF3A),
     mutedColor: Color(0xFF6B7770),
+    digitShadows: [
+      Shadow(color: Color(0xB300F0FF), offset: Offset(-2.5, 0)),
+      Shadow(color: Color(0xB3FF005C), offset: Offset(2.5, 0)),
+    ],
   );
 
   static const FocusThemeSpec vice = FocusThemeSpec(
     id: 'vice',
     displayName: 'Vice',
     backgroundColor: Color(0xFF1A0B2E),
+    backgroundGradientEnd: Color(0xFF3B0F3F),
     digitColor: Color(0xFFF7D9E3),
     accentColor: Color(0xFFFF5E7E),
     mutedColor: Color(0xFF9C7AA0),
+    digitShadows: [
+      Shadow(color: Color(0x8CFF5E7E), offset: Offset(0, 3), blurRadius: 16),
+    ],
   );
 
   static const FocusThemeSpec norse = FocusThemeSpec(
@@ -51,6 +60,9 @@ class ThemeRegistry {
     accentColor: Color(0xFFB4432A),
     mutedColor: Color(0xFF87837B),
     unlockId: 'theme.norse',
+    digitShadows: [
+      Shadow(color: Color(0x66B4432A), offset: Offset(0, 2), blurRadius: 14),
+    ],
   );
 
   static const FocusThemeSpec eighties = FocusThemeSpec(
@@ -61,6 +73,10 @@ class ThemeRegistry {
     accentColor: Color(0xFF2DD4BF),
     mutedColor: Color(0xFF67898E),
     unlockId: 'theme.eighties',
+    digitShadows: [
+      Shadow(color: Color(0x992DD4BF), offset: Offset(-2.5, 0)),
+      Shadow(color: Color(0x99E05263), offset: Offset(2.5, 0)),
+    ],
   );
 
   // --- Games (4) ---
@@ -243,37 +259,19 @@ abstract class _ThemeBackdropPainter extends CustomPainter {
 class _PomodoroBackdropPainter extends _ThemeBackdropPainter {
   const _PomodoroBackdropPainter(super.theme);
 
-  static const List<String> _sprite = [
-    '....GG....',
-    '...GGGG...',
-    '..RRRRRR..',
-    '.RRRRRRRR.',
-    '.RRRRRRRR.',
-    '.RRRRRRRR.',
-    '..RRRRRR..',
-    '...RRRR...',
-  ];
-
   @override
   void paint(Canvas canvas, Size size) {
-    final cell = (size.shortestSide * 0.018).clamp(4.0, 9.0);
-    final cols = _sprite.first.length;
-    final rows = _sprite.length;
-    final originX = size.width - (cols * cell) - 28;
-    final originY = size.height - (rows * cell) - 24;
-    final bodyPaint = Paint()..color = theme.accentColor.withValues(alpha: 0.14);
-    final stemPaint = Paint()..color = theme.mutedColor.withValues(alpha: 0.18);
-    for (var r = 0; r < rows; r++) {
-      final line = _sprite[r];
-      for (var c = 0; c < cols; c++) {
-        final ch = line[c];
-        if (ch == '.') continue;
-        canvas.drawRect(
-          Rect.fromLTWH(originX + c * cell, originY + r * cell, cell - 1, cell - 1),
-          ch == 'R' ? bodyPaint : stemPaint,
-        );
-      }
-    }
+    // Centered pixel tomato is rendered as a widget above the countdown.
+    // Keep the backdrop calm with a subtle warm horizon hairline.
+    final hairline = Paint()
+      ..color = theme.accentColor.withValues(alpha: 0.08)
+      ..strokeWidth = 1;
+    final y = size.height * 0.78;
+    canvas.drawLine(
+      Offset(size.width * 0.12, y),
+      Offset(size.width * 0.88, y),
+      hairline,
+    );
   }
 }
 
@@ -281,30 +279,49 @@ class _CyberpunkBackdropPainter extends _ThemeBackdropPainter {
   const _CyberpunkBackdropPainter(super.theme);
 
   static const List<double> _heights = [
-    0.10, 0.18, 0.13, 0.24, 0.15, 0.29, 0.16, 0.11,
-    0.22, 0.14, 0.26, 0.19, 0.12, 0.21, 0.15, 0.09,
+    0.12, 0.21, 0.15, 0.27, 0.18, 0.32, 0.19, 0.13,
+    0.25, 0.16, 0.29, 0.22, 0.14, 0.24, 0.17, 0.11,
   ];
 
   @override
   void paint(Canvas canvas, Size size) {
     final scanPaint = Paint()
-      ..color = theme.accentColor.withValues(alpha: 0.04)
+      ..color = theme.accentColor.withValues(alpha: 0.045)
       ..strokeWidth = 1;
-    for (double y = 0; y < size.height; y += 6) {
+    for (double y = 0; y < size.height; y += 5) {
       canvas.drawLine(Offset(0, y), Offset(size.width, y), scanPaint);
     }
+
     final buildingPaint = Paint()
-      ..color = theme.accentColor.withValues(alpha: 0.07);
-    final rimPaint = Paint()
-      ..color = theme.accentColor.withValues(alpha: 0.20)
-      ..strokeWidth = 1;
+      ..color = theme.accentColor.withValues(alpha: 0.075);
+    final innerWindowPaint = Paint()
+      ..color = const Color(0xFF00F0FF).withValues(alpha: 0.09);
+    final glowTopPaint = Paint()
+      ..color = theme.accentColor.withValues(alpha: 0.55)
+      ..strokeWidth = 2;
+    final rimAccentPaint = Paint()
+      ..color = const Color(0xFF00F0FF).withValues(alpha: 0.35)
+      ..strokeWidth = 1.5;
+
     final barWidth = size.width / _heights.length;
     for (var i = 0; i < _heights.length; i++) {
       final h = size.height * _heights[i];
-      final left = i * barWidth;
+      final left = i * barWidth + 2;
+      final right = (i + 1) * barWidth - 2;
       final top = size.height - h;
-      canvas.drawRect(Rect.fromLTWH(left + 2, top, barWidth - 4, h), buildingPaint);
-      canvas.drawLine(Offset(left + 2, top), Offset(left + barWidth - 2, top), rimPaint);
+      final rect = Rect.fromLTRB(left, top, right, size.height);
+      canvas.drawRect(rect, buildingPaint);
+      canvas.drawLine(
+        Offset(left, top),
+        Offset(right, top),
+        i % 3 == 0 ? rimAccentPaint : glowTopPaint,
+      );
+      if (h > size.height * 0.20) {
+        canvas.drawRect(
+          Rect.fromLTWH(left + 4, top + 8, (right - left) - 8, 3),
+          innerWindowPaint,
+        );
+      }
     }
   }
 }
@@ -315,26 +332,53 @@ class _ViceBackdropPainter extends _ThemeBackdropPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final horizonY = size.height * 0.72;
-    final radius = (size.shortestSide * 0.30).clamp(60.0, 180.0);
-    final center = Offset(size.width * 0.5, horizonY - radius * 0.22);
+    final radius = (size.shortestSide * 0.34).clamp(72.0, 210.0);
+    final center = Offset(size.width * 0.5, horizonY - radius * 0.16);
+
+    // Big centered banded sun with true negative-space cuts over the gradient.
     canvas.save();
     canvas.clipRect(Rect.fromLTWH(0, 0, size.width, horizonY));
-    canvas.drawCircle(center, radius, Paint()..color = theme.accentColor.withValues(alpha: 0.14));
-    final cutPaint = Paint()..color = theme.backgroundColor;
+    canvas.saveLayer(
+      Rect.fromCenter(center: center, width: radius * 2.2, height: radius * 2.2),
+      Paint(),
+    );
+    final sunShader = const LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: [
+        Color(0xFFFFD166),
+        Color(0xFFFF7A59),
+        Color(0xFFFF4F8B),
+      ],
+    ).createShader(Rect.fromCircle(center: center, radius: radius));
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()..shader = sunShader,
+    );
+    final cutPaint = Paint()..blendMode = BlendMode.clear;
     for (var i = 0; i < 6; i++) {
-      final bandTop = center.dy + radius * (0.05 + i * 0.15);
+      final bandTop = center.dy + radius * (0.04 + i * 0.155);
+      final bandHeight = 2.5 + i * 2.4;
       canvas.drawRect(
-        Rect.fromLTWH(center.dx - radius - 2, bandTop, (radius + 2) * 2, 2.0 + i * 2.2),
+        Rect.fromLTWH(center.dx - radius - 4, bandTop, (radius + 4) * 2, bandHeight),
         cutPaint,
       );
     }
     canvas.restore();
+    canvas.restore();
+
+    // Dark foreground horizon (#120617) with thin pink border-top.
+    canvas.drawRect(
+      Rect.fromLTWH(0, horizonY, size.width, size.height - horizonY),
+      Paint()..color = const Color(0xFF120617),
+    );
     canvas.drawLine(
       Offset(0, horizonY),
       Offset(size.width, horizonY),
       Paint()
-        ..color = theme.accentColor.withValues(alpha: 0.24)
-        ..strokeWidth = 1,
+        ..color = theme.accentColor.withValues(alpha: 0.72)
+        ..strokeWidth = 1.5,
     );
   }
 }
@@ -344,31 +388,83 @@ class _NorseBackdropPainter extends _ThemeBackdropPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    // Warm ember base glow band fading upward.
+    final emberHeight = size.height * 0.28;
+    final emberRect = Rect.fromLTWH(0, size.height - emberHeight, size.width, emberHeight);
+    final emberShader = LinearGradient(
+      begin: Alignment.bottomCenter,
+      end: Alignment.topCenter,
+      colors: [
+        const Color(0xFFB4432A).withValues(alpha: 0.26),
+        const Color(0xFFB4432A).withValues(alpha: 0.06),
+        const Color(0x00B4432A),
+      ],
+      stops: const [0.0, 0.45, 1.0],
+    ).createShader(emberRect);
+    canvas.drawRect(emberRect, Paint()..shader = emberShader);
+
+    // Left and right 38px vertical interlaced border columns.
+    const colWidth = 38.0;
     final stroke = Paint()
-      ..color = theme.accentColor.withValues(alpha: 0.20)
+      ..color = theme.accentColor.withValues(alpha: 0.34)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.25;
+      ..strokeWidth = 1.4;
+    final knotStroke = Paint()
+      ..color = theme.digitColor.withValues(alpha: 0.14)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.0;
     final rule = Paint()
-      ..color = theme.mutedColor.withValues(alpha: 0.16)
+      ..color = theme.mutedColor.withValues(alpha: 0.24)
       ..strokeWidth = 1;
-    _drawBand(canvas, size.width, 10, 14, stroke, rule);
-    _drawBand(canvas, size.width, size.height - 24, 14, stroke, rule);
+    final colBg = Paint()..color = const Color(0xFF0E0F10).withValues(alpha: 0.45);
+
+    _drawInterlacedColumn(canvas, 0, colWidth, size.height, colBg, stroke, knotStroke, rule);
+    _drawInterlacedColumn(
+      canvas,
+      size.width - colWidth,
+      colWidth,
+      size.height,
+      colBg,
+      stroke,
+      knotStroke,
+      rule,
+    );
   }
 
-  void _drawBand(Canvas canvas, double width, double top, double height, Paint stroke, Paint rule) {
-    final bottom = top + height;
-    final mid = top + height / 2;
-    canvas.drawLine(Offset(0, top), Offset(width, top), rule);
-    canvas.drawLine(Offset(0, bottom), Offset(width, bottom), rule);
-    const step = 24.0;
-    final upper = Path();
-    final lower = Path();
-    for (double x = -step; x < width + step; x += step) {
-      upper..moveTo(x, mid)..lineTo(x + step * 0.5, top + 2)..lineTo(x + step, mid);
-      lower..moveTo(x, mid)..lineTo(x + step * 0.5, bottom - 2)..lineTo(x + step, mid);
+  void _drawInterlacedColumn(
+    Canvas canvas,
+    double left,
+    double width,
+    double height,
+    Paint colBg,
+    Paint stroke,
+    Paint knotStroke,
+    Paint rule,
+  ) {
+    final right = left + width;
+    final midX = left + width * 0.5;
+    final inset = 6.0;
+    canvas.drawRect(Rect.fromLTWH(left, 0, width, height), colBg);
+    canvas.drawLine(Offset(left, 0), Offset(left, height), rule);
+    canvas.drawLine(Offset(right, 0), Offset(right, height), rule);
+    canvas.drawLine(Offset(left + 3, 0), Offset(left + 3, height), knotStroke);
+    canvas.drawLine(Offset(right - 3, 0), Offset(right - 3, height), knotStroke);
+
+    const step = 36.0;
+    final weaveA = Path();
+    final weaveB = Path();
+    for (double y = -step; y < height + step; y += step) {
+      weaveA
+        ..moveTo(midX, y)
+        ..lineTo(left + inset, y + step * 0.5)
+        ..lineTo(midX, y + step);
+      weaveB
+        ..moveTo(midX, y)
+        ..lineTo(right - inset, y + step * 0.5)
+        ..lineTo(midX, y + step);
     }
-    canvas.drawPath(upper, stroke);
-    canvas.drawPath(lower, stroke);
+    canvas.drawPath(weaveA, stroke);
+    canvas.drawPath(weaveB, stroke);
   }
 }
 
@@ -377,19 +473,41 @@ class _EightiesBackdropPainter extends _ThemeBackdropPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final horizonY = size.height * 0.66;
+    // Bottom 40% perspective grid floor.
+    final horizonY = size.height * 0.60;
     final vanish = Offset(size.width * 0.5, horizonY);
-    final gridPaint = Paint()..color = theme.accentColor.withValues(alpha: 0.16)..strokeWidth = 1;
-    canvas.drawLine(Offset(0, horizonY), Offset(size.width, horizonY), Paint()..color = theme.accentColor.withValues(alpha: 0.30)..strokeWidth = 1.25);
     final floorHeight = size.height - horizonY;
-    for (var i = 1; i <= 8; i++) {
-      final t = i / 8;
+
+    // Rose horizontal perspective lines.
+    final horizontalPaint = Paint()
+      ..color = const Color(0xFFE05263).withValues(alpha: 0.28)
+      ..strokeWidth = 1;
+    for (var i = 1; i <= 9; i++) {
+      final t = i / 9;
       final y = horizonY + floorHeight * (t * t);
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), horizontalPaint);
     }
+
+    // Teal vertical perspective lines fanning from vanishing point.
+    final verticalPaint = Paint()
+      ..color = const Color(0xFF2DD4BF).withValues(alpha: 0.22)
+      ..strokeWidth = 1;
     for (var i = -12; i <= 12; i++) {
-      canvas.drawLine(vanish, Offset(vanish.dx + i * (size.width / 8), size.height), gridPaint);
+      canvas.drawLine(
+        vanish,
+        Offset(vanish.dx + i * (size.width / 8), size.height),
+        verticalPaint,
+      );
     }
+
+    // #8E1F2B top border along the horizon.
+    canvas.drawLine(
+      Offset(0, horizonY),
+      Offset(size.width, horizonY),
+      Paint()
+        ..color = const Color(0xFF8E1F2B)
+        ..strokeWidth = 2,
+    );
   }
 }
 

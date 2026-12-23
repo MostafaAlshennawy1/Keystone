@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import '../../../../core/sync/sync_service.dart';
 import '../../../../core/theme/app_theme.dart';
@@ -16,8 +15,6 @@ class SyncStatusBanner extends StatelessWidget {
     this.pendingCount = 0,
     this.onSignIn,
   });
-
-  static final DateFormat _timeFormat = DateFormat.Hm();
 
   final SyncState syncState;
   final VoidCallback? onRetry;
@@ -224,31 +221,7 @@ class SyncStatusBanner extends StatelessWidget {
       );
     }
 
-    final accent = statusColors.synced;
-    final lastSyncedAt = syncState.lastSyncedAt;
-    final syncedLabel = lastSyncedAt != null
-        ? 'All changes synced • ${_timeFormat.format(lastSyncedAt.toLocal())}'
-        : 'All changes synced';
-
-    return _BannerContainer(
-      key: const ValueKey('synced'),
-      tintColor: accent,
-      child: Row(
-        children: [
-          Icon(Icons.cloud_done_outlined, size: 18, color: accent),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              syncedLabel,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: accent,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
+    return const SizedBox.shrink(key: ValueKey('synced'));
   }
 }
 

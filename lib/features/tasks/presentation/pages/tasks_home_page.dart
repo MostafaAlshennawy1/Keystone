@@ -7,6 +7,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../../../core/database/local_database.dart';
 import '../../../../core/di/injection_container.dart';
 import '../../../../core/routing/app_router.dart';
 import '../../../../core/services/backup_service.dart';
@@ -20,6 +21,7 @@ import '../../../focus/presentation/cubit/focus_cubit.dart';
 import '../../../focus/presentation/cubit/focus_state.dart';
 import '../../../focus/presentation/widgets/focus_running_bar.dart';
 import '../../../progress/domain/progress_rules.dart';
+import '../../../settings/presentation/widgets/optional_modules_sheet.dart';
 import '../../domain/entities/task_entity.dart';
 import '../cubit/sync_cubit.dart';
 import '../cubit/sync_state.dart';
@@ -1643,6 +1645,98 @@ class _AccountSyncBottomSheet extends StatelessWidget {
                     ],
                   ),
                 ],
+                const SizedBox(height: 16),
+                Text('Optional Modules', style: theme.textTheme.labelLarge),
+                const SizedBox(height: 8),
+                Material(
+                  color: isDark
+                      ? const Color(0xFF1A1A1D)
+                      : const Color(0xFFF3EFE8),
+                  borderRadius: BorderRadius.circular(14),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: () async {
+                      final db = sl.isRegistered<LocalDatabase>()
+                          ? sl<LocalDatabase>()
+                          : null;
+                      final saved = await db?.getSetting(
+                        OptionalModulesSheet.codeforcesEnabledKey,
+                      );
+                      var enabled = saved == 'true';
+                      if (!context.mounted) return;
+                      await showModalBottomSheet<void>(
+                        context: context,
+                        backgroundColor: Colors.transparent,
+                        builder: (sheetCtx) => StatefulBuilder(
+                          builder: (ctx, setSheetState) => OptionalModulesSheet(
+                            isCodeforcesEnabled: enabled,
+                            onToggleCodeforces: (next) async {
+                              setSheetState(() => enabled = next);
+                              await db?.setSetting(
+                                OptionalModulesSheet.codeforcesEnabledKey,
+                                next ? 'true' : 'false',
+                              );
+                            },
+                            onOpenCodeforces: () {
+                              Navigator.of(sheetCtx).pop();
+                              ScaffoldMessenger.of(context)
+                                ..hideCurrentSnackBar()
+                                ..showSnackBar(
+                                  const SnackBar(
+                                    behavior: SnackBarBehavior.floating,
+                                    content: Text(
+                                      'Codeforces module enabled (isolated under lib/modules/codeforces/)',
+                                    ),
+                                  ),
+                                );
+                            },
+                          ),
+                        ),
+                      );
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.extension_outlined,
+                            size: 18,
+                            color: colorScheme.primary,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Codeforces & Add-ons',
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                Text(
+                                  'Off by default · Toggle optional modules',
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: isDark
+                                        ? const Color(0xFFA3A09B)
+                                        : colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
                 const SizedBox(height: 16),
                 Text('Backup & Restore', style: theme.textTheme.labelLarge),
                 const SizedBox(height: 8),

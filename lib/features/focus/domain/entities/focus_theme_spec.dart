@@ -1,4 +1,4 @@
-import 'dart:ui' show Color;
+import 'dart:ui' show Color, Shadow;
 
 import 'package:equatable/equatable.dart';
 
@@ -12,6 +12,9 @@ class FocusThemeSpec extends Equatable {
     required this.accentColor,
     required this.mutedColor,
     this.unlockId,
+    this.digitShadows = const [],
+    this.showPixelTomato = false,
+    this.backgroundGradientEnd,
   });
 
   final String id;
@@ -21,6 +24,9 @@ class FocusThemeSpec extends Equatable {
   final Color accentColor;
   final Color mutedColor;
   final String? unlockId;
+  final List<Shadow> digitShadows;
+  final bool showPixelTomato;
+  final Color? backgroundGradientEnd;
 
   bool get isFree => unlockId == null;
 
@@ -33,5 +39,8 @@ class FocusThemeSpec extends Equatable {
     accentColor,
     mutedColor,
     unlockId,
+    digitShadows,
+    showPixelTomato,
+    backgroundGradientEnd,
   ];
 }

@@ -123,6 +123,7 @@ class _FocusScreenPageState extends State<FocusScreenPage> {
   @override
   Widget build(BuildContext context) {
     final theme = _registry.byId(_activeThemeId);
+    final gradientEnd = theme.backgroundGradientEnd;
 
     return Scaffold(
       backgroundColor: theme.backgroundColor,
@@ -132,7 +133,20 @@ class _FocusScreenPageState extends State<FocusScreenPage> {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            CustomPaint(painter: _registry.painterFor(theme.id)),
+            RepaintBoundary(
+              child: gradientEnd != null
+                  ? DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [theme.backgroundColor, gradientEnd],
+                        ),
+                      ),
+                      child: CustomPaint(painter: _registry.painterFor(theme.id)),
+                    )
+                  : CustomPaint(painter: _registry.painterFor(theme.id)),
+            ),
             SafeArea(
               child: Padding(
                 padding: const EdgeInsets.symmetric(
@@ -159,10 +173,13 @@ class _FocusScreenPageState extends State<FocusScreenPage> {
                           child: _CenterDisplay(
                             theme: theme,
                             state: state,
-                            taskTitle: widget.taskTitle,
                           ),
                         ),
-                        _ProgressAndControls(theme: theme, state: state),
+                        _ProgressAndControls(
+                          theme: theme,
+                          state: state,
+                          taskTitle: widget.taskTitle,
+                        ),
                       ],
                     );
                   },
@@ -201,9 +218,9 @@ class _TopContextBar extends StatelessWidget {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 10),
           child: Text(
-            '|',
+            '·',
             style: TextStyle(
               color: theme.mutedColor.withValues(alpha: 0.45),
               fontSize: 12,
@@ -211,22 +228,22 @@ class _TopContextBar extends StatelessWidget {
           ),
         ),
         Text(
-          'Block \u00B7 ${plannedMinutes}m',
-          style: TextStyle(
-            color: theme.digitColor.withValues(alpha: 0.85),
-            fontSize: 12,
-            fontWeight: FontWeight.w500,
-            letterSpacing: 0.6,
-          ),
-        ),
-        const Spacer(),
-        Text(
           theme.displayName.toUpperCase(),
           style: TextStyle(
             color: theme.mutedColor.withValues(alpha: 0.75),
             fontSize: 11,
             fontWeight: FontWeight.w600,
             letterSpacing: 1.4,
+          ),
+        ),
+        const Spacer(),
+        Text(
+          'Block \u00B7 ${plannedMinutes}m',
+          style: TextStyle(
+            color: theme.digitColor.withValues(alpha: 0.85),
+            fontSize: 12,
+            fontWeight: FontWeight.w500,
+            letterSpacing: 0.6,
           ),
         ),
       ],
@@ -238,6 +255,171 @@ class _CenterDisplay extends StatelessWidget {
   const _CenterDisplay({
     required this.theme,
     required this.state,
+  });
+
+  final FocusThemeSpec theme;
+  final FocusState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final (minutesText, secondsText) = switch (state) {
+      FocusRunning(:final remainingDuration) => _splitMmSs(remainingDuration),
+      FocusIdle() => ('50', '00'),
+      FocusError() => ('--', '--'),
+    };
+
+    final digitStyle = TextStyle(
+      color: theme.digitColor,
+      fontFamily: 'monospace',
+      fontSize: 128,
+      fontWeight: FontWeight.w700,
+      height: 1.0,
+      letterSpacing: 2.0,
+      fontFeatures: const [FontFeature.tabularFigures()],
+      shadows: theme.digitShadows,
+    );
+
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        if (theme.showPixelTomato) ...[
+          const _PixelTomato(size: 46),
+          const SizedBox(height: 16),
+        ],
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Text(minutesText, style: digitStyle),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _ColonDot(
+                      color: theme.digitColor,
+                      shadows: theme.digitShadows,
+                    ),
+                    const SizedBox(height: 22),
+                    _ColonDot(
+                      color: theme.digitColor,
+                      shadows: theme.digitShadows,
+                    ),
+                  ],
+                ),
+              ),
+              Text(secondsText, style: digitStyle),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  static (String, String) _splitMmSs(Duration duration) {
+    final totalSeconds = duration.isNegative ? 0 : duration.inSeconds;
+    final minutes = (totalSeconds ~/ 60).toString().padLeft(2, '0');
+    final seconds = (totalSeconds % 60).toString().padLeft(2, '0');
+    return (minutes, seconds);
+  }
+}
+
+class _ColonDot extends StatelessWidget {
+  const _ColonDot({required this.color, required this.shadows});
+
+  final Color color;
+  final List<Shadow> shadows;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 14,
+      height: 14,
+      decoration: BoxDecoration(
+        color: color,
+        shape: BoxShape.circle,
+        boxShadow: shadows.isEmpty
+            ? null
+            : [
+                for (final s in shadows)
+                  BoxShadow(
+                    color: s.color,
+                    offset: s.offset,
+                    blurRadius: s.blurRadius,
+                  ),
+              ],
+      ),
+    );
+  }
+}
+
+class _PixelTomato extends StatelessWidget {
+  const _PixelTomato({required this.size});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size * 0.9,
+      child: const CustomPaint(painter: _PixelTomatoPainter()),
+    );
+  }
+}
+
+class _PixelTomatoPainter extends CustomPainter {
+  const _PixelTomatoPainter();
+
+  static const List<String> _sprite = [
+    '....GG....',
+    '...GGGG...',
+    '..HHHHHH..',
+    '.HRRRRRRR.',
+    '.HRRRRRRR.',
+    '.RRRRRRRR.',
+    '..RRRRRR..',
+    '...RRRR...',
+  ];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const cols = 10;
+    const rows = 8;
+    final cellW = size.width / cols;
+    final cellH = size.height / rows;
+    final bodyPaint = Paint()..color = const Color(0xFFE05A2B);
+    final highlightPaint = Paint()..color = const Color(0xFFF07B52);
+    final stemPaint = Paint()..color = const Color(0xFF5A9E54);
+
+    for (var r = 0; r < rows; r++) {
+      final line = _sprite[r];
+      for (var c = 0; c < cols; c++) {
+        final ch = line[c];
+        if (ch == '.') continue;
+        final paint = switch (ch) {
+          'G' => stemPaint,
+          'H' => highlightPaint,
+          _ => bodyPaint,
+        };
+        canvas.drawRect(
+          Rect.fromLTWH(c * cellW, r * cellH, cellW + 0.5, cellH + 0.5),
+          paint,
+        );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _PixelTomatoPainter oldDelegate) => false;
+}
+
+class _ProgressAndControls extends StatelessWidget {
+  const _ProgressAndControls({
+    required this.theme,
+    required this.state,
     required this.taskTitle,
   });
 
@@ -247,10 +429,12 @@ class _CenterDisplay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final displayText = switch (state) {
-      FocusRunning(:final remainingDuration) => _formatMmSs(remainingDuration),
-      FocusIdle() => '50:00',
-      FocusError() => '--:--',
+    final progress = switch (state) {
+      FocusRunning(:final session, :final remainingDuration) => _progressFor(
+        session.plannedMinutes,
+        remainingDuration,
+      ),
+      FocusIdle() || FocusError() => 0.0,
     };
 
     final subtitle = switch (state) {
@@ -259,65 +443,6 @@ class _CenterDisplay extends StatelessWidget {
         (taskTitle != null && taskTitle!.trim().isNotEmpty)
             ? taskTitle!.trim()
             : 'Deep work block',
-    };
-
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text(
-            displayText,
-            style: TextStyle(
-              color: theme.digitColor,
-              fontFamily: 'monospace',
-              fontSize: 128,
-              fontWeight: FontWeight.w700,
-              height: 1.0,
-              letterSpacing: 2.0,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        Text(
-          subtitle,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            color: theme.mutedColor,
-            fontSize: 14,
-            fontWeight: FontWeight.w400,
-            letterSpacing: 0.4,
-          ),
-        ),
-      ],
-    );
-  }
-
-  static String _formatMmSs(Duration duration) {
-    final totalSeconds = duration.isNegative ? 0 : duration.inSeconds;
-    final minutes = (totalSeconds ~/ 60).toString().padLeft(2, '0');
-    final seconds = (totalSeconds % 60).toString().padLeft(2, '0');
-    return '$minutes:$seconds';
-  }
-}
-
-class _ProgressAndControls extends StatelessWidget {
-  const _ProgressAndControls({required this.theme, required this.state});
-
-  final FocusThemeSpec theme;
-  final FocusState state;
-
-  @override
-  Widget build(BuildContext context) {
-    final progress = switch (state) {
-      FocusRunning(:final session, :final remainingDuration) => _progressFor(
-        session.plannedMinutes,
-        remainingDuration,
-      ),
-      FocusIdle() || FocusError() => 0.0,
     };
 
     final cubit = context.read<FocusCubit>();
@@ -332,81 +457,96 @@ class _ProgressAndControls extends StatelessWidget {
           backgroundColor: theme.mutedColor.withValues(alpha: 0.22),
           valueColor: AlwaysStoppedAnimation<Color>(theme.accentColor),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 14),
         Row(
-          mainAxisAlignment: MainAxisAlignment.end,
-          children: switch (state) {
-            FocusRunning() => [
-              TextButton(
-                onPressed: cubit.abandonBlock,
-                style: TextButton.styleFrom(
-                  foregroundColor: theme.mutedColor,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 10,
-                  ),
-                  shape: const RoundedRectangleBorder(
-                    borderRadius: BorderRadius.all(Radius.circular(4)),
-                  ),
-                ),
-                child: const Text(
-                  'END BLOCK',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 1.2,
-                  ),
+          children: [
+            Expanded(
+              child: Text(
+                subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: theme.mutedColor.withValues(alpha: 0.82),
+                  fontSize: 13,
+                  fontWeight: FontWeight.w400,
+                  letterSpacing: 0.3,
                 ),
               ),
-              const SizedBox(width: 12),
-              TextButton(
-                onPressed: cubit.finishBlock,
-                style: TextButton.styleFrom(
-                  backgroundColor: theme.accentColor,
-                  foregroundColor: theme.backgroundColor,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 18,
-                    vertical: 10,
+            ),
+            const SizedBox(width: 16),
+            ...switch (state) {
+              FocusRunning() => [
+                TextButton(
+                  onPressed: cubit.abandonBlock,
+                  style: TextButton.styleFrom(
+                    foregroundColor: theme.mutedColor,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    shape: const RoundedRectangleBorder(
+                      borderRadius: BorderRadius.all(Radius.circular(4)),
+                    ),
                   ),
-                  shape: const RoundedRectangleBorder(
-                    borderRadius: BorderRadius.all(Radius.circular(4)),
-                  ),
-                ),
-                child: const Text(
-                  'FINISH',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 1.2,
-                  ),
-                ),
-              ),
-            ],
-            FocusIdle() || FocusError() => [
-              TextButton(
-                onPressed: () => cubit.startBlock(),
-                style: TextButton.styleFrom(
-                  backgroundColor: theme.accentColor,
-                  foregroundColor: theme.backgroundColor,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 18,
-                    vertical: 10,
-                  ),
-                  shape: const RoundedRectangleBorder(
-                    borderRadius: BorderRadius.all(Radius.circular(4)),
+                  child: const Text(
+                    'END BLOCK',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 1.2,
+                    ),
                   ),
                 ),
-                child: const Text(
-                  'START BLOCK',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 1.2,
+                const SizedBox(width: 12),
+                TextButton(
+                  onPressed: cubit.finishBlock,
+                  style: TextButton.styleFrom(
+                    backgroundColor: theme.accentColor,
+                    foregroundColor: theme.backgroundColor,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 18,
+                      vertical: 10,
+                    ),
+                    shape: const RoundedRectangleBorder(
+                      borderRadius: BorderRadius.all(Radius.circular(4)),
+                    ),
+                  ),
+                  child: const Text(
+                    'FINISH',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1.2,
+                    ),
                   ),
                 ),
-              ),
-            ],
-          },
+              ],
+              FocusIdle() || FocusError() => [
+                TextButton(
+                  onPressed: () => cubit.startBlock(),
+                  style: TextButton.styleFrom(
+                    backgroundColor: theme.accentColor,
+                    foregroundColor: theme.backgroundColor,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 18,
+                      vertical: 10,
+                    ),
+                    shape: const RoundedRectangleBorder(
+                      borderRadius: BorderRadius.all(Radius.circular(4)),
+                    ),
+                  ),
+                  child: const Text(
+                    'START BLOCK',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1.2,
+                    ),
+                  ),
+                ),
+              ],
+            },
+          ],
         ),
       ],
     );
