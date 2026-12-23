@@ -61,7 +61,7 @@ class SplashPage extends StatelessWidget {
                   ),
                   const SizedBox(height: 22),
                   Text(
-                    'SyncPulse',
+                    'Keystone',
                     style: theme.textTheme.headlineMedium?.copyWith(
                       fontWeight: FontWeight.w800,
                       letterSpacing: -0.6,

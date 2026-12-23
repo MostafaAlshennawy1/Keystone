@@ -20,10 +20,10 @@ class NotificationService {
   // plugin when something was actually scheduled.
   final Set<String> _scheduledTaskIds = {};
 
-  static const _channelId = 'syncpulse_reminders';
+  static const _channelId = 'keystone_reminders';
   static const _channelName = 'Task Reminders';
   static const _channelDesc =
-      'Scheduled reminders for upcoming SyncPulse tasks';
+      'Scheduled reminders for upcoming Keystone tasks';
 
   Future<void> init() async {
     if (_initialized || kIsWeb) return;

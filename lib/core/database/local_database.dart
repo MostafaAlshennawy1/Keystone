@@ -17,7 +17,7 @@ class LocalDatabase {
   }) : _databaseFactoryOverride = databaseFactoryOverride,
        _databasePathOverride = databasePathOverride;
 
-  static const String _defaultDatabaseName = 'syncpulse.db';
+  static const String _defaultDatabaseName = 'keystone.db';
   static const int _databaseVersion = 3;
   static const String tasksTable = 'tasks';
   static const String settingsTable = 'app_settings';
@@ -34,7 +34,7 @@ class LocalDatabase {
     if (key == null || key.isEmpty) {
       return _defaultDatabaseName;
     }
-    return 'syncpulse_${_stableTag(key)}.db';
+    return 'keystone_${_stableTag(key)}.db';
   }
 
   /// File name of the currently active (per-user) database, exposed so the

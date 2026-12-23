@@ -28,7 +28,7 @@ void main() {
 
       expect(calls, hasLength(1));
       expect(calls.single.method, 'updateWidget');
-      expect((calls.single.arguments as Map)['databaseName'], 'syncpulse.db');
+      expect((calls.single.arguments as Map)['databaseName'], 'keystone.db');
     },
   );
 

@@ -1,4 +1,4 @@
-package com.syncpulse.syncpulse
+package com.mostafaalshennawy.keystone
 
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
@@ -13,11 +13,11 @@ import java.io.File
 /**
  * Android home-screen widget showing the open tasks from the same SQLite
  * database the Flutter app uses. The Dart side tells us which per-user
- * database file is active through the `syncpulse/home_widget` channel and
+ * database file is active through the `keystone/home_widget` channel and
  * calls [triggerUpdate] after task changes; the system also calls
- * [onUpdate] periodically (see res/xml/syncpulse_widget_info.xml).
+ * [onUpdate] periodically (see res/xml/keystone_widget_info.xml).
  */
-class SyncPulseWidgetProvider : AppWidgetProvider() {
+class KeystoneWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(
         context: Context,
@@ -30,19 +30,19 @@ class SyncPulseWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
-        const val CHANNEL_NAME = "syncpulse/home_widget"
-        private const val PREFS_NAME = "syncpulse_widget"
+        const val CHANNEL_NAME = "keystone/home_widget"
+        private const val PREFS_NAME = "keystone_widget"
         private const val KEY_DATABASE_NAME = "databaseName"
-        private const val DEFAULT_DATABASE_NAME = "syncpulse.db"
+        private const val DEFAULT_DATABASE_NAME = "keystone.db"
         private const val MAX_TASKS_SHOWN = 5
 
         /** Broadcasts an update to every placed widget instance. */
         fun triggerUpdate(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
-            val component = ComponentName(context, SyncPulseWidgetProvider::class.java)
+            val component = ComponentName(context, KeystoneWidgetProvider::class.java)
             val ids = manager.getAppWidgetIds(component)
             if (ids.isEmpty()) return
-            val intent = Intent(context, SyncPulseWidgetProvider::class.java).apply {
+            val intent = Intent(context, KeystoneWidgetProvider::class.java).apply {
                 action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
                 putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
             }
@@ -63,7 +63,7 @@ class SyncPulseWidgetProvider : AppWidgetProvider() {
             appWidgetId: Int
         ) {
             val (header, body) = loadSummary(context)
-            val views = RemoteViews(context.packageName, R.layout.widget_syncpulse)
+            val views = RemoteViews(context.packageName, R.layout.widget_keystone)
             views.setTextViewText(R.id.widget_header, header)
             views.setTextViewText(R.id.widget_body, body)
 
@@ -85,7 +85,7 @@ class SyncPulseWidgetProvider : AppWidgetProvider() {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             val dbName = prefs.getString(KEY_DATABASE_NAME, null) ?: DEFAULT_DATABASE_NAME
             val file = findDatabaseFile(context, dbName)
-                ?: return "SyncPulse" to "Open SyncPulse to load your tasks"
+                ?: return "Keystone" to "Open Keystone to load your tasks"
 
             // OPEN_READWRITE (not READONLY): the app database runs in WAL
             // mode, and a read-only open from another process can fail or
@@ -128,11 +128,11 @@ class SyncPulseWidgetProvider : AppWidgetProvider() {
                     }
                 }
 
-                val header = if (openCount > 0) "SyncPulse · $openCount open" else "SyncPulse"
+                val header = if (openCount > 0) "Keystone · $openCount open" else "Keystone"
                 val body = if (lines.isEmpty()) "No active tasks" else lines.joinToString("\n")
                 return header to body
             } catch (e: Exception) {
-                return "SyncPulse" to "Open SyncPulse to load your tasks"
+                return "Keystone" to "Open Keystone to load your tasks"
             } finally {
                 db?.close()
             }
@@ -147,7 +147,7 @@ class SyncPulseWidgetProvider : AppWidgetProvider() {
             )
             candidates.firstOrNull { it.exists() }?.let { return it }
 
-            // Fallback: newest SyncPulse database in the usual locations
+            // Fallback: newest Keystone database in the usual locations
             // (covers a per-user database we were not told about).
             val dirs = listOf(
                 File(appDir, "databases"),
@@ -155,7 +155,10 @@ class SyncPulseWidgetProvider : AppWidgetProvider() {
             )
             return dirs.asSequence()
                 .flatMap { dir -> dir.listFiles()?.asSequence() ?: emptySequence() }
-                .filter { it.name.startsWith("syncpulse") && it.name.endsWith(".db") }
+                .filter {
+                    (it.name.startsWith("keystone") || it.name.startsWith("syncpulse")) &&
+                        it.name.endsWith(".db")
+                }
                 .maxByOrNull { it.lastModified() }
         }
     }

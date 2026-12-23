@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../../features/auth/presentation/cubit/auth_cubit.dart';
 
-/// A parsed `syncpulse://auth/callback` redirect: either session tokens
+/// A parsed `keystone://auth/callback` redirect: either session tokens
 /// (successful email verification) or a user-facing error message.
 class AuthRedirect {
   const AuthRedirect({this.accessToken, this.refreshToken, this.errorMessage});
@@ -67,7 +67,7 @@ AuthRedirect parseAuthRedirect(String link) {
   );
 }
 
-/// Receives `syncpulse://auth/callback` deep links from the native side
+/// Receives `keystone://auth/callback` deep links from the native side
 /// (cold start via `getInitialLink`, warm start via `onAuthLink` events)
 /// and forwards them to [AuthCubit].
 class AuthDeepLinkService {
@@ -77,7 +77,7 @@ class AuthDeepLinkService {
   }) : _authCubit = authCubit,
        _channel = channel;
 
-  static const String channelName = 'syncpulse/auth_link';
+  static const String channelName = 'keystone/auth_link';
 
   final AuthCubit _authCubit;
   final MethodChannel _channel;

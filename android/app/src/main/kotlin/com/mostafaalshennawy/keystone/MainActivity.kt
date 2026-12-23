@@ -1,4 +1,4 @@
-package com.syncpulse.syncpulse
+package com.mostafaalshennawy.keystone
 
 import android.content.Intent
 import android.os.Bundle
@@ -11,15 +11,22 @@ class MainActivity : FlutterActivity() {
     private var pendingAuthLink: String? = null
     private var authLinkChannel: MethodChannel? = null
 
+    private fun extractAuthLink(intent: Intent?): String? {
+        val raw = intent?.data?.toString() ?: return null
+        return raw.takeIf {
+            it.startsWith("keystone://") || it.startsWith("syncpulse://")
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        pendingAuthLink = intent?.data?.toString()?.takeIf { it.startsWith("syncpulse://") }
+        pendingAuthLink = extractAuthLink(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        val link = intent.data?.toString()?.takeIf { it.startsWith("syncpulse://") }
+        val link = extractAuthLink(intent)
         if (link != null) {
             pendingAuthLink = link
             authLinkChannel?.invokeMethod("onAuthLink", link)
@@ -32,19 +39,19 @@ class MainActivity : FlutterActivity() {
         // Home-screen widget updates.
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
-            SyncPulseWidgetProvider.CHANNEL_NAME
+            KeystoneWidgetProvider.CHANNEL_NAME
         ).setMethodCallHandler { call, result ->
             if (call.method == "updateWidget") {
                 val databaseName = call.argument<String>("databaseName")
-                SyncPulseWidgetProvider.saveActiveDatabase(this, databaseName)
-                SyncPulseWidgetProvider.triggerUpdate(this)
+                KeystoneWidgetProvider.saveActiveDatabase(this, databaseName)
+                KeystoneWidgetProvider.triggerUpdate(this)
                 result.success(null)
             } else {
                 result.notImplemented()
             }
         }
 
-        // Email-verification deep links (syncpulse://auth/callback).
+        // Email-verification deep links (keystone://auth/callback; legacy syncpulse:// supported).
         authLinkChannel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             AuthDeepLinkService.CHANNEL_NAME
@@ -63,5 +70,5 @@ class MainActivity : FlutterActivity() {
 
 /** Channel constants shared with the Dart AuthDeepLinkService. */
 object AuthDeepLinkService {
-    const val CHANNEL_NAME = "syncpulse/auth_link"
+    const val CHANNEL_NAME = "keystone/auth_link"
 }

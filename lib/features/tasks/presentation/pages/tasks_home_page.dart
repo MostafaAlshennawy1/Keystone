@@ -364,7 +364,7 @@ class _FloatingGlassHeader extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  'SyncPulse',
+                  'Keystone',
                   style: theme.textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.w800,
                     letterSpacing: -0.3,
@@ -1775,7 +1775,7 @@ class _ImportJsonDialogState extends State<_ImportJsonDialog> {
               controller: _controller,
               maxLines: 6,
               decoration: InputDecoration(
-                hintText: 'Paste exported SyncPulse JSON here...',
+                hintText: 'Paste exported Keystone JSON here...',
                 errorText: _errorText,
               ),
             ),

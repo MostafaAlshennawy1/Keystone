@@ -2,7 +2,7 @@ import 'package:flutter/services.dart';
 
 import '../database/local_database.dart';
 
-/// Asks the native Android home-screen widget (`SyncPulseWidgetProvider`)
+/// Asks the native Android home-screen widget (`KeystoneWidgetProvider`)
 /// to re-read the local database and redraw.
 ///
 /// Best-effort: on platforms without the widget (web/desktop/tests) the
@@ -14,7 +14,7 @@ class HomeWidgetService {
   }) : _localDatabase = localDatabase,
        _channel = channel;
 
-  static const String channelName = 'syncpulse/home_widget';
+  static const String channelName = 'keystone/home_widget';
 
   final LocalDatabase? _localDatabase;
   final MethodChannel _channel;
