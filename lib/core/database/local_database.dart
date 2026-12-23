@@ -18,9 +18,17 @@ class LocalDatabase {
        _databasePathOverride = databasePathOverride;
 
   static const String _defaultDatabaseName = 'keystone.db';
-  static const int _databaseVersion = 3;
+  static const int _databaseVersion = 4;
   static const String tasksTable = 'tasks';
   static const String settingsTable = 'app_settings';
+  static const String focusSessionsTable = 'focus_sessions';
+  static const String proofEventsTable = 'proof_events';
+  static const String dailyPlanTable = 'daily_plan';
+  static const String dailyStatsTable = 'daily_stats';
+  static const String streakFreezesTable = 'streak_freezes';
+  static const String unlocksTable = 'unlocks';
+  static const String cfProblemsTable = 'cf_problems';
+  static const String cfSubmissionsTable = 'cf_submissions';
 
   final DatabaseFactory? _databaseFactoryOverride;
   final String? _databasePathOverride;
@@ -140,6 +148,7 @@ class LocalDatabase {
     await _createIndexes(db);
 
     await _createSettingsTable(db);
+    await _createV4TablesAndIndexes(db);
   }
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
@@ -161,6 +170,9 @@ class LocalDatabase {
     }
     if (oldVersion < 3) {
       await _createIndexes(db);
+    }
+    if (oldVersion < 4) {
+      await _createV4TablesAndIndexes(db);
     }
   }
 
@@ -198,6 +210,128 @@ class LocalDatabase {
     ''');
   }
 
+  Future<void> _createV4TablesAndIndexes(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS $focusSessionsTable (
+        id TEXT PRIMARY KEY,
+        task_id TEXT,
+        started_at TEXT NOT NULL,
+        ended_at TEXT,
+        planned_minutes INTEGER NOT NULL DEFAULT 50,
+        actual_minutes INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'running',
+        kind TEXT NOT NULL DEFAULT 'focus',
+        is_synced INTEGER NOT NULL DEFAULT 0,
+        is_deleted INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS $proofEventsTable (
+        id TEXT PRIMARY KEY,
+        kind TEXT NOT NULL,
+        problem_key TEXT,
+        rating INTEGER,
+        tags TEXT,
+        occurred_at TEXT NOT NULL,
+        is_synced INTEGER NOT NULL DEFAULT 0,
+        is_deleted INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS $dailyPlanTable (
+        id TEXT PRIMARY KEY,
+        day TEXT NOT NULL,
+        slot_index INTEGER NOT NULL,
+        task_id TEXT,
+        title TEXT NOT NULL,
+        problem_key TEXT,
+        source TEXT NOT NULL DEFAULT 'auto',
+        carried_from TEXT,
+        is_done INTEGER NOT NULL DEFAULT 0,
+        is_synced INTEGER NOT NULL DEFAULT 0,
+        is_deleted INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS $dailyStatsTable (
+        day TEXT PRIMARY KEY,
+        focus_minutes INTEGER NOT NULL DEFAULT 0,
+        solves INTEGER NOT NULL DEFAULT 0,
+        tasks_done INTEGER NOT NULL DEFAULT 0,
+        points INTEGER NOT NULL DEFAULT 0,
+        rating INTEGER NOT NULL DEFAULT 800,
+        is_work_day INTEGER NOT NULL DEFAULT 0,
+        froze INTEGER NOT NULL DEFAULT 0,
+        computed_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS $streakFreezesTable (
+        week_key TEXT PRIMARY KEY,
+        used_on_day TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS $unlocksTable (
+        id TEXT PRIMARY KEY,
+        kind TEXT NOT NULL,
+        cost_points INTEGER NOT NULL DEFAULT 0,
+        unlocked_at TEXT NOT NULL,
+        expires_at TEXT,
+        is_synced INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS $cfProblemsTable (
+        problem_key TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        rating INTEGER,
+        tags TEXT,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS $cfSubmissionsTable (
+        id INTEGER PRIMARY KEY,
+        problem_key TEXT NOT NULL,
+        verdict TEXT NOT NULL,
+        submitted_at TEXT NOT NULL,
+        rating INTEGER,
+        tags TEXT,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_focus_sessions_started_at
+      ON $focusSessionsTable (started_at)
+    ''');
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_proof_events_occurred_at
+      ON $proofEventsTable (occurred_at)
+    ''');
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_daily_plan_day_slot
+      ON $dailyPlanTable (day, slot_index)
+    ''');
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_cf_submissions_problem_key
+      ON $cfSubmissionsTable (problem_key)
+    ''');
+  }
+
   Future<String?> getSetting(String key) async {
     final db = await database;
     final rows = await db.query(
@@ -229,6 +363,14 @@ class LocalDatabase {
       await db.transaction((txn) async {
         await txn.delete(tasksTable);
         await txn.delete(settingsTable);
+        await txn.delete(focusSessionsTable);
+        await txn.delete(proofEventsTable);
+        await txn.delete(dailyPlanTable);
+        await txn.delete(dailyStatsTable);
+        await txn.delete(streakFreezesTable);
+        await txn.delete(unlocksTable);
+        await txn.delete(cfProblemsTable);
+        await txn.delete(cfSubmissionsTable);
       });
       return;
     }

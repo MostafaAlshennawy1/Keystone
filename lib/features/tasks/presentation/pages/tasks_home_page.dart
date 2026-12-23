@@ -16,6 +16,10 @@ import '../../../../core/theme/liquid_glass.dart';
 import '../../../../core/theme/theme_cubit.dart';
 import '../../../auth/presentation/cubit/auth_cubit.dart';
 import '../../../auth/presentation/cubit/auth_state.dart';
+import '../../../focus/presentation/cubit/focus_cubit.dart';
+import '../../../focus/presentation/cubit/focus_state.dart';
+import '../../../focus/presentation/widgets/focus_running_bar.dart';
+import '../../../progress/domain/progress_rules.dart';
 import '../../domain/entities/task_entity.dart';
 import '../cubit/sync_cubit.dart';
 import '../cubit/sync_state.dart';
@@ -363,16 +367,7 @@ class _FloatingGlassHeader extends StatelessWidget {
             children: [
               InkWell(
                 borderRadius: BorderRadius.circular(999),
-                onTap: () {
-                  ScaffoldMessenger.of(context)
-                    ..hideCurrentSnackBar()
-                    ..showSnackBar(
-                      const SnackBar(
-                        behavior: SnackBarBehavior.floating,
-                        content: Text('Rank & Unlocks arrive in Phase 6'),
-                      ),
-                    );
-                },
+                onTap: () => context.push(AppRoutes.unlocks),
                 child: Container(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
@@ -606,39 +601,54 @@ class _StartBlockButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: double.infinity,
-      child: Material(
-        color: const Color(0xFFE05A2B),
-        borderRadius: BorderRadius.circular(16),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: () {
-            ScaffoldMessenger.of(context)
-              ..hideCurrentSnackBar()
-              ..showSnackBar(
-                const SnackBar(
-                  behavior: SnackBarBehavior.floating,
-                  content: Text('Focus timer arrives in Phase 2'),
-                ),
-              );
-          },
-          child: const Padding(
-            padding: EdgeInsets.symmetric(vertical: 14),
-            child: Center(
-              child: Text(
-                'Start block 1 · 50m',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.35,
-                  color: Color(0xFF0D0D0E),
+    return BlocBuilder<FocusCubit, FocusState>(
+      builder: (context, state) {
+        if (state is FocusRunning) {
+          return ClipRRect(
+            borderRadius: BorderRadius.circular(16),
+            child: InkWell(
+              onTap: () => context.push(AppRoutes.focus),
+              child: FocusRunningBar(
+                state: state,
+                onFinish: () => context.read<FocusCubit>().finishBlock(),
+                onAbandon: () => context.read<FocusCubit>().abandonBlock(),
+              ),
+            ),
+          );
+        }
+
+        return SizedBox(
+          width: double.infinity,
+          child: Material(
+            color: const Color(0xFFE05A2B),
+            borderRadius: BorderRadius.circular(16),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: () async {
+                final cubit = context.read<FocusCubit>();
+                await cubit.startBlock();
+                if (context.mounted) {
+                  await context.push(AppRoutes.focus);
+                }
+              },
+              child: const Padding(
+                padding: EdgeInsets.symmetric(vertical: 14),
+                child: Center(
+                  child: Text(
+                    'Start block 1 · 50m',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.35,
+                      color: Color(0xFF0D0D0E),
+                    ),
+                  ),
                 ),
               ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
@@ -870,7 +880,33 @@ class _PlanSection extends StatelessWidget {
 }
 
 class _StatsTrioRow extends StatelessWidget {
-  const _StatsTrioRow();
+  const _StatsTrioRow({required this.allTasks});
+
+  final List<TaskEntity> allTasks;
+
+  ProgressSummary _computeSummary() {
+    final now = DateTime.now();
+    String fmtDay(DateTime d) =>
+        '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+    final tasksByDay = <String, int>{};
+    for (final task in allTasks) {
+      if (!task.isCompleted || task.isDeleted) continue;
+      final local = (task.completedAt ?? task.updatedAt).toLocal();
+      final key = fmtDay(local);
+      tasksByDay[key] = (tasksByDay[key] ?? 0) + 1;
+    }
+
+    final activities = [
+      for (final entry in tasksByDay.entries)
+        DailyActivityInput(day: entry.key, tasksDone: entry.value),
+    ];
+
+    return ProgressRules.compute(
+      today: fmtDay(now),
+      activities: activities,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -882,6 +918,7 @@ class _StatsTrioRow extends StatelessWidget {
         isDark ? const Color(0xFF8E8C88) : const Color(0xFF6B6760);
     final boneColor =
         isDark ? const Color(0xFFF2EFE9) : const Color(0xFF171614);
+    final summary = _computeSummary();
 
     Widget statCell(String label, String value, {String? unit}) {
       return Column(
@@ -933,9 +970,11 @@ class _StatsTrioRow extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Expanded(child: statCell('STREAK', '0', unit: 'd')),
-          Expanded(child: statCell('POINTS', '0')),
-          Expanded(child: statCell('RATING', '0')),
+          Expanded(
+            child: statCell('STREAK', '${summary.currentStreak}', unit: 'd'),
+          ),
+          Expanded(child: statCell('POINTS', '${summary.totalPoints}')),
+          Expanded(child: statCell('RATING', '${summary.currentRating}')),
         ],
       ),
     );
@@ -1091,7 +1130,7 @@ class _TasksListView extends StatelessWidget {
                       const SizedBox(height: 24),
                       const _StartBlockButton(),
                       const SizedBox(height: 24),
-                      const _StatsTrioRow(),
+                      _StatsTrioRow(allTasks: allTasks),
                       const SizedBox(height: 24),
                       WeeklyInsightsCard(allTasks: allTasks),
                     ],
@@ -1222,7 +1261,7 @@ class _TasksListView extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const _StatsTrioRow(),
+                      _StatsTrioRow(allTasks: allTasks),
                       const SizedBox(height: 24),
                       WeeklyInsightsCard(
                         allTasks: allTasks,

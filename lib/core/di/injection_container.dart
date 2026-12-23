@@ -9,6 +9,10 @@ import '../../features/auth/data/datasources/auth_local_datasource.dart';
 import '../../features/auth/data/repositories/auth_repository_impl.dart';
 import '../../features/auth/domain/repositories/auth_repository.dart';
 import '../../features/auth/presentation/cubit/auth_cubit.dart';
+import '../../features/focus/data/repositories/focus_repository_impl.dart';
+import '../../features/focus/domain/repositories/focus_repository.dart';
+import '../../features/focus/presentation/cubit/focus_cubit.dart';
+import '../../features/focus/presentation/themes/theme_registry.dart';
 import '../../features/tasks/data/datasources/task_local_datasource.dart';
 import '../../features/tasks/data/datasources/task_remote_datasource.dart';
 import '../../features/tasks/data/repositories/task_repository_impl.dart';
@@ -25,7 +29,9 @@ import '../services/backup_service.dart';
 import '../services/home_widget_service.dart';
 import '../services/notification_service.dart';
 import '../sync/sync_service.dart';
+import '../sync/synced_row_engine.dart';
 import '../theme/theme_cubit.dart';
+import '../time/clock.dart';
 
 /// Global [GetIt] service locator instance.
 final sl = GetIt.instance;
@@ -47,7 +53,22 @@ Future<void> initDependencies() async {
   sl.registerLazySingleton<FlutterSecureStorage>(
     () => const FlutterSecureStorage(),
   );
+  sl.registerLazySingleton<Clock>(() => const SystemClock());
   sl.registerLazySingleton<LocalDatabase>(() => LocalDatabase());
+  sl.registerLazySingleton<SyncedRowEngine>(
+    () => SyncedRowEngine(sl<LocalDatabase>()),
+  );
+  sl.registerLazySingleton<ThemeRegistry>(() => ThemeRegistry.instance);
+  sl.registerLazySingleton<FocusRepository>(
+    () => FocusRepositoryImpl(
+      database: sl<LocalDatabase>(),
+      syncEngine: sl<SyncedRowEngine>(),
+      clock: sl<Clock>(),
+    ),
+  );
+  sl.registerLazySingleton<FocusCubit>(
+    () => FocusCubit(repository: sl<FocusRepository>(), clock: sl<Clock>()),
+  );
   sl.registerLazySingleton<NetworkInfo>(() => ConnectivityNetworkInfo());
   sl.registerLazySingleton<NotificationService>(() => NotificationService());
   sl.registerLazySingleton<HomeWidgetService>(

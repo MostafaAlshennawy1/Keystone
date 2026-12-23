@@ -11,6 +11,8 @@ import 'package:syncpulse/features/auth/presentation/cubit/auth_cubit.dart';
 import 'package:syncpulse/features/auth/presentation/cubit/auth_state.dart';
 import 'package:syncpulse/features/auth/presentation/pages/login_page.dart';
 import 'package:syncpulse/features/auth/presentation/pages/splash_page.dart';
+import 'package:syncpulse/features/focus/presentation/cubit/focus_cubit.dart';
+import 'package:syncpulse/features/focus/presentation/cubit/focus_state.dart';
 import 'package:syncpulse/features/tasks/presentation/cubit/sync_cubit.dart';
 import 'package:syncpulse/features/tasks/presentation/cubit/sync_state.dart';
 import 'package:syncpulse/features/tasks/presentation/cubit/tasks_cubit.dart';
@@ -23,10 +25,13 @@ class MockTasksCubit extends MockCubit<TasksState> implements TasksCubit {}
 
 class MockSyncCubit extends MockCubit<SyncState> implements SyncCubit {}
 
+class MockFocusCubit extends MockCubit<FocusState> implements FocusCubit {}
+
 void main() {
   late MockAuthCubit mockAuthCubit;
   late MockTasksCubit mockTasksCubit;
   late MockSyncCubit mockSyncCubit;
+  late MockFocusCubit mockFocusCubit;
   late StreamController<AuthState> authStateController;
   late AppRouter appRouter;
 
@@ -34,6 +39,7 @@ void main() {
     mockAuthCubit = MockAuthCubit();
     mockTasksCubit = MockTasksCubit();
     mockSyncCubit = MockSyncCubit();
+    mockFocusCubit = MockFocusCubit();
     authStateController = StreamController<AuthState>.broadcast();
 
     when(() => mockAuthCubit.state).thenReturn(const AuthInitial());
@@ -53,6 +59,11 @@ void main() {
       () => mockSyncCubit.stream,
     ).thenAnswer((_) => const Stream<SyncState>.empty());
 
+    when(() => mockFocusCubit.state).thenReturn(const FocusIdle());
+    when(
+      () => mockFocusCubit.stream,
+    ).thenAnswer((_) => const Stream<FocusState>.empty());
+
     appRouter = AppRouter(authCubit: mockAuthCubit);
   });
 
@@ -67,6 +78,7 @@ void main() {
         BlocProvider<AuthCubit>.value(value: mockAuthCubit),
         BlocProvider<TasksCubit>.value(value: mockTasksCubit),
         BlocProvider<SyncCubit>.value(value: mockSyncCubit),
+        BlocProvider<FocusCubit>.value(value: mockFocusCubit),
       ],
       child: MaterialApp.router(
         theme: AppTheme.lightTheme,
