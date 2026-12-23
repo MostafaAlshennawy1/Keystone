@@ -23,4 +23,4 @@ if [ -n "${SUPABASE_ANON_KEY:-}" ]; then
 fi
 
 echo "Building Flutter Web (release)..."
-flutter build web --release "${DART_DEFINES[@]}"
+flutter build web --release --no-source-maps --no-wasm-dry-run "${DART_DEFINES[@]}"

@@ -217,19 +217,15 @@ class TaskCard extends StatelessWidget {
                 left: 0,
                 top: 12,
                 bottom: 12,
-                width: 4,
-                child: Container(
+                width: 3,
+                child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: priorityColor.withValues(alpha: task.isCompleted ? 0.65 : 1.0),
+                    color: priorityColor.withValues(
+                      alpha: task.isCompleted ? 0.45 : 0.95,
+                    ),
                     borderRadius: const BorderRadius.horizontal(
                       right: Radius.circular(4),
                     ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: priorityColor.withValues(alpha: 0.48 * (task.isCompleted ? 0.65 : 1.0)),
-                        blurRadius: 8,
-                      ),
-                    ],
                   ),
                 ),
               ),
