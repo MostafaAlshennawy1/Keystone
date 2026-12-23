@@ -7,6 +7,7 @@ import '../../features/auth/presentation/cubit/auth_cubit.dart';
 import '../../features/auth/presentation/cubit/auth_state.dart';
 import '../../features/auth/presentation/pages/login_page.dart';
 import '../../features/auth/presentation/pages/splash_page.dart';
+import '../../features/focus/presentation/pages/focus_screen_page.dart';
 import '../../features/tasks/presentation/pages/task_detail_page.dart';
 import '../../features/tasks/presentation/pages/tasks_home_page.dart';
 
@@ -15,6 +16,7 @@ abstract final class AppRoutes {
   static const String splash = '/splash';
   static const String login = '/login';
   static const String home = '/';
+  static const String focus = '/focus';
   static const String taskDetailsPattern = '/tasks/:id';
 
   static String taskDetails(String id) => '/tasks/$id';
@@ -63,6 +65,10 @@ class AppRouter {
         GoRoute(
           path: AppRoutes.home,
           builder: (context, state) => const TasksHomePage(),
+        ),
+        GoRoute(
+          path: AppRoutes.focus,
+          builder: (context, state) => const FocusScreenPage(),
         ),
         GoRoute(
           path: AppRoutes.taskDetailsPattern,

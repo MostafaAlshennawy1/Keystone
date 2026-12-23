@@ -12,6 +12,7 @@ import 'core/theme/app_theme.dart';
 import 'core/theme/theme_cubit.dart';
 import 'features/auth/presentation/cubit/auth_cubit.dart';
 import 'features/auth/presentation/cubit/auth_state.dart';
+import 'features/focus/presentation/cubit/focus_cubit.dart';
 import 'features/tasks/presentation/cubit/sync_cubit.dart';
 import 'features/tasks/presentation/cubit/tasks_cubit.dart';
 
@@ -92,6 +93,9 @@ class KeystoneApp extends StatelessWidget {
             }
             return cubit;
           },
+        ),
+        BlocProvider<FocusCubit>.value(
+          value: sl<FocusCubit>()..load(),
         ),
         BlocProvider<SyncCubit>(
           create: (_) {
