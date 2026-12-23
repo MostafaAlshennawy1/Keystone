@@ -1,7 +1,9 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../features/auth/presentation/cubit/auth_cubit.dart';
 import '../../features/auth/presentation/cubit/auth_state.dart';
@@ -75,7 +77,18 @@ class AppRouter {
         ),
         GoRoute(
           path: AppRoutes.focus,
-          builder: (context, state) => const FocusScreenPage(),
+          builder: (context, state) => FocusScreenPage(
+            onWakelockChanged: (enabled) async {
+              if (kIsWeb) return;
+              try {
+                if (enabled) {
+                  await WakelockPlus.enable();
+                } else {
+                  await WakelockPlus.disable();
+                }
+              } catch (_) {}
+            },
+          ),
         ),
         GoRoute(
           path: AppRoutes.unlocks,
