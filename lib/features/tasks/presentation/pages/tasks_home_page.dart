@@ -1779,16 +1779,22 @@ class _AccountSyncBottomSheet extends StatelessWidget {
                       height: 46,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: const Color(0xFFF2EFE9),
+                        color: isDark
+                            ? const Color(0xFFF2EFE9)
+                            : const Color(0xFF171614),
                         border: Border.all(
-                          color: Colors.black.withValues(alpha: 0.12),
+                          color: isDark
+                              ? Colors.white.withValues(alpha: 0.12)
+                              : Colors.black.withValues(alpha: 0.12),
                         ),
                       ),
                       child: Center(
                         child: Text(
                           email.isNotEmpty ? email[0].toUpperCase() : 'K',
                           style: theme.textTheme.titleMedium?.copyWith(
-                            color: const Color(0xFF0D0D0E),
+                            color: isDark
+                                ? const Color(0xFF0D0D0E)
+                                : const Color(0xFFF6F3EE),
                             fontWeight: FontWeight.w800,
                           ),
                         ),
@@ -1814,6 +1820,14 @@ class _AccountSyncBottomSheet extends StatelessWidget {
                             ),
                           ),
                         ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Close',
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: Icon(
+                        Icons.close_rounded,
+                        color: colorScheme.onSurfaceVariant,
                       ),
                     ),
                   ],
