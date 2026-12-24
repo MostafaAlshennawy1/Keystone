@@ -13,21 +13,28 @@ import '../../features/focus/data/repositories/focus_repository_impl.dart';
 import '../../features/focus/domain/repositories/focus_repository.dart';
 import '../../features/focus/presentation/cubit/focus_cubit.dart';
 import '../../features/focus/presentation/themes/theme_registry.dart';
+import '../../features/plan/data/daily_plan_repository.dart';
+import '../../features/plan/presentation/cubit/daily_plan_cubit.dart';
+import '../../features/progress/data/daily_stats_calculator.dart';
 import '../../features/tasks/data/datasources/task_local_datasource.dart';
 import '../../features/tasks/data/datasources/task_remote_datasource.dart';
 import '../../features/tasks/data/repositories/task_repository_impl.dart';
 import '../../features/tasks/domain/repositories/task_repository.dart';
 import '../../features/tasks/presentation/cubit/sync_cubit.dart';
 import '../../features/tasks/presentation/cubit/tasks_cubit.dart';
+import '../../features/unlocks/data/unlocks_repository.dart';
+import '../../features/unlocks/presentation/cubit/unlocks_cubit.dart';
 import '../database/local_database.dart';
 import '../network/dio_client.dart';
 import '../network/network_info.dart';
 import '../network/token_storage.dart';
 import '../routing/app_router.dart';
 import '../services/auth_deep_link_service.dart';
+import '../services/backup_coordinator.dart';
 import '../services/backup_service.dart';
 import '../services/home_widget_service.dart';
 import '../services/notification_service.dart';
+import '../sync/companion_table_sync_service.dart';
 import '../sync/sync_service.dart';
 import '../sync/synced_row_engine.dart';
 import '../theme/theme_cubit.dart';
@@ -69,12 +76,59 @@ Future<void> initDependencies() async {
   sl.registerLazySingleton<FocusCubit>(
     () => FocusCubit(repository: sl<FocusRepository>(), clock: sl<Clock>()),
   );
+  sl.registerLazySingleton<DailyPlanRepository>(
+    () => DailyPlanRepository(
+      localDatabase: sl<LocalDatabase>(),
+      syncedRowEngine: sl<SyncedRowEngine>(),
+      clock: sl<Clock>(),
+    ),
+  );
+  sl.registerLazySingleton<DailyPlanCubit>(
+    () => DailyPlanCubit(
+      repository: sl<DailyPlanRepository>(),
+      clock: sl<Clock>(),
+    ),
+  );
+  sl.registerLazySingleton<DailyStatsCalculator>(
+    () => DailyStatsCalculator(
+      database: sl<LocalDatabase>(),
+      clock: sl<Clock>(),
+    ),
+  );
+  sl.registerLazySingleton<UnlocksRepository>(
+    () => UnlocksRepository(
+      database: sl<LocalDatabase>(),
+      syncEngine: sl<SyncedRowEngine>(),
+      clock: sl<Clock>(),
+    ),
+  );
+  sl.registerLazySingleton<UnlocksCubit>(
+    () => UnlocksCubit(
+      unlocksRepository: sl<UnlocksRepository>(),
+      statsCalculator: sl<DailyStatsCalculator>(),
+      clock: sl<Clock>(),
+    ),
+  );
   sl.registerLazySingleton<NetworkInfo>(() => ConnectivityNetworkInfo());
   sl.registerLazySingleton<NotificationService>(() => NotificationService());
   sl.registerLazySingleton<HomeWidgetService>(
     () => HomeWidgetService(localDatabase: sl<LocalDatabase>()),
   );
   sl.registerLazySingleton<BackupService>(() => const BackupService());
+  sl.registerLazySingleton<BackupCoordinator>(
+    () => BackupCoordinator(
+      localDatabase: sl<LocalDatabase>(),
+      upsertRows: (txn, tableName, primaryKey, versionColumn, rows) {
+        final table = SyncedTable.byName(tableName);
+        if (table == null) return Future<int>.value(0);
+        return sl<SyncedRowEngine>().upsertBatchInTransaction(
+          txn,
+          table,
+          rows,
+        );
+      },
+    ),
+  );
   sl.registerFactory<ThemeCubit>(
     () => ThemeCubit(localDatabase: sl<LocalDatabase>()),
   );
@@ -141,6 +195,20 @@ Future<void> initDependencies() async {
   );
 
   // Synchronization engine
+  sl.registerLazySingleton<CompanionTableSyncService>(
+    () => CompanionTableSyncService(
+      dio: sl<Dio>(),
+      localDatabase: sl<LocalDatabase>(),
+      syncEngine: sl<SyncedRowEngine>(),
+      getUserId: () => sl<AuthLocalDataSource>().getUserId(),
+      isCodeforcesEnabled: () async {
+        final val = await sl<LocalDatabase>().getSetting(
+          'module.codeforces.enabled',
+        );
+        return val == 'true';
+      },
+    ),
+  );
   sl.registerLazySingleton<SyncService>(
     () => SyncService(
       localDataSource: sl<TaskLocalDataSource>(),
@@ -165,6 +233,7 @@ Future<void> initDependencies() async {
   sl.registerFactory<SyncCubit>(
     () => SyncCubit(
       syncService: sl<SyncService>(),
+      companionSyncService: sl<CompanionTableSyncService>(),
       networkInfo: sl<NetworkInfo>(),
       checkAuthenticated: () async {
         final t = await sl<TokenStorage>().getAccessToken();

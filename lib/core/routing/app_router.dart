@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
@@ -9,13 +10,16 @@ import '../../features/auth/presentation/cubit/auth_cubit.dart';
 import '../../features/auth/presentation/cubit/auth_state.dart';
 import '../../features/auth/presentation/pages/login_page.dart';
 import '../../features/auth/presentation/pages/splash_page.dart';
+import '../../features/focus/presentation/focus_launch_args.dart';
 import '../../features/focus/presentation/pages/focus_screen_page.dart';
 import '../../features/onboarding/presentation/pages/onboarding_page.dart';
-import '../../features/progress/domain/progress_rules.dart';
 import '../../features/tasks/presentation/pages/task_detail_page.dart';
 import '../../features/tasks/presentation/pages/tasks_home_page.dart';
+import '../../features/unlocks/presentation/cubit/unlocks_cubit.dart';
+import '../../features/unlocks/presentation/cubit/unlocks_state.dart';
 import '../../features/unlocks/presentation/pages/unlocks_page.dart';
 import '../../modules/codeforces/presentation/pages/codeforces_page.dart';
+import '../di/injection_container.dart';
 
 /// Route path constants.
 abstract final class AppRoutes {
@@ -77,31 +81,63 @@ class AppRouter {
         ),
         GoRoute(
           path: AppRoutes.focus,
-          builder: (context, state) => FocusScreenPage(
-            onWakelockChanged: (enabled) async {
-              if (kIsWeb) return;
-              try {
-                if (enabled) {
-                  await WakelockPlus.enable();
-                } else {
-                  await WakelockPlus.disable();
-                }
-              } catch (_) {}
-            },
-          ),
+          builder: (context, state) {
+            final launchArgs = state.extra is FocusLaunchArgs
+                ? state.extra! as FocusLaunchArgs
+                : null;
+            UnlocksCubit? unlocksCubit;
+            try {
+              unlocksCubit = context.read<UnlocksCubit>();
+            } catch (_) {
+              if (sl.isRegistered<UnlocksCubit>()) {
+                unlocksCubit = sl<UnlocksCubit>();
+              }
+            }
+            final activeUnlocks = unlocksCubit != null &&
+                    unlocksCubit.state is UnlocksLoaded
+                ? (unlocksCubit.state as UnlocksLoaded).activeUnlockIds
+                : const <String>{};
+            return FocusScreenPage(
+              launchArgs: launchArgs,
+              taskTitle: launchArgs?.taskTitle,
+              unlockedIds: activeUnlocks,
+              onWakelockChanged: (enabled) async {
+                if (kIsWeb) return;
+                try {
+                  if (enabled) {
+                    await WakelockPlus.enable();
+                  } else {
+                    await WakelockPlus.disable();
+                  }
+                } catch (_) {}
+              },
+            );
+          },
         ),
         GoRoute(
           path: AppRoutes.unlocks,
           builder: (context, state) {
-            final summary = state.extra is ProgressSummary
-                ? state.extra! as ProgressSummary
-                : null;
-            return UnlocksPage(
-              availablePoints: summary?.totalPoints ?? 0,
-              lifetimePoints: summary?.totalPoints ?? 0,
-              currentRating: summary?.currentRating ?? 800,
-              tierName: summary?.tierName ?? 'Newbie',
-              activeUnlockIds: const <String>{},
+            UnlocksCubit? unlocksCubit;
+            try {
+              unlocksCubit = context.read<UnlocksCubit>();
+            } catch (_) {
+              if (sl.isRegistered<UnlocksCubit>()) {
+                unlocksCubit = sl<UnlocksCubit>();
+              }
+            }
+            if (unlocksCubit != null) {
+              unawaited(unlocksCubit.load());
+              return BlocProvider<UnlocksCubit>.value(
+                value: unlocksCubit,
+                child: UnlocksPage.connected(),
+              );
+            }
+            return const UnlocksPage(
+              availablePoints: 0,
+              lifetimePoints: 0,
+              currentRating: 800,
+              tierName: 'Newbie',
+              activeUnlockIds: <String>{},
             );
           },
         ),

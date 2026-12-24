@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../domain/entities/task_entity.dart';
+import '../../domain/task_due_time.dart';
 
 /// Displays a flat, hairline task row matching the Keystone preview design
 /// with balanced hover framing around the checkbox and mono `P1`/`P2`/`P3` tag.
@@ -130,7 +131,21 @@ class TaskCard extends StatelessWidget {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 12),
+                    if (hasExplicitTime(task.dueDate)) ...[
+                      const SizedBox(width: 10),
+                      Text(
+                        formatDueTime(task.dueDate!),
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontFamily: 'monospace',
+                          fontWeight: FontWeight.w400,
+                          letterSpacing: 0.2,
+                          color: dimColor,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                    const SizedBox(width: 10),
                     Text(
                       priorityCode(task.priority),
                       style: TextStyle(

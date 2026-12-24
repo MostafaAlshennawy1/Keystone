@@ -15,7 +15,12 @@ class BackupPayloadV3 {
     required this.tasks,
     this.focusSessions = const [],
     this.proofEvents = const [],
+    this.dailyPlan = const [],
+    this.dailyStats = const [],
+    this.streakFreezes = const [],
     this.unlocks = const [],
+    this.cfProblems = const [],
+    this.cfSubmissions = const [],
   });
 
   final String kind;
@@ -24,7 +29,12 @@ class BackupPayloadV3 {
   final List<TaskModel> tasks;
   final List<Map<String, dynamic>> focusSessions;
   final List<Map<String, dynamic>> proofEvents;
+  final List<Map<String, dynamic>> dailyPlan;
+  final List<Map<String, dynamic>> dailyStats;
+  final List<Map<String, dynamic>> streakFreezes;
   final List<Map<String, dynamic>> unlocks;
+  final List<Map<String, dynamic>> cfProblems;
+  final List<Map<String, dynamic>> cfSubmissions;
 }
 
 /// Service for exporting, parsing, and merging Keystone v3 backups
@@ -40,7 +50,12 @@ class BackupV3Service {
     required List<TaskEntity> tasks,
     List<Map<String, dynamic>> focusSessions = const [],
     List<Map<String, dynamic>> proofEvents = const [],
+    List<Map<String, dynamic>> dailyPlan = const [],
+    List<Map<String, dynamic>> dailyStats = const [],
+    List<Map<String, dynamic>> streakFreezes = const [],
     List<Map<String, dynamic>> unlocks = const [],
+    List<Map<String, dynamic>> cfProblems = const [],
+    List<Map<String, dynamic>> cfSubmissions = const [],
     DateTime? exportedAt,
   }) {
     final serializedTasks = tasks
@@ -55,7 +70,12 @@ class BackupV3Service {
       'tasks': serializedTasks,
       'focus_sessions': focusSessions,
       'proof_events': proofEvents,
+      'daily_plan': dailyPlan,
+      'daily_stats': dailyStats,
+      'streak_freezes': streakFreezes,
       'unlocks': unlocks,
+      'cf_problems': cfProblems,
+      'cf_submissions': cfSubmissions,
     };
 
     return const JsonEncoder.withIndent('  ').convert(payload);
@@ -102,7 +122,12 @@ class BackupV3Service {
         tasks: _parseTaskList(decoded['tasks'] as List<dynamic>),
         focusSessions: _parseMapList(decoded['focus_sessions']),
         proofEvents: _parseMapList(decoded['proof_events']),
+        dailyPlan: _parseMapList(decoded['daily_plan']),
+        dailyStats: _parseMapList(decoded['daily_stats']),
+        streakFreezes: _parseMapList(decoded['streak_freezes']),
         unlocks: _parseMapList(decoded['unlocks']),
+        cfProblems: _parseMapList(decoded['cf_problems']),
+        cfSubmissions: _parseMapList(decoded['cf_submissions']),
       );
     }
 

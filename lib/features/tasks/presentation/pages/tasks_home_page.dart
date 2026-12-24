@@ -10,7 +10,10 @@ import 'package:intl/intl.dart';
 import '../../../../core/database/local_database.dart';
 import '../../../../core/di/injection_container.dart';
 import '../../../../core/routing/app_router.dart';
+import '../../../../core/services/backup_coordinator.dart';
+import '../../../../core/services/backup_file_io.dart';
 import '../../../../core/services/backup_service.dart';
+import '../../../../core/services/backup_v3_service.dart';
 import '../../../../core/sync/sync_service.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/liquid_glass.dart';
@@ -20,14 +23,20 @@ import '../../../auth/presentation/cubit/auth_state.dart';
 import '../../../focus/presentation/cubit/focus_cubit.dart';
 import '../../../focus/presentation/cubit/focus_state.dart';
 import '../../../focus/presentation/widgets/focus_running_bar.dart';
+import '../../../plan/presentation/cubit/daily_plan_cubit.dart';
+import '../../../plan/presentation/widgets/daily_plan_section.dart';
 import '../../../progress/domain/progress_rules.dart';
 import '../../../settings/presentation/widgets/optional_modules_sheet.dart';
+import '../../../unlocks/presentation/cubit/unlocks_cubit.dart';
+import '../../../unlocks/presentation/cubit/unlocks_state.dart';
 import '../../domain/entities/task_entity.dart';
 import '../cubit/sync_cubit.dart';
 import '../cubit/sync_state.dart';
 import '../cubit/tasks_cubit.dart';
 import '../cubit/tasks_state.dart';
+import '../widgets/backup_restore_sheet.dart';
 import '../widgets/sync_status_banner.dart';
+import '../widgets/sync_summary_sheet.dart';
 import '../widgets/task_card.dart';
 import '../widgets/task_form_bottom_sheet.dart';
 import '../widgets/weekly_insights_card.dart';
@@ -382,29 +391,7 @@ class _FloatingGlassHeader extends StatelessWidget {
                   borderRadius: BorderRadius.circular(999),
                   hoverColor: boneColor.withValues(alpha: 0.06),
                   onTap: () {
-                    final tasksState = context.read<TasksCubit>().state;
-                    final tasks = tasksState is TasksLoaded
-                        ? tasksState.allTasks
-                        : const <TaskEntity>[];
-                    final now = DateTime.now();
-                    String fmtDay(DateTime d) =>
-                        '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
-                    final tasksByDay = <String, int>{};
-                    for (final task in tasks) {
-                      if (!task.isCompleted || task.isDeleted) continue;
-                      final key = fmtDay(
-                        (task.completedAt ?? task.updatedAt).toLocal(),
-                      );
-                      tasksByDay[key] = (tasksByDay[key] ?? 0) + 1;
-                    }
-                    final summary = ProgressRules.compute(
-                      today: fmtDay(now),
-                      activities: [
-                        for (final e in tasksByDay.entries)
-                          DailyActivityInput(day: e.key, tasksDone: e.value),
-                      ],
-                    );
-                    context.push(AppRoutes.unlocks, extra: summary);
+                    context.push(AppRoutes.unlocks);
                   },
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
@@ -501,99 +488,122 @@ class _KpiProgressHeroCard extends StatelessWidget {
         isDark ? const Color(0xFF232326) : const Color(0xFFDDD7CC);
     const emberColor = Color(0xFFE05A2B);
 
-    // Phase 2/4 will wire real focus minutes; currently 0h 00m / 5h (0%).
-    const focusProgress = 0.0;
-    const focusPercent = 0;
+    const dailyGoalMinutes = 300; // 5h daily goal
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'FOCUSED TODAY',
-                    style: TextStyle(
-                      fontSize: 12,
-                      letterSpacing: 1.92,
-                      fontWeight: FontWeight.w500,
-                      color: mutedColor,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.baseline,
-                    textBaseline: TextBaseline.alphabetic,
-                    children: [
-                      Text(
-                        '0h 00m',
-                        style: TextStyle(
-                          fontSize: 36,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.9,
-                          height: 1.05,
-                          color: boneColor,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
+    Widget buildHero(int focusedMinutes) {
+      final hours = focusedMinutes ~/ 60;
+      final mins = focusedMinutes % 60;
+      final formattedTime = '${hours}h ${mins.toString().padLeft(2, '0')}m';
+      final focusProgress = (focusedMinutes / dailyGoalMinutes).clamp(0.0, 1.0);
+      final focusPercent = (focusProgress * 100).round();
+
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'FOCUSED TODAY',
+                      style: TextStyle(
+                        fontSize: 12,
+                        letterSpacing: 1.92,
+                        fontWeight: FontWeight.w500,
+                        color: mutedColor,
                       ),
-                      const SizedBox(width: 8),
-                      Text(
-                        '/ 5h',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w500,
-                          color: mutedColor,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            SizedBox(
-              width: 48,
-              height: 48,
-              child: CustomPaint(
-                painter: _ProgressRingPainter(
-                  progress: focusProgress,
-                  trackColor: trackColor,
-                  progressColor: emberColor,
-                  accentColor: emberColor,
-                ),
-                child: Center(
-                  child: Text(
-                    '$focusPercent%',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: mutedColor,
-                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
-                  ),
+                    const SizedBox(height: 4),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.baseline,
+                      textBaseline: TextBaseline.alphabetic,
+                      children: [
+                        Text(
+                          formattedTime,
+                          style: TextStyle(
+                            fontSize: 36,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.9,
+                            height: 1.05,
+                            color: boneColor,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          '/ 5h',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w500,
+                            color: mutedColor,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(999),
-          child: SizedBox(
-            height: 4,
-            child: LinearProgressIndicator(
-              value: focusProgress,
-              backgroundColor: trackColor,
-              valueColor: const AlwaysStoppedAnimation<Color>(emberColor),
+              SizedBox(
+                width: 48,
+                height: 48,
+                child: CustomPaint(
+                  painter: _ProgressRingPainter(
+                    progress: focusProgress,
+                    trackColor: trackColor,
+                    progressColor: emberColor,
+                    accentColor: emberColor,
+                  ),
+                  child: Center(
+                    child: Text(
+                      '$focusPercent%',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: mutedColor,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: SizedBox(
+              height: 4,
+              child: LinearProgressIndicator(
+                value: focusProgress,
+                backgroundColor: trackColor,
+                valueColor: const AlwaysStoppedAnimation<Color>(emberColor),
+              ),
             ),
           ),
-        ),
-      ],
+        ],
+      );
+    }
+
+    FocusCubit? focusCubit;
+    try {
+      focusCubit = context.read<FocusCubit>();
+    } catch (_) {
+      focusCubit = null;
+    }
+    if (focusCubit == null) {
+      return buildHero(0);
+    }
+
+    return BlocBuilder<FocusCubit, FocusState>(
+      builder: (context, state) {
+        final mins = state.todayFocusedSeconds ~/ 60;
+        return buildHero(mins);
+      },
     );
   }
 }
@@ -672,6 +682,9 @@ class _StartBlockButton extends StatelessWidget {
           );
         }
 
+        final selectedMinutes =
+            state is FocusIdle ? state.selectedMinutes : 50;
+
         return SizedBox(
           width: double.infinity,
           child: Material(
@@ -679,19 +692,13 @@ class _StartBlockButton extends StatelessWidget {
             borderRadius: BorderRadius.circular(16),
             child: InkWell(
               borderRadius: BorderRadius.circular(16),
-              onTap: () async {
-                final cubit = context.read<FocusCubit>();
-                await cubit.startBlock();
-                if (context.mounted) {
-                  await context.push(AppRoutes.focus);
-                }
-              },
-              child: const Padding(
-                padding: EdgeInsets.symmetric(vertical: 14),
+              onTap: () => context.push(AppRoutes.focus),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 14),
                 child: Center(
                   child: Text(
-                    'Start block 1 · 50m',
-                    style: TextStyle(
+                    'Start focus · ${selectedMinutes}m',
+                    style: const TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
                       letterSpacing: 0.35,
@@ -956,30 +963,6 @@ class _StatsTrioRow extends StatelessWidget {
 
   final List<TaskEntity> allTasks;
 
-  ProgressSummary _computeSummary() {
-    final now = DateTime.now();
-    String fmtDay(DateTime d) =>
-        '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
-
-    final tasksByDay = <String, int>{};
-    for (final task in allTasks) {
-      if (!task.isCompleted || task.isDeleted) continue;
-      final local = (task.completedAt ?? task.updatedAt).toLocal();
-      final key = fmtDay(local);
-      tasksByDay[key] = (tasksByDay[key] ?? 0) + 1;
-    }
-
-    final activities = [
-      for (final entry in tasksByDay.entries)
-        DailyActivityInput(day: entry.key, tasksDone: entry.value),
-    ];
-
-    return ProgressRules.compute(
-      today: fmtDay(now),
-      activities: activities,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -990,8 +973,6 @@ class _StatsTrioRow extends StatelessWidget {
         isDark ? const Color(0xFF8E8C88) : const Color(0xFF6B6760);
     final boneColor =
         isDark ? const Color(0xFFF2EFE9) : const Color(0xFF171614);
-    final summary = _computeSummary();
-
     Widget statCell(String label, String value, {String? unit}) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1035,12 +1016,56 @@ class _StatsTrioRow extends StatelessWidget {
       );
     }
 
-    return Container(
-      padding: const EdgeInsets.only(top: 14),
-      decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: dividerColor, width: 1)),
-      ),
-      child: Row(
+    ProgressSummary computeFallbackSummary() {
+      final now = DateTime.now();
+      String fmtDay(DateTime d) =>
+          '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+      final tasksByDay = <String, int>{};
+      for (final task in allTasks) {
+        if (!task.isCompleted || task.isDeleted) continue;
+        final local = (task.completedAt ?? task.updatedAt).toLocal();
+        final key = fmtDay(local);
+        tasksByDay[key] = (tasksByDay[key] ?? 0) + 1;
+      }
+
+      return ProgressRules.compute(
+        today: fmtDay(now),
+        activities: [
+          for (final entry in tasksByDay.entries)
+            DailyActivityInput(day: entry.key, tasksDone: entry.value),
+        ],
+      );
+    }
+
+    UnlocksCubit? unlocksCubit;
+    try {
+      unlocksCubit = context.read<UnlocksCubit>();
+    } catch (_) {
+      unlocksCubit = null;
+    }
+
+    final Widget content;
+    if (unlocksCubit != null) {
+      content = BlocBuilder<UnlocksCubit, UnlocksState>(
+        builder: (context, unlocksState) {
+          final summary = unlocksState is UnlocksLoaded
+              ? unlocksState.summary
+              : computeFallbackSummary();
+          return Row(
+            children: [
+              Expanded(
+                child: statCell('STREAK', '${summary.currentStreak}', unit: 'd'),
+              ),
+              Expanded(child: statCell('POINTS', '${summary.totalPoints}')),
+              Expanded(child: statCell('RATING', '${summary.currentRating}')),
+            ],
+          );
+        },
+      );
+    } else {
+      final summary = computeFallbackSummary();
+      content = Row(
         children: [
           Expanded(
             child: statCell('STREAK', '${summary.currentStreak}', unit: 'd'),
@@ -1048,7 +1073,15 @@ class _StatsTrioRow extends StatelessWidget {
           Expanded(child: statCell('POINTS', '${summary.totalPoints}')),
           Expanded(child: statCell('RATING', '${summary.currentRating}')),
         ],
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.only(top: 14),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: dividerColor, width: 1)),
       ),
+      child: content,
     );
   }
 }
@@ -1095,6 +1128,25 @@ class _TasksListView extends StatelessWidget {
   final ValueChanged<TaskCategory?> onSelectCategory;
   final VoidCallback onClearSearch;
   final ValueChanged<TaskEntity> onDeleteTask;
+
+  Widget _buildPlanSection(BuildContext context, List<TaskEntity> allTasks) {
+    DailyPlanCubit? planCubit;
+    try {
+      planCubit = context.read<DailyPlanCubit>();
+    } catch (_) {
+      planCubit = null;
+    }
+    if (planCubit == null) {
+      return _PlanSection(allTasks: allTasks);
+    }
+    return DailyPlanSection(
+      allTasks: allTasks,
+      onToggleTaskComplete: (taskId) {
+        context.read<TasksCubit>().toggleComplete(taskId);
+      },
+      onOpenTask: (taskId) => context.push(AppRoutes.taskDetails(taskId)),
+    );
+  }
 
   Widget _buildTasksHeader(BuildContext context, int totalCount) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -1221,7 +1273,7 @@ class _TasksListView extends StatelessWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              _PlanSection(allTasks: allTasks),
+                              _buildPlanSection(context, allTasks),
                               const SizedBox(height: 24),
                               _buildTasksHeader(context, totalCount),
                               const SizedBox(height: 4),
@@ -1289,7 +1341,7 @@ class _TasksListView extends StatelessWidget {
                       const SizedBox(height: 24),
                       const _StartBlockButton(),
                       const SizedBox(height: 24),
-                      _PlanSection(allTasks: allTasks),
+                      _buildPlanSection(context, allTasks),
                       const SizedBox(height: 24),
                       _buildTasksHeader(context, totalCount),
                       const SizedBox(height: 4),
@@ -1500,26 +1552,6 @@ class _AccountSyncBottomSheet extends StatelessWidget {
 
     Navigator.of(context).pop();
     await authCubit.logout();
-  }
-
-  Future<void> _handleExportJson(
-    BuildContext context,
-    List<TaskEntity> tasks,
-  ) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final navigator = Navigator.of(context);
-    final json = await backupService.exportTasksToJson(tasks);
-    await Clipboard.setData(ClipboardData(text: json));
-    if (!context.mounted) return;
-    navigator.pop();
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          behavior: SnackBarBehavior.floating,
-          content: Text('Copied ${tasks.length} tasks as JSON'),
-        ),
-      );
   }
 
   @override
@@ -1801,62 +1833,173 @@ class _AccountSyncBottomSheet extends StatelessWidget {
                 const SizedBox(height: 16),
                 Text('Backup & Restore', style: theme.textTheme.labelLarge),
                 const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: GlassPill(
-                        onTap: () {
-                          final tasksState = context.read<TasksCubit>().state;
-                          _handleExportJson(
-                            context,
-                            tasksState is TasksLoaded
-                                ? tasksState.allTasks
-                                : const <TaskEntity>[],
+                Material(
+                  color: isDark
+                      ? const Color(0xFF1A1A1D)
+                      : const Color(0xFFF3EFE8),
+                  borderRadius: BorderRadius.circular(14),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: () async {
+                      final coordinator = sl.isRegistered<BackupCoordinator>()
+                          ? sl<BackupCoordinator>()
+                          : BackupCoordinator(
+                              localDatabase: sl<LocalDatabase>(),
+                            );
+                      final tasksCubit = context.read<TasksCubit>();
+                      FocusCubit? focusCubit;
+                      DailyPlanCubit? planCubit;
+                      UnlocksCubit? unlocksCubit;
+                      try {
+                        focusCubit = context.read<FocusCubit>();
+                      } catch (_) {}
+                      try {
+                        planCubit = context.read<DailyPlanCubit>();
+                      } catch (_) {}
+                      try {
+                        unlocksCubit = context.read<UnlocksCubit>();
+                      } catch (_) {}
+
+                      await BackupRestoreSheet.show(
+                        context,
+                        onSaveBackup: () async {
+                          final json = await coordinator.exportAllToJson();
+                          final now = DateTime.now();
+                          final stamp =
+                              '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+                          return saveBackupJsonFile(
+                            fileName: 'keystone-backup-$stamp.json',
+                            content: json,
                           );
                         },
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              Icons.copy_rounded,
-                              size: 16,
-                              color: colorScheme.primary,
+                        onRestoreBackup: (replaceMode) async {
+                          final raw = await pickBackupJsonFile();
+                          if (raw == null || raw.trim().isEmpty) return null;
+                          final result = await coordinator.restoreFromJson(
+                            raw,
+                            mode: replaceMode
+                                ? ImportMode.replace
+                                : ImportMode.merge,
+                          );
+                          await tasksCubit.loadTasks();
+                          if (focusCubit != null) await focusCubit.load();
+                          if (planCubit != null &&
+                              tasksCubit.state is TasksLoaded) {
+                            await planCubit.loadForToday(
+                              (tasksCubit.state as TasksLoaded).allTasks,
+                            );
+                          }
+                          if (unlocksCubit != null) await unlocksCubit.load();
+                          return 'Restored ${result.totalRestored} items (${result.tasks} tasks, ${result.focusSessions} focus blocks, ${result.dailyPlan} plan slots, ${result.unlocks} unlocks).';
+                        },
+                      );
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.save_alt_rounded,
+                            size: 18,
+                            color: colorScheme.primary,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Save or Restore File (.json)',
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                Text(
+                                  'Tasks, focus, plan, stats, unlocks & add-ons',
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: isDark
+                                        ? const Color(0xFFA3A09B)
+                                        : colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
                             ),
-                            const SizedBox(width: 6),
-                            Text(
-                              'Export JSON',
-                              style: theme.textTheme.labelMedium?.copyWith(
+                          ),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Material(
+                  color: isDark
+                      ? const Color(0xFF1A1A1D)
+                      : const Color(0xFFF3EFE8),
+                  borderRadius: BorderRadius.circular(14),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: () async {
+                      final syncCubit = context.read<SyncCubit>();
+                      final summary = await syncCubit.loadLastSummary();
+                      if (!context.mounted) return;
+                      await SyncSummarySheet.show(
+                        context,
+                        lastSyncedLabel: summary == null
+                            ? null
+                            : DateFormat.yMMMd()
+                                .add_Hm()
+                                .format(summary.completedAt.toLocal()),
+                        summaryText: summary?.toPlainWords() ??
+                            'No sync report recorded yet.',
+                        rows: [
+                          if (summary != null)
+                            for (final o in summary.outcomes)
+                              (
+                                label: o.label,
+                                pushed: o.pushed,
+                                pulled: o.pulled,
+                                error: o.error,
+                              ),
+                        ],
+                        onSyncNow: () => syncCubit.triggerSync(),
+                      );
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.history_rounded,
+                            size: 18,
+                            color: colorScheme.primary,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'View Last Sync Summary',
+                              style: theme.textTheme.bodyMedium?.copyWith(
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
-                          ],
-                        ),
+                          ),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: GlassPill(
-                        onTap: () => Navigator.of(context).pop('import'),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              Icons.download_rounded,
-                              size: 16,
-                              color: colorScheme.primary,
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              'Import JSON',
-                              style: theme.textTheme.labelMedium?.copyWith(
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
                 const SizedBox(height: 18),
                 GlassButton(

@@ -62,6 +62,22 @@ class SyncedTable {
     hasSyncFlag: false,
   );
 
+  static const SyncedTable cfProblems = SyncedTable(
+    tableName: LocalDatabase.cfProblemsTable,
+    primaryKey: 'problem_key',
+    versionColumn: 'updated_at',
+    supportsSoftDelete: false,
+    hasSyncFlag: false,
+  );
+
+  static const SyncedTable cfSubmissions = SyncedTable(
+    tableName: LocalDatabase.cfSubmissionsTable,
+    primaryKey: 'id',
+    versionColumn: 'updated_at',
+    supportsSoftDelete: false,
+    hasSyncFlag: false,
+  );
+
   static const List<SyncedTable> all = [
     focusSessions,
     proofEvents,
@@ -69,6 +85,8 @@ class SyncedTable {
     unlocks,
     dailyStats,
     streakFreezes,
+    cfProblems,
+    cfSubmissions,
   ];
 
   static SyncedTable? byName(String tableName) {
@@ -105,15 +123,47 @@ class SyncedRowEngine {
   ) async {
     if (rows.isEmpty) return 0;
     final db = await _db.database;
-    return db.transaction((txn) async {
-      var applied = 0;
-      for (final row in rows) {
-        if (await _upsertInExecutor(txn, table, row)) {
-          applied++;
-        }
+    return db.transaction(
+      (txn) => upsertBatchInTransaction(txn, table, rows),
+    );
+  }
+
+  /// Upserts [rows] into [table] within an existing [executor]/transaction
+  /// using LWW conflict resolution.
+  ///
+  /// Returns the number of rows inserted or updated.
+  Future<int> upsertBatchInTransaction(
+    DatabaseExecutor executor,
+    SyncedTable table,
+    List<Map<String, Object?>> rows,
+  ) async {
+    if (rows.isEmpty) return 0;
+    var applied = 0;
+    for (final row in rows) {
+      if (await _upsertInExecutor(executor, table, row)) {
+        applied++;
       }
-      return applied;
-    });
+    }
+    return applied;
+  }
+
+  /// Returns rows for [table] with [SyncedTable.versionColumn] strictly greater
+  /// than [afterTimestamp] (or all rows when [afterTimestamp] is null/empty),
+  /// ordered ascending by [SyncedTable.versionColumn].
+  Future<List<Map<String, Object?>>> getRowsSince(
+    SyncedTable table,
+    String? afterTimestamp, {
+    int? limit,
+  }) async {
+    final db = await _db.database;
+    final hasCursor = afterTimestamp != null && afterTimestamp.isNotEmpty;
+    return db.query(
+      table.tableName,
+      where: hasCursor ? '${table.versionColumn} > ?' : null,
+      whereArgs: hasCursor ? [afterTimestamp] : null,
+      orderBy: '${table.versionColumn} ASC',
+      limit: limit,
+    );
   }
 
   /// Returns unsynced rows for [table] ordered ascending by [SyncedTable.versionColumn].

@@ -1,0 +1,317 @@
+import 'dart:convert';
+
+import 'package:dio/dio.dart';
+
+import '../database/local_database.dart';
+import 'sync_summary.dart';
+import 'synced_row_engine.dart';
+
+/// Synchronizes all companion SQLite tables with Supabase PostgREST using
+/// composite `(user_id, <local_pk>)` conflict keys and LWW timestamps.
+class CompanionTableSyncService {
+  CompanionTableSyncService({
+    required Dio dio,
+    required LocalDatabase localDatabase,
+    required SyncedRowEngine syncEngine,
+    required Future<String?> Function() getUserId,
+    Future<bool> Function()? isCodeforcesEnabled,
+  }) : _dio = dio,
+       _localDatabase = localDatabase,
+       _syncEngine = syncEngine,
+       _getUserId = getUserId,
+       _isCodeforcesEnabled = isCodeforcesEnabled;
+
+  static const int _pageSize = 500;
+  static const String _pushCursorPrefix = 'sync.cursor.push.';
+  static const String _pullCursorPrefix = 'sync.cursor.pull.';
+  static const String lastSummarySettingKey = 'sync.last_summary';
+
+  static const List<SyncedTable> _coreTables = [
+    SyncedTable.focusSessions,
+    SyncedTable.proofEvents,
+    SyncedTable.dailyPlan,
+    SyncedTable.unlocks,
+    SyncedTable.dailyStats,
+    SyncedTable.streakFreezes,
+  ];
+
+  static const List<SyncedTable> _codeforcesTables = [
+    SyncedTable.cfProblems,
+    SyncedTable.cfSubmissions,
+  ];
+
+  final Dio _dio;
+  final LocalDatabase _localDatabase;
+  final SyncedRowEngine _syncEngine;
+  final Future<String?> Function() _getUserId;
+  final Future<bool> Function()? _isCodeforcesEnabled;
+
+  /// Pushes and pulls all enabled companion tables for the signed-in user.
+  ///
+  /// A `401` response aborts the remaining tables immediately. Other HTTP or
+  /// network errors are isolated per table in [TableSyncOutcome.error].
+  Future<List<TableSyncOutcome>> syncAll() async {
+    final userId = await _getUserId();
+    if (userId == null || userId.isEmpty) {
+      return const [];
+    }
+
+    final tables = <SyncedTable>[..._coreTables];
+    if (_isCodeforcesEnabled != null && await _isCodeforcesEnabled()) {
+      tables.addAll(_codeforcesTables);
+    }
+
+    final outcomes = <TableSyncOutcome>[];
+    for (final table in tables) {
+      var pushed = 0;
+      var pulled = 0;
+      try {
+        pushed = await _pushTable(table, userId);
+        pulled = await _pullTable(table, userId);
+        outcomes.add(
+          TableSyncOutcome(
+            table: table.tableName,
+            label: TableSyncOutcome.labelFor(table.tableName),
+            pushed: pushed,
+            pulled: pulled,
+          ),
+        );
+      } on _AuthExpiredException {
+        outcomes.add(
+          TableSyncOutcome(
+            table: table.tableName,
+            label: TableSyncOutcome.labelFor(table.tableName),
+            pushed: pushed,
+            pulled: pulled,
+            error: 'unauthorized',
+          ),
+        );
+        break;
+      } on DioException catch (e) {
+        if (e.response?.statusCode == 401) {
+          outcomes.add(
+            TableSyncOutcome(
+              table: table.tableName,
+              label: TableSyncOutcome.labelFor(table.tableName),
+              pushed: pushed,
+              pulled: pulled,
+              error: 'unauthorized',
+            ),
+          );
+          break;
+        }
+        outcomes.add(
+          TableSyncOutcome(
+            table: table.tableName,
+            label: TableSyncOutcome.labelFor(table.tableName),
+            pushed: pushed,
+            pulled: pulled,
+            error: _formatDioError(e),
+          ),
+        );
+      } catch (e) {
+        outcomes.add(
+          TableSyncOutcome(
+            table: table.tableName,
+            label: TableSyncOutcome.labelFor(table.tableName),
+            pushed: pushed,
+            pulled: pulled,
+            error: _formatGenericError(e),
+          ),
+        );
+      }
+    }
+
+    return outcomes;
+  }
+
+  /// Persists the latest [FullSyncSummary] in `app_settings`.
+  Future<void> saveSummary(FullSyncSummary summary) async {
+    await _localDatabase.setSetting(
+      lastSummarySettingKey,
+      jsonEncode(summary.toJson()),
+    );
+  }
+
+  /// Loads the latest persisted [FullSyncSummary] from `app_settings`.
+  Future<FullSyncSummary?> loadLastSummary() async {
+    final raw = await _localDatabase.getSetting(lastSummarySettingKey);
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) {
+        return FullSyncSummary.fromJson(decoded);
+      }
+      if (decoded is Map) {
+        return FullSyncSummary.fromJson(Map<String, dynamic>.from(decoded));
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<int> _pushTable(SyncedTable table, String userId) async {
+    final pushCursorKey = '$_pushCursorPrefix${table.tableName}';
+    final rows = table.hasSyncFlag
+        ? await _syncEngine.pendingRows(table)
+        : await _syncEngine.getRowsSince(
+            table,
+            await _localDatabase.getSetting(pushCursorKey),
+          );
+
+    if (rows.isEmpty) return 0;
+
+    var pushedCount = 0;
+    for (var i = 0; i < rows.length; i += _pageSize) {
+      final end = (i + _pageSize < rows.length) ? i + _pageSize : rows.length;
+      final chunk = rows.sublist(i, end);
+
+      final payload = chunk.map((row) {
+        final copy = Map<String, Object?>.from(row);
+        copy.remove('is_synced');
+        copy['user_id'] = userId;
+        return copy;
+      }).toList();
+
+      final response = await _dio.post<Object?>(
+        '/rest/v1/${table.tableName}',
+        queryParameters: {'on_conflict': 'user_id,${table.primaryKey}'},
+        data: payload,
+        options: Options(
+          headers: const {
+            'Prefer': 'resolution=merge-duplicates,return=minimal',
+          },
+          validateStatus: (status) => status != null && status < 500,
+        ),
+      );
+
+      final statusCode = response.statusCode ?? 0;
+      if (statusCode == 401) {
+        throw const _AuthExpiredException();
+      }
+      if (statusCode < 200 || statusCode >= 300) {
+        throw _HttpStatusException(statusCode);
+      }
+
+      if (table.hasSyncFlag) {
+        final keys = chunk
+            .map((row) => row[table.primaryKey])
+            .whereType<Object>()
+            .toList();
+        await _syncEngine.markSyncedBatch(table, keys);
+      } else {
+        final latestVersion = chunk.last[table.versionColumn];
+        if (latestVersion is String && latestVersion.isNotEmpty) {
+          await _localDatabase.setSetting(pushCursorKey, latestVersion);
+        }
+      }
+
+      pushedCount += chunk.length;
+    }
+
+    return pushedCount;
+  }
+
+  Future<int> _pullTable(SyncedTable table, String userId) async {
+    final pullCursorKey = '$_pullCursorPrefix${table.tableName}';
+    var cursor = await _localDatabase.getSetting(pullCursorKey);
+    var pulledCount = 0;
+
+    while (true) {
+      final queryParams = <String, Object?>{
+        'user_id': 'eq.$userId',
+        'order': '${table.versionColumn}.asc',
+        'limit': _pageSize,
+      };
+      if (cursor != null && cursor.isNotEmpty) {
+        queryParams[table.versionColumn] = 'gt.$cursor';
+      }
+
+      final response = await _dio.get<Object?>(
+        '/rest/v1/${table.tableName}',
+        queryParameters: queryParams,
+        options: Options(
+          validateStatus: (status) => status != null && status < 500,
+        ),
+      );
+
+      final statusCode = response.statusCode ?? 0;
+      if (statusCode == 401) {
+        throw const _AuthExpiredException();
+      }
+      if (statusCode < 200 || statusCode >= 300) {
+        throw _HttpStatusException(statusCode);
+      }
+
+      final rawList = response.data;
+      if (rawList is! List || rawList.isEmpty) {
+        break;
+      }
+
+      final normalizedRows = <Map<String, Object?>>[];
+      String? lastVersion;
+      for (final item in rawList) {
+        if (item is! Map) continue;
+        final row = Map<String, Object?>.from(item);
+        row.remove('user_id');
+        if (table.hasSyncFlag) {
+          row['is_synced'] = 1;
+        }
+        final version = row[table.versionColumn];
+        if (version is String && version.isNotEmpty) {
+          lastVersion = version;
+        }
+        normalizedRows.add(row);
+      }
+
+      if (normalizedRows.isNotEmpty) {
+        await _syncEngine.upsertBatch(table, normalizedRows);
+        pulledCount += normalizedRows.length;
+      }
+
+      if (lastVersion != null && lastVersion.isNotEmpty) {
+        cursor = lastVersion;
+        await _localDatabase.setSetting(pullCursorKey, lastVersion);
+      }
+
+      if (rawList.length < _pageSize) {
+        break;
+      }
+    }
+
+    return pulledCount;
+  }
+
+  String _formatDioError(DioException error) {
+    switch (error.type) {
+      case DioExceptionType.connectionTimeout:
+      case DioExceptionType.sendTimeout:
+      case DioExceptionType.receiveTimeout:
+        return 'timeout';
+      case DioExceptionType.connectionError:
+        return 'offline';
+      case DioExceptionType.badResponse:
+        final status = error.response?.statusCode;
+        return status != null ? 'HTTP $status' : 'server error';
+      default:
+        return 'network error';
+    }
+  }
+
+  String _formatGenericError(Object error) {
+    if (error is _HttpStatusException) {
+      return 'HTTP ${error.statusCode}';
+    }
+    return 'sync error';
+  }
+}
+
+class _AuthExpiredException implements Exception {
+  const _AuthExpiredException();
+}
+
+class _HttpStatusException implements Exception {
+  const _HttpStatusException(this.statusCode);
+  final int statusCode;
+}

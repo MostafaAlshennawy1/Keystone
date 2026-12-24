@@ -13,8 +13,10 @@ import 'core/theme/theme_cubit.dart';
 import 'features/auth/presentation/cubit/auth_cubit.dart';
 import 'features/auth/presentation/cubit/auth_state.dart';
 import 'features/focus/presentation/cubit/focus_cubit.dart';
+import 'features/plan/presentation/cubit/daily_plan_cubit.dart';
 import 'features/tasks/presentation/cubit/sync_cubit.dart';
 import 'features/tasks/presentation/cubit/tasks_cubit.dart';
+import 'features/unlocks/presentation/cubit/unlocks_cubit.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -96,6 +98,12 @@ class KeystoneApp extends StatelessWidget {
         ),
         BlocProvider<FocusCubit>.value(
           value: sl<FocusCubit>()..load(),
+        ),
+        BlocProvider<DailyPlanCubit>.value(
+          value: sl<DailyPlanCubit>(),
+        ),
+        BlocProvider<UnlocksCubit>.value(
+          value: sl<UnlocksCubit>()..load(),
         ),
         BlocProvider<SyncCubit>(
           create: (_) {

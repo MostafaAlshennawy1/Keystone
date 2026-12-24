@@ -41,7 +41,7 @@ void main() {
 
     clock.advance(const Duration(minutes: 22));
     await cubit.abandonBlock();
-    expect(cubit.state, const FocusIdle());
+    expect(cubit.state, const FocusIdle(todayFocusedMinutes: 22));
 
     final all = (await repo.getAllSessions()).value!;
     expect(all, hasLength(1));

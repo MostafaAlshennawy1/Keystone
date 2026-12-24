@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/network/network_info.dart';
+import '../../../../core/sync/companion_table_sync_service.dart';
 import '../../../../core/sync/sync_service.dart';
+import '../../../../core/sync/sync_summary.dart';
 import 'sync_state.dart';
 
 /// Exposes connectivity and [SyncService] status updates to the UI.
@@ -11,15 +13,23 @@ class SyncCubit extends Cubit<SyncState> {
   SyncCubit({
     required SyncService syncService,
     required NetworkInfo networkInfo,
+    CompanionTableSyncService? companionSyncService,
     Future<bool> Function()? checkAuthenticated,
   }) : _syncService = syncService,
+       _companionSyncService = companionSyncService,
        _networkInfo = networkInfo,
        _checkAuthenticated = checkAuthenticated,
        super(const SyncState());
 
   final SyncService _syncService;
+  final CompanionTableSyncService? _companionSyncService;
   final NetworkInfo _networkInfo;
   final Future<bool> Function()? _checkAuthenticated;
+
+  /// Latest persisted full sync summary across tasks and companion tables.
+  Future<FullSyncSummary?> loadLastSummary() async {
+    return _companionSyncService?.loadLastSummary();
+  }
 
   StreamSubscription<bool>? _connectivitySubscription;
   StreamSubscription<SyncStatus>? _statusSubscription;
@@ -97,7 +107,25 @@ class SyncCubit extends Cubit<SyncState> {
       }
     }
     // Manual syncs pull a full snapshot so remotely deleted tasks reconcile.
-    await _syncService.syncAll(forceFullSync: true);
+    final taskResult = await _syncService.syncAll(forceFullSync: true);
+    final companion = _companionSyncService;
+    if (companion != null && !taskResult.skipped) {
+      final companionOutcomes = await companion.syncAll();
+      final summary = FullSyncSummary(
+        completedAt: DateTime.now().toUtc(),
+        outcomes: [
+          TableSyncOutcome(
+            table: 'tasks',
+            label: 'tasks',
+            pushed: taskResult.pushedCount,
+            pulled: taskResult.pulledCount,
+            error: taskResult.errorMessage,
+          ),
+          ...companionOutcomes,
+        ],
+      );
+      await companion.saveSummary(summary);
+    }
   }
 
   /// Cancels active listeners and resets sync state back to defaults.

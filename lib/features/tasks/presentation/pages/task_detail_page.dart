@@ -6,7 +6,9 @@ import 'package:intl/intl.dart';
 import '../../../../core/routing/app_router.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/liquid_glass.dart';
+import '../../../focus/presentation/focus_launch_args.dart';
 import '../../domain/entities/task_entity.dart';
+import '../../domain/task_due_time.dart';
 import '../cubit/tasks_cubit.dart';
 import '../cubit/tasks_state.dart';
 import '../widgets/task_card.dart';
@@ -235,12 +237,17 @@ class _TaskDetailContent extends StatelessWidget {
     final completedSubtasks = task.subtasks.where((s) => s.isCompleted).length;
 
     final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
     final localDue = dueDate?.toLocal();
-    final isOverdue =
-        localDue != null &&
-        !task.isCompleted &&
-        DateTime(localDue.year, localDue.month, localDue.day).isBefore(today);
+    final isOverdue = isTaskOverdue(
+      dueDate,
+      isCompleted: task.isCompleted,
+      now: now,
+    );
+    final dueDisplayValue = localDue == null
+        ? 'None'
+        : hasExplicitTime(localDue)
+        ? '${_dateFormat.format(localDue)} · ${formatDueTime(localDue)}'
+        : _dateFormat.format(localDue);
 
     final (priorityLabel, priorityColor) = switch (task.priority) {
       TaskPriority.low => ('Low Priority', statusColors.lowPriority),
@@ -433,7 +440,7 @@ class _TaskDetailContent extends StatelessWidget {
               _MetadataRow(
                 icon: Icons.calendar_today_outlined,
                 label: 'Due date',
-                value: localDue != null ? _dateFormat.format(localDue) : 'None',
+                value: dueDisplayValue,
                 valueColor: isOverdue ? statusColors.overdue : null,
               ),
               const Divider(height: 24),
@@ -474,6 +481,29 @@ class _TaskDetailContent extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 20),
+        if (!task.isCompleted) ...[
+          FilledButton.icon(
+            onPressed: () => context.push(
+              AppRoutes.focus,
+              extra: FocusLaunchArgs(taskId: task.id, taskTitle: task.title),
+            ),
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFE05A2B),
+              foregroundColor: const Color(0xFF0D0D0E),
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+              textStyle: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            icon: const Icon(Icons.timer_outlined, size: 18),
+            label: const Text('Start Focus Block'),
+          ),
+          const SizedBox(height: 10),
+        ],
         GlassButton(
           label: 'Edit Task',
           icon: Icons.edit_outlined,

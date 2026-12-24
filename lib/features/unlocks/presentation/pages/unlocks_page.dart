@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../domain/unlock_evaluator.dart';
+import '../cubit/unlocks_cubit.dart';
+import '../cubit/unlocks_state.dart';
 
 /// Flat Carbon / Bone / Ember screen displaying available points, current tier,
 /// permanent tier unlocks, and timed 7-day shop rentals with Rent / Own actions.
@@ -12,10 +15,16 @@ class UnlocksPage extends StatelessWidget {
     required this.currentRating,
     required this.tierName,
     this.activeUnlockIds = const <String>{},
+    this.permanentlyOwnedIds = const <String>{},
+    this.rentalExpiries = const <String, DateTime>{},
     this.catalogue = UnlockEvaluator.catalogue,
     this.onRent,
     this.onOwn,
   });
+
+  /// Convenience factory that renders live state from an ancestor
+  /// [UnlocksCubit].
+  static Widget connected({Key? key}) => UnlocksConnectedPage(key: key);
 
   static const Color _bgColor = Color(0xFF0D0D0E);
   static const Color _surfaceColor = Color(0xFF141416);
@@ -34,6 +43,8 @@ class UnlocksPage extends StatelessWidget {
   final int currentRating;
   final String tierName;
   final Set<String> activeUnlockIds;
+  final Set<String> permanentlyOwnedIds;
+  final Map<String, DateTime> rentalExpiries;
   final List<UnlockItem> catalogue;
   final ValueChanged<UnlockItem>? onRent;
   final ValueChanged<UnlockItem>? onOwn;
@@ -55,6 +66,14 @@ class UnlocksPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cubit = (onRent == null || onOwn == null)
+        ? context.read<UnlocksCubit?>()
+        : null;
+    final effectiveOnRent =
+        onRent ?? (cubit == null ? null : (item) => cubit.rentItem(item));
+    final effectiveOnOwn =
+        onOwn ?? (cubit == null ? null : (item) => cubit.ownItem(item));
+
     final tierItems = catalogue
         .where((item) => item.kind == UnlockItem.kindTier)
         .toList(growable: false);
@@ -119,11 +138,19 @@ class UnlocksPage extends StatelessWidget {
                 _ShopRentalRow(
                   item: shopItems[i],
                   ownCost: defaultOwnCost(shopItems[i]),
-                  isOwned: activeUnlockIds.contains(shopItems[i].id),
+                  isOwned:
+                      permanentlyOwnedIds.contains(shopItems[i].id) ||
+                      (activeUnlockIds.contains(shopItems[i].id) &&
+                          !rentalExpiries.containsKey(shopItems[i].id)),
+                  rentalExpiry: rentalExpiries[shopItems[i].id],
                   canAffordRent: availablePoints >= shopItems[i].costPoints,
                   canAffordOwn: availablePoints >= defaultOwnCost(shopItems[i]),
-                  onRent: onRent == null ? null : () => onRent!(shopItems[i]),
-                  onOwn: onOwn == null ? null : () => onOwn!(shopItems[i]),
+                  onRent: effectiveOnRent == null
+                      ? null
+                      : () => effectiveOnRent(shopItems[i]),
+                  onOwn: effectiveOnOwn == null
+                      ? null
+                      : () => effectiveOnOwn(shopItems[i]),
                 ),
                 if (i < shopItems.length - 1)
                   const Divider(height: 1, thickness: 1, color: _hairlineColor),
@@ -344,11 +371,107 @@ class _TierUnlockRow extends StatelessWidget {
   }
 }
 
+/// Connects [UnlocksPage] to an ancestor [UnlocksCubit].
+class UnlocksConnectedPage extends StatelessWidget {
+  const UnlocksConnectedPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocConsumer<UnlocksCubit, UnlocksState>(
+      listenWhen: (previous, current) =>
+          current is UnlocksLoaded &&
+          current.feedbackMessage != null &&
+          (previous is! UnlocksLoaded ||
+              previous.feedbackMessage != current.feedbackMessage),
+      listener: (context, state) {
+        if (state is! UnlocksLoaded || state.feedbackMessage == null) return;
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(state.feedbackMessage!),
+              backgroundColor: UnlocksPage._elevatedSurfaceColor,
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        context.read<UnlocksCubit>().clearFeedback();
+      },
+      builder: (context, state) {
+        if (state is UnlocksInitial || state is UnlocksLoading) {
+          return const Scaffold(
+            backgroundColor: UnlocksPage._bgColor,
+            body: Center(
+              child: CircularProgressIndicator(
+                color: UnlocksPage._emberColor,
+                strokeWidth: 2,
+              ),
+            ),
+          );
+        }
+        if (state is UnlocksError) {
+          return Scaffold(
+            backgroundColor: UnlocksPage._bgColor,
+            appBar: AppBar(
+              backgroundColor: UnlocksPage._bgColor,
+              foregroundColor: UnlocksPage._boneTextColor,
+              elevation: 0,
+              title: const Text('Unlocks'),
+            ),
+            body: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      state.message,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: UnlocksPage._subtitleColor,
+                        fontSize: 13,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton(
+                      onPressed: () => context.read<UnlocksCubit>().load(),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: UnlocksPage._emberColor,
+                        foregroundColor: UnlocksPage._bgColor,
+                        elevation: 0,
+                        shape: const StadiumBorder(),
+                      ),
+                      child: const Text('Retry'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }
+        final loaded = state as UnlocksLoaded;
+        final cubit = context.read<UnlocksCubit>();
+        return UnlocksPage(
+          availablePoints: loaded.availablePoints,
+          lifetimePoints: loaded.lifetimePoints,
+          currentRating: loaded.summary.currentRating,
+          tierName: loaded.summary.tierName,
+          activeUnlockIds: loaded.activeUnlockIds,
+          permanentlyOwnedIds: loaded.permanentlyOwnedIds,
+          rentalExpiries: loaded.rentalExpiries,
+          onRent: cubit.rentItem,
+          onOwn: cubit.ownItem,
+        );
+      },
+    );
+  }
+}
+
 class _ShopRentalRow extends StatelessWidget {
   const _ShopRentalRow({
     required this.item,
     required this.ownCost,
     required this.isOwned,
+    required this.rentalExpiry,
     required this.canAffordRent,
     required this.canAffordOwn,
     required this.onRent,
@@ -358,6 +481,7 @@ class _ShopRentalRow extends StatelessWidget {
   final UnlockItem item;
   final int ownCost;
   final bool isOwned;
+  final DateTime? rentalExpiry;
   final bool canAffordRent;
   final bool canAffordOwn;
   final VoidCallback? onRent;
@@ -367,6 +491,13 @@ class _ShopRentalRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final days = item.rentalDays ?? 7;
     final subtitle = '${item.costPoints} pts / ${days}d · $ownCost pts own';
+    final isRented = !isOwned && rentalExpiry != null;
+    final daysLeft = isRented
+        ? ((rentalExpiry!.toUtc().difference(DateTime.now().toUtc()).inHours) /
+                  24)
+              .ceil()
+              .clamp(1, 999)
+        : 0;
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -393,6 +524,29 @@ class _ShopRentalRow extends StatelessWidget {
                     fontFeatures: [FontFeature.tabularFigures()],
                   ),
                 ),
+                if (isRented) ...[
+                  const SizedBox(height: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: UnlocksPage._emberSoftBgColor,
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: UnlocksPage._emberBorderColor),
+                    ),
+                    child: Text(
+                      'Rented · ${daysLeft}d left',
+                      style: const TextStyle(
+                        color: UnlocksPage._emberColor,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -419,7 +573,7 @@ class _ShopRentalRow extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 FilledButton(
-                  onPressed: canAffordRent ? onRent : null,
+                  onPressed: (!isRented && canAffordRent) ? onRent : null,
                   style: FilledButton.styleFrom(
                     backgroundColor: UnlocksPage._elevatedSurfaceColor,
                     foregroundColor: UnlocksPage._boneTextColor,

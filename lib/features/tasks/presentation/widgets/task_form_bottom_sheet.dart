@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../../core/theme/liquid_glass.dart';
 import '../../domain/entities/task_entity.dart';
+import '../../domain/task_due_time.dart';
 import '../cubit/tasks_cubit.dart';
 
 /// Liquid Glass modal bottom sheet for creating a new task or editing an
@@ -52,6 +53,7 @@ class _TaskFormBottomSheetState extends State<TaskFormBottomSheet> {
   late TaskCategory _category;
   late TaskRecurrence _recurrence;
   DateTime? _dueDate;
+  bool _hasTime = false;
   int? _reminderMinutes;
   late List<SubTask> _subtasks;
   bool _isSubmitting = false;
@@ -70,7 +72,8 @@ class _TaskFormBottomSheetState extends State<TaskFormBottomSheet> {
     _priority = initial?.priority ?? TaskPriority.medium;
     _category = initial?.category ?? TaskCategory.general;
     _recurrence = initial?.recurrence ?? TaskRecurrence.none;
-    _dueDate = initial?.dueDate;
+    _dueDate = initial?.dueDate?.toLocal();
+    _hasTime = hasExplicitTime(_dueDate);
     _reminderMinutes = initial?.reminderMinutes;
     _subtasks = List<SubTask>.from(initial?.subtasks ?? const []);
   }
@@ -103,7 +106,19 @@ class _TaskFormBottomSheetState extends State<TaskFormBottomSheet> {
     );
     if (picked != null && mounted) {
       setState(() {
-        _dueDate = DateTime(picked.year, picked.month, picked.day, 18);
+        final existing = _dueDate?.toLocal();
+        if (_hasTime && existing != null) {
+          _dueDate = DateTime(
+            picked.year,
+            picked.month,
+            picked.day,
+            existing.hour,
+            existing.minute,
+          );
+        } else {
+          _dueDate = DateTime(picked.year, picked.month, picked.day);
+          _hasTime = false;
+        }
       });
     }
   }
@@ -112,7 +127,52 @@ class _TaskFormBottomSheetState extends State<TaskFormBottomSheet> {
     final now = DateTime.now();
     final target = now.add(Duration(days: daysFromToday));
     setState(() {
-      _dueDate = DateTime(target.year, target.month, target.day, 18);
+      final existing = _dueDate?.toLocal();
+      if (_hasTime && existing != null) {
+        _dueDate = DateTime(
+          target.year,
+          target.month,
+          target.day,
+          existing.hour,
+          existing.minute,
+        );
+      } else {
+        _dueDate = DateTime(target.year, target.month, target.day);
+        _hasTime = false;
+      }
+    });
+  }
+
+  Future<void> _pickDueTime() async {
+    final current = _dueDate?.toLocal();
+    if (current == null) return;
+    final initialTime = _hasTime
+        ? TimeOfDay(hour: current.hour, minute: current.minute)
+        : TimeOfDay.fromDateTime(DateTime.now());
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: initialTime,
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        _dueDate = DateTime(
+          current.year,
+          current.month,
+          current.day,
+          picked.hour,
+          picked.minute,
+        );
+        _hasTime = hasExplicitTime(_dueDate);
+      });
+    }
+  }
+
+  void _clearDueTime() {
+    final current = _dueDate?.toLocal();
+    if (current == null) return;
+    setState(() {
+      _dueDate = DateTime(current.year, current.month, current.day);
+      _hasTime = false;
     });
   }
 
@@ -407,9 +467,43 @@ class _TaskFormBottomSheetState extends State<TaskFormBottomSheet> {
                             onPressed: () {
                               setState(() {
                                 _dueDate = null;
+                                _hasTime = false;
                                 _reminderMinutes = null;
                               });
                             },
+                            icon: const Icon(Icons.clear),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: _dueDate == null ? null : _pickDueTime,
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(0, 46),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                            icon: const Icon(
+                              Icons.schedule_outlined,
+                              size: 18,
+                            ),
+                            label: Text(
+                              _dueDate != null && _hasTime
+                                  ? formatDueTime(_dueDate!)
+                                  : 'Add time',
+                            ),
+                          ),
+                        ),
+                        if (_dueDate != null && _hasTime) ...[
+                          const SizedBox(width: 8),
+                          IconButton(
+                            tooltip: 'Clear time',
+                            onPressed: _clearDueTime,
                             icon: const Icon(Icons.clear),
                           ),
                         ],

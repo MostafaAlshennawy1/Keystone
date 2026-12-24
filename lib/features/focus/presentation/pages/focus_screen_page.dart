@@ -9,7 +9,9 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../domain/entities/focus_theme_spec.dart';
 import '../cubit/focus_cubit.dart';
 import '../cubit/focus_state.dart';
+import '../focus_launch_args.dart';
 import '../themes/theme_registry.dart';
+import '../widgets/focus_duration_picker.dart';
 
 /// Optional hook for keeping the screen awake without coupling to a plugin.
 typedef WakelockCallback = Future<void> Function(bool enabled);
@@ -27,6 +29,7 @@ class FocusScreenPage extends StatefulWidget {
     this.initialThemeId = 'pomodoro',
     this.unlockedIds = const <String>{},
     this.taskTitle,
+    this.launchArgs,
     this.themeRegistry,
     this.onThemeChanged,
     this.onWakelockChanged,
@@ -37,6 +40,7 @@ class FocusScreenPage extends StatefulWidget {
   final String initialThemeId;
   final Set<String> unlockedIds;
   final String? taskTitle;
+  final FocusLaunchArgs? launchArgs;
   final ThemeRegistry? themeRegistry;
   final ValueChanged<String>? onThemeChanged;
   final WakelockCallback? onWakelockChanged;
@@ -78,6 +82,13 @@ class _FocusScreenPageState extends State<FocusScreenPage> {
     final wakelock = widget.onWakelockChanged;
     if (wakelock != null) {
       unawaited(wakelock(true));
+    }
+    final initialMinutes = widget.launchArgs?.initialMinutes;
+    if (initialMinutes != null) {
+      final cubit = context.read<FocusCubit>();
+      if (cubit.state is FocusIdle) {
+        cubit.selectDuration(initialMinutes);
+      }
     }
   }
 
@@ -189,6 +200,7 @@ class _FocusScreenPageState extends State<FocusScreenPage> {
                           theme: theme,
                           state: state,
                           taskTitle: widget.taskTitle,
+                          launchArgs: widget.launchArgs,
                         ),
                       ],
                     );
@@ -213,7 +225,8 @@ class _TopContextBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final plannedMinutes = switch (state) {
       FocusRunning(:final session) => session.plannedMinutes,
-      FocusIdle() || FocusError() => 50,
+      FocusIdle(:final selectedMinutes) => selectedMinutes,
+      FocusError() => 50,
     };
 
     return Row(
@@ -274,7 +287,10 @@ class _CenterDisplay extends StatelessWidget {
   Widget build(BuildContext context) {
     final (minutesText, secondsText) = switch (state) {
       FocusRunning(:final remainingDuration) => _splitMmSs(remainingDuration),
-      FocusIdle() => ('50', '00'),
+      FocusIdle(:final selectedMinutes) => (
+        selectedMinutes.toString().padLeft(2, '0'),
+        '00',
+      ),
       FocusError() => ('--', '--'),
     };
 
@@ -431,11 +447,24 @@ class _ProgressAndControls extends StatelessWidget {
     required this.theme,
     required this.state,
     required this.taskTitle,
+    required this.launchArgs,
   });
 
   final FocusThemeSpec theme;
   final FocusState state;
   final String? taskTitle;
+  final FocusLaunchArgs? launchArgs;
+
+  String? _resolveTaskTitle(FocusState state) {
+    final candidate = switch (state) {
+      FocusRunning(:final activeTaskTitle) =>
+        activeTaskTitle ?? launchArgs?.taskTitle ?? taskTitle,
+      FocusIdle() || FocusError() => launchArgs?.taskTitle ?? taskTitle,
+    };
+    if (candidate == null) return null;
+    final trimmed = candidate.trim();
+    return trimmed.isEmpty ? null : trimmed;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -447,12 +476,17 @@ class _ProgressAndControls extends StatelessWidget {
       FocusIdle() || FocusError() => 0.0,
     };
 
+    final activeTaskTitle = _resolveTaskTitle(state);
+    final selectedMinutes = switch (state) {
+      FocusIdle(:final selectedMinutes) => selectedMinutes,
+      FocusRunning(:final session) => session.plannedMinutes,
+      FocusError() => (launchArgs?.initialMinutes ?? 50).clamp(5, 180),
+    };
+    final isIdleOrError = state is FocusIdle || state is FocusError;
+
     final subtitle = switch (state) {
       FocusError(:final message) => message,
-      FocusRunning() || FocusIdle() =>
-        (taskTitle != null && taskTitle!.trim().isNotEmpty)
-            ? taskTitle!.trim()
-            : 'Deep work block',
+      FocusRunning() || FocusIdle() => activeTaskTitle ?? 'Deep work block',
     };
 
     final cubit = context.read<FocusCubit>();
@@ -461,6 +495,14 @@ class _ProgressAndControls extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (isIdleOrError) ...[
+          FocusDurationPicker(
+            selectedMinutes: selectedMinutes,
+            theme: theme,
+            onChanged: cubit.selectDuration,
+          ),
+          const SizedBox(height: 12),
+        ],
         LinearProgressIndicator(
           value: progress,
           minHeight: 2,
@@ -471,17 +513,62 @@ class _ProgressAndControls extends StatelessWidget {
         Row(
           children: [
             Expanded(
-              child: Text(
-                subtitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: theme.mutedColor.withValues(alpha: 0.82),
-                  fontSize: 13,
-                  fontWeight: FontWeight.w400,
-                  letterSpacing: 0.3,
-                ),
-              ),
+              child: activeTaskTitle != null && state is! FocusError
+                  ? Align(
+                      alignment: Alignment.centerLeft,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: theme.backgroundColor,
+                          border: Border.all(
+                            color: theme.mutedColor.withValues(alpha: 0.35),
+                            width: 1,
+                          ),
+                          borderRadius: const BorderRadius.all(
+                            Radius.circular(12),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.link,
+                              size: 13,
+                              color: theme.accentColor,
+                            ),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                activeTaskTitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: theme.digitColor.withValues(
+                                    alpha: 0.88,
+                                  ),
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                  : Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: theme.mutedColor.withValues(alpha: 0.82),
+                        fontSize: 13,
+                        fontWeight: FontWeight.w400,
+                        letterSpacing: 0.3,
+                      ),
+                    ),
             ),
             const SizedBox(width: 16),
             ...switch (state) {
@@ -533,7 +620,11 @@ class _ProgressAndControls extends StatelessWidget {
               ],
               FocusIdle() || FocusError() => [
                 TextButton(
-                  onPressed: () => cubit.startBlock(),
+                  onPressed: () => cubit.startBlock(
+                    taskId: launchArgs?.taskId,
+                    taskTitle: launchArgs?.taskTitle ?? taskTitle,
+                    plannedMinutes: selectedMinutes,
+                  ),
                   style: TextButton.styleFrom(
                     backgroundColor: theme.accentColor,
                     foregroundColor: theme.backgroundColor,
