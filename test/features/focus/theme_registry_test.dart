@@ -39,7 +39,7 @@ void main() {
     expect(ThemeRegistry.pomodoro.showPixelTomato, isTrue);
     expect(ThemeRegistry.pomodoro.backgroundColor, const Color(0xFF0D0D0E));
     expect(ThemeRegistry.pomodoro.digitColor, const Color(0xFFF2EFE9));
-    expect(ThemeRegistry.pomodoro.accentColor, const Color(0xFFF2EFE9));
+    expect(ThemeRegistry.pomodoro.accentColor, const Color(0xFFE05A2B));
 
     expect(ThemeRegistry.cyberpunk.backgroundColor, const Color(0xFF07090B));
     expect(ThemeRegistry.cyberpunk.digitColor, const Color(0xFFE8FF3A));
