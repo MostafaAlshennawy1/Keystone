@@ -237,10 +237,14 @@ class _GlassButtonState extends State<GlassButton> {
               }
             },
             child: SizedBox(
+              width: widget.expand ? double.infinity : null,
               height: widget.height,
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 22),
-                child: widget.expand ? Center(child: content) : content,
+                child: Center(
+                  widthFactor: widget.expand ? null : 1,
+                  child: content,
+                ),
               ),
             ),
           ),
