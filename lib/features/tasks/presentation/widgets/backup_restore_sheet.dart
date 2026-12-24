@@ -179,7 +179,7 @@ class _BackupRestoreSheetState extends State<BackupRestoreSheet> {
     final hairline = isDark ? const Color(0xFF1E1E21) : const Color(0xFFE5E0D6);
     final bone = isDark ? const Color(0xFFF2EFE9) : const Color(0xFF171614);
     final muted = isDark ? const Color(0xFF8E8C88) : const Color(0xFF6E6A63);
-    final ember = isDark ? const Color(0xFFE05A2B) : const Color(0xFFC84B20);
+    final ember = isDark ? const Color(0xFFF2EFE9) : const Color(0xFF171614);
     final onEmber =
         isDark ? const Color(0xFF0D0D0E) : const Color(0xFFFFFFFF);
 

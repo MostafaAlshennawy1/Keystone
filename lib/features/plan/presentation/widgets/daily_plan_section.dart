@@ -20,7 +20,7 @@ class DailyPlanSection extends StatelessWidget {
   final ValueChanged<String>? onToggleTaskComplete;
   final ValueChanged<String>? onOpenTask;
 
-  static const Color _ember = Color(0xFFE05A2B);
+  static const Color _ember = Color(0xFFF2EFE9);
 
   @override
   Widget build(BuildContext context) {

@@ -21,20 +21,20 @@ class AppStatusColors extends ThemeExtension<AppStatusColors> {
 
   static const AppStatusColors light = AppStatusColors(
     synced: Color(0xFF15803D),
-    pending: Color(0xFFB45309),
-    overdue: Color(0xFFC84B20),
-    lowPriority: Color(0xFF4B6B68),
-    mediumPriority: Color(0xFFC2410C),
-    highPriority: Color(0xFFB91C1C),
+    pending: Color(0xFF5A564F),
+    overdue: Color(0xFF171614),
+    lowPriority: Color(0xFF6E6A63),
+    mediumPriority: Color(0xFF4A4742),
+    highPriority: Color(0xFF171614),
   );
 
   static const AppStatusColors dark = AppStatusColors(
     synced: Color(0xFF6EE7B7),
-    pending: Color(0xFFE5A95C),
-    overdue: Color(0xFFE05A2B),
+    pending: Color(0xFFC9C5BD),
+    overdue: Color(0xFFF2EFE9),
     lowPriority: Color(0xFF8E8C88),
-    mediumPriority: Color(0xFFE5A95C),
-    highPriority: Color(0xFFE05A2B),
+    mediumPriority: Color(0xFFC9C5BD),
+    highPriority: Color(0xFFF2EFE9),
   );
 
   @override
@@ -86,10 +86,10 @@ extension AppStatusColorsX on BuildContext {
   }
 }
 
-/// Material 3 Light & Dark theme definitions tuned for Keystone's warm
-/// Carbon / Bone / Ember palette.
+/// Material 3 Light & Dark theme definitions tuned for Keystone's monochrome
+/// Carbon / Bone palette matching the logo.
 abstract final class AppTheme {
-  static const Color _seedColor = Color(0xFFE05A2B);
+  static const Color _seedColor = Color(0xFFF2EFE9);
 
   // Built once: ColorScheme.fromSeed generation is comparatively expensive
   // and was previously re-run on every MaterialApp build.
@@ -105,7 +105,7 @@ abstract final class AppTheme {
     );
     final colorScheme = isDark
         ? baseScheme.copyWith(
-            primary: const Color(0xFFE05A2B),
+            primary: const Color(0xFFF2EFE9),
             onPrimary: const Color(0xFF0D0D0E),
             surface: const Color(0xFF141416),
             onSurface: const Color(0xFFF2EFE9),
@@ -114,8 +114,8 @@ abstract final class AppTheme {
             secondary: const Color(0xFFC9C5BD),
           )
         : baseScheme.copyWith(
-            primary: const Color(0xFFC84B20),
-            onPrimary: const Color(0xFFFFFFFF),
+            primary: const Color(0xFF171614),
+            onPrimary: const Color(0xFFF6F3EE),
             surface: const Color(0xFFFFFFFF),
             onSurface: const Color(0xFF171614),
             onSurfaceVariant: const Color(0xFF6E6A63),

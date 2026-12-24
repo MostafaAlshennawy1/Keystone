@@ -489,7 +489,8 @@ class _KpiProgressHeroCard extends StatelessWidget {
         isDark ? const Color(0xFFF2EFE9) : const Color(0xFF171614);
     final trackColor =
         isDark ? const Color(0xFF232326) : const Color(0xFFDDD7CC);
-    const emberColor = Color(0xFFE05A2B);
+    final emberColor =
+        isDark ? const Color(0xFFF2EFE9) : const Color(0xFF171614);
 
     const dailyGoalMinutes = 300; // 5h daily goal
 
@@ -584,7 +585,7 @@ class _KpiProgressHeroCard extends StatelessWidget {
               child: LinearProgressIndicator(
                 value: focusProgress,
                 backgroundColor: trackColor,
-                valueColor: const AlwaysStoppedAnimation<Color>(emberColor),
+                valueColor: AlwaysStoppedAnimation<Color>(emberColor),
               ),
             ),
           ),
@@ -688,10 +689,16 @@ class _StartBlockButton extends StatelessWidget {
         final selectedMinutes =
             state is FocusIdle ? state.selectedMinutes : 50;
 
+        final isDark = Theme.of(context).brightness == Brightness.dark;
+        final btnBg =
+            isDark ? const Color(0xFFF2EFE9) : const Color(0xFF171614);
+        final btnFg =
+            isDark ? const Color(0xFF0D0D0E) : const Color(0xFFF6F3EE);
+
         return SizedBox(
           width: double.infinity,
           child: Material(
-            color: const Color(0xFFE05A2B),
+            color: btnBg,
             borderRadius: BorderRadius.circular(16),
             child: InkWell(
               borderRadius: BorderRadius.circular(16),
@@ -701,11 +708,11 @@ class _StartBlockButton extends StatelessWidget {
                 child: Center(
                   child: Text(
                     'Start focus · ${selectedMinutes}m',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
                       letterSpacing: 0.35,
-                      color: Color(0xFF0D0D0E),
+                      color: btnFg,
                     ),
                   ),
                 ),
@@ -737,7 +744,8 @@ class _PlanSection extends StatelessWidget {
         isDark ? const Color(0xFFD6D2CA) : const Color(0xFF3A3733);
     final dividerColor =
         isDark ? const Color(0xFF1E1E21) : const Color(0xFFE5E0D6);
-    const emberColor = Color(0xFFE05A2B);
+    final emberColor =
+        isDark ? const Color(0xFFF2EFE9) : const Color(0xFF171614);
 
     final ordered = [...allTasks]
       ..sort((a, b) {
@@ -791,7 +799,7 @@ class _PlanSection extends StatelessWidget {
               Container(
                 width: 6,
                 height: 6,
-                decoration: const BoxDecoration(
+                decoration: BoxDecoration(
                   color: emberColor,
                   shape: BoxShape.circle,
                 ),
@@ -834,8 +842,8 @@ class _PlanSection extends StatelessWidget {
                     color: mutedColor,
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
-                  children: const [
-                    TextSpan(text: '3 slots · '),
+                  children: [
+                    const TextSpan(text: '3 slots · '),
                     TextSpan(
                       text: '0 carried',
                       style: TextStyle(color: emberColor),
@@ -929,7 +937,7 @@ class _PlanSection extends StatelessWidget {
                             Container(
                               width: 6,
                               height: 6,
-                              decoration: const BoxDecoration(
+                              decoration: BoxDecoration(
                                 color: emberColor,
                                 shape: BoxShape.circle,
                               ),
@@ -1248,15 +1256,15 @@ class _TasksListView extends StatelessWidget {
                                 ? Icons.view_list_rounded
                                 : Icons.schedule_rounded,
                             size: 14,
-                            color: const Color(0xFFE05A2B),
+                            color: boneColor,
                           ),
                           const SizedBox(width: 4),
                           Text(
                             isAgendaView ? 'List' : 'Timeline',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 11.5,
                               fontWeight: FontWeight.w600,
-                              color: Color(0xFFE05A2B),
+                              color: boneColor,
                             ),
                           ),
                         ],
@@ -1771,7 +1779,7 @@ class _AccountSyncBottomSheet extends StatelessWidget {
                       height: 46,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: const Color(0xFFE05A2B),
+                        color: const Color(0xFFF2EFE9),
                         border: Border.all(
                           color: Colors.black.withValues(alpha: 0.12),
                         ),

@@ -449,8 +449,8 @@ class _PixelTomatoPainter extends CustomPainter {
     const rows = 8;
     final cellW = size.width / cols;
     final cellH = size.height / rows;
-    final bodyPaint = Paint()..color = const Color(0xFFE05A2B);
-    final highlightPaint = Paint()..color = const Color(0xFFF07B52);
+    final bodyPaint = Paint()..color = const Color(0xFFF2EFE9);
+    final highlightPaint = Paint()..color = const Color(0xFFD6D2CA);
     final stemPaint = Paint()..color = const Color(0xFF5A9E54);
 
     for (var r = 0; r < rows; r++) {

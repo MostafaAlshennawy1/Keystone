@@ -25,7 +25,7 @@ class _FocusHistoryPageState extends State<FocusHistoryPage> {
   static const Color _hairlineBorder = Color(0xFF2B2B28);
   static const Color _boneText = Color(0xFFF2F0EA);
   static const Color _boneMuted = Color(0xFF8E8C88);
-  static const Color _ember = Color(0xFFE05A2B);
+  static const Color _ember = Color(0xFFF2EFE9);
   static const Color _completedGreen = Color(0xFF6EE7B7);
 
   static const List<String> _months = <String>[

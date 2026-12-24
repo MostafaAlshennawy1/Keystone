@@ -21,7 +21,7 @@ class ThemeRegistry {
     displayName: 'Pomodoro',
     backgroundColor: Color(0xFF0D0D0E),
     digitColor: Color(0xFFF2EFE9),
-    accentColor: Color(0xFFE05A2B),
+    accentColor: Color(0xFFF2EFE9),
     mutedColor: Color(0xFF8C8984),
     showPixelTomato: true,
   );

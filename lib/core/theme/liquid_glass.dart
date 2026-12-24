@@ -149,7 +149,7 @@ class GlassPill extends StatelessWidget {
   }
 }
 
-/// Primary flat saturated Ember action button (`#E05A2B` fill, `#0D0D0E` ink).
+/// Primary flat saturated Ember action button (`#F2EFE9` fill, `#0D0D0E` ink).
 class GlassButton extends StatefulWidget {
   const GlassButton({
     super.key,
@@ -180,8 +180,8 @@ class _GlassButtonState extends State<GlassButton> {
     final isInteractive = widget.onPressed != null && !widget.isLoading;
     final buttonRadius = BorderRadius.circular(16);
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final bgColor = isDark ? const Color(0xFFE05A2B) : const Color(0xFFC84B20);
-    final fgColor = isDark ? const Color(0xFF0D0D0E) : const Color(0xFFFFFFFF);
+    final bgColor = isDark ? const Color(0xFFF2EFE9) : const Color(0xFF171614);
+    final fgColor = isDark ? const Color(0xFF0D0D0E) : const Color(0xFFF6F3EE);
 
     final content = widget.isLoading
         ? SizedBox(

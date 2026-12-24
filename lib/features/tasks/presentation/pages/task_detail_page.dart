@@ -488,8 +488,12 @@ class _TaskDetailContent extends StatelessWidget {
               extra: FocusLaunchArgs(taskId: task.id, taskTitle: task.title),
             ),
             style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFFE05A2B),
-              foregroundColor: const Color(0xFF0D0D0E),
+              backgroundColor: theme.brightness == Brightness.dark
+                  ? const Color(0xFFF2EFE9)
+                  : const Color(0xFF171614),
+              foregroundColor: theme.brightness == Brightness.dark
+                  ? const Color(0xFF0D0D0E)
+                  : const Color(0xFFF6F3EE),
               padding: const EdgeInsets.symmetric(vertical: 14),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(14),

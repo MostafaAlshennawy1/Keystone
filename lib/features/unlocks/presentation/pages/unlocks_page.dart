@@ -34,9 +34,9 @@ class UnlocksPage extends StatelessWidget {
   static const Color _pillTextColor = Color(0xFFD6D2CA);
   static const Color _subtitleColor = Color(0xFFA3A09B);
   static const Color _mutedTextColor = Color(0xFF8E8C88);
-  static const Color _emberColor = Color(0xFFE05A2B);
-  static const Color _emberSoftBgColor = Color(0x1AE05A2B);
-  static const Color _emberBorderColor = Color(0x4DE05A2B);
+  static const Color _emberColor = Color(0xFFF2EFE9);
+  static const Color _emberSoftBgColor = Color(0x1AF2EFE9);
+  static const Color _emberBorderColor = Color(0x4DF2EFE9);
 
   final int availablePoints;
   final int lifetimePoints;

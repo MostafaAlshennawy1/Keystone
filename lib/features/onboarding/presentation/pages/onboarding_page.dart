@@ -21,7 +21,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
   static const Color _border = Color(0xFF262629);
   static const Color _bone = Color(0xFFF2EFE9);
   static const Color _muted = Color(0xFF8E8C88);
-  static const Color _ember = Color(0xFFE05A2B);
+  static const Color _ember = Color(0xFFF2EFE9);
 
   static const List<_OnboardingSlide> _slides = [
     _OnboardingSlide(

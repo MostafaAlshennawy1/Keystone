@@ -13,7 +13,7 @@ class FocusRunningBar extends StatelessWidget {
 
   static const Color _backgroundColor = Color(0xFF141416);
   static const Color _trackColor = Color(0xFF26262A);
-  static const Color _emberColor = Color(0xFFE05A2B);
+  static const Color _emberColor = Color(0xFFF2EFE9);
   static const Color _primaryTextColor = Color(0xFFF4F4F5);
   static const Color _mutedTextColor = Color(0xFFA1A1AA);
 

@@ -476,7 +476,7 @@ class _SettingsPalette {
     hairline: Color(0xFF1E1E21),
     ink: Color(0xFFF2EFE9),
     muted: Color(0xFF8E8C88),
-    ember: Color(0xFFE05A2B),
+    ember: Color(0xFFF2EFE9),
     onEmber: Color(0xFF0D0D0E),
   );
 
@@ -487,7 +487,7 @@ class _SettingsPalette {
     hairline: Color(0xFFE5E0D6),
     ink: Color(0xFF171614),
     muted: Color(0xFF6E6A63),
-    ember: Color(0xFFC84B20),
+    ember: Color(0xFF171614),
     onEmber: Color(0xFFFFFFFF),
   );
 }

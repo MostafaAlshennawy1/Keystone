@@ -28,9 +28,9 @@ class TaskCard extends StatelessWidget {
   static Color categoryColor(TaskCategory category, ColorScheme scheme) =>
       switch (category) {
         TaskCategory.work => const Color(0xFFC9C5BD),
-        TaskCategory.study => const Color(0xFFE05A2B),
+        TaskCategory.study => const Color(0xFFF2EFE9),
         TaskCategory.personal => const Color(0xFF7FA695),
-        TaskCategory.urgent => const Color(0xFFE05A2B),
+        TaskCategory.urgent => const Color(0xFFF2EFE9),
         TaskCategory.general => scheme.secondary,
       };
 

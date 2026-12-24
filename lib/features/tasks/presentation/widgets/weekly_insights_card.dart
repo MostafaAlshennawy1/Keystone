@@ -5,7 +5,7 @@ import '../../domain/entities/task_entity.dart';
 
 /// Displays a flat, collapsible weekly review card matching the Keystone
 /// preview (`REVIEW · WEEK XX`, real focus summary, dashed top line, 7 slim
-/// pill bars, and `#E05A2B` ember dots for zero-activity days).
+/// pill bars, and `#F2EFE9` ember dots for zero-activity days).
 class WeeklyInsightsCard extends StatefulWidget {
   const WeeklyInsightsCard({
     super.key,
@@ -147,7 +147,7 @@ class _WeeklyInsightsCardState extends State<WeeklyInsightsCard> {
         isDark ? const Color(0xFFC9C5BD) : const Color(0xFF5E5A53);
     final barPeakColor =
         isDark ? const Color(0xFFE8E4DC) : const Color(0xFF171614);
-    const emberColor = Color(0xFFE05A2B);
+    const emberColor = Color(0xFFF2EFE9);
 
     final goalHours = widget.weeklyGoalHours;
     final goalMinutes = goalHours > 0 ? goalHours * 60 : 0;

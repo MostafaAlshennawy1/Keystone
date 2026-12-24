@@ -15,7 +15,7 @@ class OptionalModulesSheet extends StatelessWidget {
   static const Color _dividerColor = Color(0xFF1E1E21);
   static const Color _titleColor = Color(0xFFF2EFE9);
   static const Color _mutedColor = Color(0xFFA3A09B);
-  static const Color _accentColor = Color(0xFFE05A2B);
+  static const Color _accentColor = Color(0xFFF2EFE9);
 
   final bool isCodeforcesEnabled;
   final ValueChanged<bool> onToggleCodeforces;

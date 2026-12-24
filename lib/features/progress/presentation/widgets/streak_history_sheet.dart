@@ -55,7 +55,7 @@ class StreakHistorySheet extends StatelessWidget {
         isDark ? const Color(0xFF8E8C88) : const Color(0xFF6B6760);
     final dimColor =
         isDark ? const Color(0xFF5E5D59) : const Color(0xFF8E8A82);
-    const emberColor = Color(0xFFE05A2B);
+    const emberColor = Color(0xFFF2EFE9);
     final freezeColor =
         isDark ? const Color(0xFFD99B26) : const Color(0xFFA67210);
 

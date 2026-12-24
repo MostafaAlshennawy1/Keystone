@@ -41,7 +41,7 @@ class _CodeforcesPageState extends State<CodeforcesPage> {
   static const Color _border = Color(0xFF262629);
   static const Color _bone = Color(0xFFF2EFE9);
   static const Color _muted = Color(0xFF8E8C88);
-  static const Color _ember = Color(0xFFE05A2B);
+  static const Color _ember = Color(0xFFF2EFE9);
 
   late final TextEditingController _handleController;
   late List<UpsolveItem> _upsolveQueue;
@@ -326,7 +326,7 @@ class _SectionHeader extends StatelessWidget {
         Text(
           '$count',
           style: const TextStyle(
-            color: Color(0xFFE05A2B),
+            color: Color(0xFFF2EFE9),
             fontSize: 12,
             fontWeight: FontWeight.w700,
           ),
@@ -439,7 +439,7 @@ class _UpsolveCard extends StatelessWidget {
                 Text(
                   '${item.rating}',
                   style: const TextStyle(
-                    color: Color(0xFFE05A2B),
+                    color: Color(0xFFF2EFE9),
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
                   ),
