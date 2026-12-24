@@ -307,3 +307,16 @@ CREATE POLICY cf_submissions_delete_own
   ON public.cf_submissions
   FOR DELETE
   USING (auth.uid() = user_id);
+
+-- PostgREST executes authenticated user requests under the `authenticated` role.
+-- Without explicit table grants, Supabase returns HTTP 403 even when RLS policies exist.
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
+  public.focus_sessions,
+  public.proof_events,
+  public.daily_plan,
+  public.unlocks,
+  public.daily_stats,
+  public.streak_freezes,
+  public.cf_problems,
+  public.cf_submissions
+TO authenticated;
