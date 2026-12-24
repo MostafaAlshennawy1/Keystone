@@ -223,8 +223,10 @@ class _TopContextBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isBreak = state is FocusBreak;
     final plannedMinutes = switch (state) {
       FocusRunning(:final session) => session.plannedMinutes,
+      FocusBreak(:final plannedMinutes) => plannedMinutes,
       FocusIdle(:final selectedMinutes) => selectedMinutes,
       FocusError() => 50,
     };
@@ -232,7 +234,7 @@ class _TopContextBar extends StatelessWidget {
     return Row(
       children: [
         Text(
-          'FOCUS SESSION',
+          isBreak ? 'SHORT BREAK' : 'FOCUS SESSION',
           style: TextStyle(
             color: theme.mutedColor,
             fontSize: 12,
@@ -261,7 +263,9 @@ class _TopContextBar extends StatelessWidget {
         ),
         const Spacer(),
         Text(
-          'Block \u00B7 ${plannedMinutes}m',
+          isBreak
+              ? 'Break \u00B7 ${plannedMinutes}m'
+              : 'Block \u00B7 ${plannedMinutes}m',
           style: TextStyle(
             color: theme.digitColor.withValues(alpha: 0.85),
             fontSize: 12,
@@ -287,15 +291,23 @@ class _CenterDisplay extends StatelessWidget {
   Widget build(BuildContext context) {
     final (minutesText, secondsText) = switch (state) {
       FocusRunning(:final remainingDuration) => _splitMmSs(remainingDuration),
+      FocusBreak(:final remainingDuration) => _splitMmSs(remainingDuration),
       FocusIdle(:final selectedMinutes) => (
         selectedMinutes.toString().padLeft(2, '0'),
         '00',
       ),
       FocusError() => ('--', '--'),
     };
+    final isPaused = switch (state) {
+      FocusRunning(:final isPaused) => isPaused,
+      FocusBreak(:final isPaused) => isPaused,
+      _ => false,
+    };
 
     final digitStyle = TextStyle(
-      color: theme.digitColor,
+      color: isPaused
+          ? theme.digitColor.withValues(alpha: 0.6)
+          : theme.digitColor,
       fontFamily: 'monospace',
       fontSize: 128,
       fontWeight: FontWeight.w700,
@@ -340,6 +352,27 @@ class _CenterDisplay extends StatelessWidget {
             ],
           ),
         ),
+        if (isPaused) ...[
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              border: Border.all(
+                color: theme.accentColor.withValues(alpha: 0.6),
+              ),
+              borderRadius: const BorderRadius.all(Radius.circular(12)),
+            ),
+            child: Text(
+              'PAUSED',
+              style: TextStyle(
+                color: theme.accentColor,
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 1.6,
+              ),
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -459,6 +492,7 @@ class _ProgressAndControls extends StatelessWidget {
     final candidate = switch (state) {
       FocusRunning(:final activeTaskTitle) =>
         activeTaskTitle ?? launchArgs?.taskTitle ?? taskTitle,
+      FocusBreak() => null,
       FocusIdle() || FocusError() => launchArgs?.taskTitle ?? taskTitle,
     };
     if (candidate == null) return null;
@@ -473,6 +507,8 @@ class _ProgressAndControls extends StatelessWidget {
         session.plannedMinutes,
         remainingDuration,
       ),
+      FocusBreak(:final plannedMinutes, :final remainingDuration) =>
+        _progressFor(plannedMinutes, remainingDuration),
       FocusIdle() || FocusError() => 0.0,
     };
 
@@ -480,12 +516,14 @@ class _ProgressAndControls extends StatelessWidget {
     final selectedMinutes = switch (state) {
       FocusIdle(:final selectedMinutes) => selectedMinutes,
       FocusRunning(:final session) => session.plannedMinutes,
+      FocusBreak(:final plannedMinutes) => plannedMinutes,
       FocusError() => (launchArgs?.initialMinutes ?? 50).clamp(5, 180),
     };
     final isIdleOrError = state is FocusIdle || state is FocusError;
 
     final subtitle = switch (state) {
       FocusError(:final message) => message,
+      FocusBreak() => 'Short break — rest your eyes',
       FocusRunning() || FocusIdle() => activeTaskTitle ?? 'Deep work block',
     };
 
@@ -572,7 +610,7 @@ class _ProgressAndControls extends StatelessWidget {
             ),
             const SizedBox(width: 16),
             ...switch (state) {
-              FocusRunning() => [
+              FocusRunning(:final isPaused) => [
                 TextButton(
                   onPressed: cubit.abandonBlock,
                   style: TextButton.styleFrom(
@@ -594,7 +632,34 @@ class _ProgressAndControls extends StatelessWidget {
                     ),
                   ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 8),
+                OutlinedButton(
+                  onPressed: isPaused ? cubit.resumeBlock : cubit.pauseBlock,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: theme.digitColor,
+                    side: BorderSide(
+                      color: isPaused
+                          ? theme.accentColor
+                          : theme.mutedColor.withValues(alpha: 0.45),
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    shape: const RoundedRectangleBorder(
+                      borderRadius: BorderRadius.all(Radius.circular(4)),
+                    ),
+                  ),
+                  child: Text(
+                    isPaused ? 'RESUME' : 'PAUSE',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 1.2,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
                 TextButton(
                   onPressed: cubit.finishBlock,
                   style: TextButton.styleFrom(
@@ -618,7 +683,37 @@ class _ProgressAndControls extends StatelessWidget {
                   ),
                 ),
               ],
+              FocusBreak() => [
+                TextButton(
+                  onPressed: cubit.endBreak,
+                  style: TextButton.styleFrom(
+                    backgroundColor: theme.accentColor,
+                    foregroundColor: theme.backgroundColor,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 18,
+                      vertical: 10,
+                    ),
+                    shape: const RoundedRectangleBorder(
+                      borderRadius: BorderRadius.all(Radius.circular(4)),
+                    ),
+                  ),
+                  child: const Text(
+                    'END BREAK',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1.2,
+                    ),
+                  ),
+                ),
+              ],
               FocusIdle() || FocusError() => [
+                _BreakPill(
+                  theme: theme,
+                  onSelectBreak: (minutes) =>
+                      cubit.startBreak(minutes: minutes),
+                ),
+                const SizedBox(width: 12),
                 TextButton(
                   onPressed: () => cubit.startBlock(
                     taskId: launchArgs?.taskId,
@@ -768,6 +863,91 @@ class _ThemePill extends StatelessWidget {
               Icon(Icons.lock_outline, size: 12, color: labelColor),
             ],
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _BreakPill extends StatelessWidget {
+  const _BreakPill({
+    required this.theme,
+    required this.onSelectBreak,
+  });
+
+  final FocusThemeSpec theme;
+  final ValueChanged<int> onSelectBreak;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: theme.backgroundColor.withValues(alpha: 0.72),
+        border: Border.all(
+          color: theme.mutedColor.withValues(alpha: 0.35),
+          width: 1,
+        ),
+        borderRadius: const BorderRadius.all(Radius.circular(16)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            'Take a break',
+            style: TextStyle(
+              color: theme.mutedColor,
+              fontSize: 11,
+              fontWeight: FontWeight.w500,
+              letterSpacing: 0.3,
+            ),
+          ),
+          const SizedBox(width: 6),
+          _BreakChip(label: '5m', theme: theme, onTap: () => onSelectBreak(5)),
+          const SizedBox(width: 4),
+          _BreakChip(
+            label: '10m',
+            theme: theme,
+            onTap: () => onSelectBreak(10),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BreakChip extends StatelessWidget {
+  const _BreakChip({
+    required this.label,
+    required this.theme,
+    required this.onTap,
+  });
+
+  final String label;
+  final FocusThemeSpec theme;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: const BorderRadius.all(Radius.circular(10)),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+        decoration: BoxDecoration(
+          border: Border.all(
+            color: theme.accentColor.withValues(alpha: 0.45),
+            width: 1,
+          ),
+          borderRadius: const BorderRadius.all(Radius.circular(10)),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: theme.digitColor.withValues(alpha: 0.9),
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+          ),
         ),
       ),
     );

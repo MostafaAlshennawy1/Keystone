@@ -26,6 +26,7 @@ import '../../../focus/presentation/widgets/focus_running_bar.dart';
 import '../../../plan/presentation/cubit/daily_plan_cubit.dart';
 import '../../../plan/presentation/widgets/daily_plan_section.dart';
 import '../../../progress/domain/progress_rules.dart';
+import '../../../progress/presentation/widgets/streak_history_sheet.dart';
 import '../../../settings/presentation/widgets/optional_modules_sheet.dart';
 import '../../../unlocks/presentation/cubit/unlocks_cubit.dart';
 import '../../../unlocks/presentation/cubit/unlocks_state.dart';
@@ -1052,27 +1053,39 @@ class _StatsTrioRow extends StatelessWidget {
           final summary = unlocksState is UnlocksLoaded
               ? unlocksState.summary
               : computeFallbackSummary();
-          return Row(
-            children: [
-              Expanded(
-                child: statCell('STREAK', '${summary.currentStreak}', unit: 'd'),
-              ),
-              Expanded(child: statCell('POINTS', '${summary.totalPoints}')),
-              Expanded(child: statCell('RATING', '${summary.currentRating}')),
-            ],
+          return InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: () => StreakHistorySheet.show(context, summary: summary),
+            child: Row(
+              children: [
+                Expanded(
+                  child: statCell(
+                    'STREAK',
+                    '${summary.currentStreak}',
+                    unit: 'd',
+                  ),
+                ),
+                Expanded(child: statCell('POINTS', '${summary.totalPoints}')),
+                Expanded(child: statCell('RATING', '${summary.currentRating}')),
+              ],
+            ),
           );
         },
       );
     } else {
       final summary = computeFallbackSummary();
-      content = Row(
-        children: [
-          Expanded(
-            child: statCell('STREAK', '${summary.currentStreak}', unit: 'd'),
-          ),
-          Expanded(child: statCell('POINTS', '${summary.totalPoints}')),
-          Expanded(child: statCell('RATING', '${summary.currentRating}')),
-        ],
+      content = InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: () => StreakHistorySheet.show(context, summary: summary),
+        child: Row(
+          children: [
+            Expanded(
+              child: statCell('STREAK', '${summary.currentStreak}', unit: 'd'),
+            ),
+            Expanded(child: statCell('POINTS', '${summary.totalPoints}')),
+            Expanded(child: statCell('RATING', '${summary.currentRating}')),
+          ],
+        ),
       );
     }
 
@@ -1128,6 +1141,42 @@ class _TasksListView extends StatelessWidget {
   final ValueChanged<TaskCategory?> onSelectCategory;
   final VoidCallback onClearSearch;
   final ValueChanged<TaskEntity> onDeleteTask;
+
+  Widget _buildWeeklyReviewCard(
+    BuildContext context,
+    List<TaskEntity> allTasks,
+    bool initiallyExpanded,
+  ) {
+    UnlocksCubit? unlocksCubit;
+    try {
+      unlocksCubit = context.read<UnlocksCubit>();
+    } catch (_) {
+      unlocksCubit = null;
+    }
+    if (unlocksCubit == null) {
+      return WeeklyInsightsCard(
+        allTasks: allTasks,
+        initiallyExpanded: initiallyExpanded,
+      );
+    }
+    return BlocBuilder<UnlocksCubit, UnlocksState>(
+      builder: (context, unlocksState) {
+        final focusByDay = <String, int>{};
+        if (unlocksState is UnlocksLoaded) {
+          for (final day in unlocksState.summary.days) {
+            if (day.focusMinutes > 0) {
+              focusByDay[day.day] = day.focusMinutes;
+            }
+          }
+        }
+        return WeeklyInsightsCard(
+          allTasks: allTasks,
+          dailyFocusMinutes: focusByDay,
+          initiallyExpanded: initiallyExpanded,
+        );
+      },
+    );
+  }
 
   Widget _buildPlanSection(BuildContext context, List<TaskEntity> allTasks) {
     DailyPlanCubit? planCubit;
@@ -1256,7 +1305,7 @@ class _TasksListView extends StatelessWidget {
                       const SizedBox(height: 24),
                       _StatsTrioRow(allTasks: allTasks),
                       const SizedBox(height: 24),
-                      WeeklyInsightsCard(allTasks: allTasks),
+                      _buildWeeklyReviewCard(context, allTasks, true),
                     ],
                   ),
                 ),
@@ -1387,10 +1436,7 @@ class _TasksListView extends StatelessWidget {
                     children: [
                       _StatsTrioRow(allTasks: allTasks),
                       const SizedBox(height: 24),
-                      WeeklyInsightsCard(
-                        allTasks: allTasks,
-                        initiallyExpanded: false,
-                      ),
+                      _buildWeeklyReviewCard(context, allTasks, false),
                     ],
                   ),
                 ),
@@ -1747,6 +1793,103 @@ class _AccountSyncBottomSheet extends StatelessWidget {
                     ],
                   ),
                 ],
+                const SizedBox(height: 16),
+                Material(
+                  color: isDark
+                      ? const Color(0xFF1A1A1D)
+                      : const Color(0xFFF3EFE8),
+                  borderRadius: BorderRadius.circular(14),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: () {
+                      Navigator.of(context).pop();
+                      context.push(AppRoutes.settings);
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.tune_rounded,
+                            size: 18,
+                            color: colorScheme.primary,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'All Settings',
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                Text(
+                                  'Notifications, quiet hours, week start & account',
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: isDark
+                                        ? const Color(0xFFA3A09B)
+                                        : colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Material(
+                  color: isDark
+                      ? const Color(0xFF1A1A1D)
+                      : const Color(0xFFF3EFE8),
+                  borderRadius: BorderRadius.circular(14),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: () {
+                      Navigator.of(context).pop();
+                      context.push(AppRoutes.focusHistory);
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.history_toggle_off_rounded,
+                            size: 18,
+                            color: colorScheme.primary,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'Focus Session History',
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
                 const SizedBox(height: 16),
                 Text('Optional Modules', style: theme.textTheme.labelLarge),
                 const SizedBox(height: 8),

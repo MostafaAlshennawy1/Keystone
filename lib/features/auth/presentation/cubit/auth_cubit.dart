@@ -153,6 +153,49 @@ class AuthCubit extends Cubit<AuthState> {
     }
   }
 
+  /// Sends a password reset email to [email].
+  Future<void> requestPasswordReset(String email) async {
+    final trimmed = email.trim();
+    if (trimmed.isEmpty) {
+      emit(
+        const AuthUnauthenticated(
+          message: 'Please enter your email address to reset your password.',
+        ),
+      );
+      return;
+    }
+    emit(const AuthLoading());
+    final failure = await _repository.requestPasswordReset(trimmed);
+    if (isClosed) return;
+    if (failure != null) {
+      emit(AuthError(message: failure.message));
+    } else {
+      emit(
+        const AuthUnauthenticated(
+          message:
+              'If an account exists for that email, a reset link has been sent.',
+        ),
+      );
+    }
+  }
+
+  /// Deletes the user's account remotely (when supported) and clears local data.
+  Future<void> deleteAccount() async {
+    if (state is AuthLoading) return;
+    emit(const AuthLoading());
+    final failure = await _repository.deleteAccount();
+    if (isClosed) return;
+    if (failure != null) {
+      emit(AuthError(message: failure.message));
+    } else {
+      emit(
+        const AuthUnauthenticated(
+          message: 'Account deleted and local data cleared.',
+        ),
+      );
+    }
+  }
+
   /// Invoked by the network layer when token refresh fails.
   void handleSessionExpired() {
     if (isClosed) return;

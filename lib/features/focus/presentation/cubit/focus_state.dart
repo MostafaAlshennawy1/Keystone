@@ -29,7 +29,7 @@ final class FocusIdle extends FocusState {
   List<Object?> get props => [selectedMinutes, todayFocusedMinutes];
 }
 
-/// A focus or contest session is actively counting down.
+/// A focus or contest session is actively counting down (or paused).
 final class FocusRunning extends FocusState {
   const FocusRunning({
     required this.session,
@@ -37,6 +37,8 @@ final class FocusRunning extends FocusState {
     this.activeTaskTitle,
     super.todayFocusedMinutes,
     this.completedMinutesToday = 0,
+    this.isPaused = false,
+    this.pausedRemaining,
   });
 
   final FocusSession session;
@@ -47,11 +49,20 @@ final class FocusRunning extends FocusState {
   /// active session) so [todayFocusedSeconds] never double-counts.
   final int completedMinutesToday;
 
+  /// Whether the active countdown ticker is paused.
+  final bool isPaused;
+
+  /// Frozen remaining duration captured when the block was paused.
+  final Duration? pausedRemaining;
+
   int get elapsedSeconds {
     final totalSeconds = session.plannedMinutes * 60;
-    final remainingSeconds = remainingDuration.isNegative
+    final effectiveRemaining = isPaused && pausedRemaining != null
+        ? pausedRemaining!
+        : remainingDuration;
+    final remainingSeconds = effectiveRemaining.isNegative
         ? 0
-        : remainingDuration.inSeconds;
+        : effectiveRemaining.inSeconds;
     return (totalSeconds - remainingSeconds).clamp(0, totalSeconds);
   }
 
@@ -65,6 +76,31 @@ final class FocusRunning extends FocusState {
     activeTaskTitle,
     todayFocusedMinutes,
     completedMinutesToday,
+    isPaused,
+    pausedRemaining,
+  ];
+}
+
+/// A lightweight in-memory short break countdown that never writes a
+/// `focus_sessions` row or inflates focus totals.
+final class FocusBreak extends FocusState {
+  const FocusBreak({
+    required this.plannedMinutes,
+    required this.remainingDuration,
+    this.isPaused = false,
+    super.todayFocusedMinutes,
+  });
+
+  final int plannedMinutes;
+  final Duration remainingDuration;
+  final bool isPaused;
+
+  @override
+  List<Object?> get props => [
+    plannedMinutes,
+    remainingDuration,
+    isPaused,
+    todayFocusedMinutes,
   ];
 }
 

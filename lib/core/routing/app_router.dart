@@ -10,15 +10,20 @@ import '../../features/auth/presentation/cubit/auth_cubit.dart';
 import '../../features/auth/presentation/cubit/auth_state.dart';
 import '../../features/auth/presentation/pages/login_page.dart';
 import '../../features/auth/presentation/pages/splash_page.dart';
+import '../../features/focus/domain/repositories/focus_repository.dart';
 import '../../features/focus/presentation/focus_launch_args.dart';
+import '../../features/focus/presentation/pages/focus_history_page.dart';
 import '../../features/focus/presentation/pages/focus_screen_page.dart';
 import '../../features/onboarding/presentation/pages/onboarding_page.dart';
+import '../../features/settings/presentation/pages/settings_page.dart';
+import '../../features/settings/presentation/pages/settings_route_page.dart';
 import '../../features/tasks/presentation/pages/task_detail_page.dart';
 import '../../features/tasks/presentation/pages/tasks_home_page.dart';
 import '../../features/unlocks/presentation/cubit/unlocks_cubit.dart';
 import '../../features/unlocks/presentation/cubit/unlocks_state.dart';
 import '../../features/unlocks/presentation/pages/unlocks_page.dart';
 import '../../modules/codeforces/presentation/pages/codeforces_page.dart';
+import '../database/local_database.dart';
 import '../di/injection_container.dart';
 
 /// Route path constants.
@@ -27,7 +32,9 @@ abstract final class AppRoutes {
   static const String login = '/login';
   static const String home = '/';
   static const String focus = '/focus';
+  static const String focusHistory = '/focus/history';
   static const String unlocks = '/unlocks';
+  static const String settings = '/settings';
   static const String onboarding = '/onboarding';
   static const String codeforces = '/modules/codeforces';
   static const String taskDetailsPattern = '/tasks/:id';
@@ -142,10 +149,36 @@ class AppRouter {
           },
         ),
         GoRoute(
+          path: AppRoutes.focusHistory,
+          builder: (context, state) => FocusHistoryPage(
+            repository: sl<FocusRepository>(),
+          ),
+        ),
+        GoRoute(
+          path: AppRoutes.settings,
+          builder: (context, state) => const SettingsRoutePage(),
+        ),
+        GoRoute(
           path: AppRoutes.onboarding,
           builder: (context, state) => OnboardingPage(
-            onSkip: () => context.go(AppRoutes.home),
-            onGetStarted: () => context.go(AppRoutes.home),
+            onSkip: () async {
+              if (sl.isRegistered<LocalDatabase>()) {
+                await sl<LocalDatabase>().setSetting(
+                  SettingsPage.onboardingCompletedKey,
+                  'true',
+                );
+              }
+              if (context.mounted) context.go(AppRoutes.home);
+            },
+            onGetStarted: () async {
+              if (sl.isRegistered<LocalDatabase>()) {
+                await sl<LocalDatabase>().setSetting(
+                  SettingsPage.onboardingCompletedKey,
+                  'true',
+                );
+              }
+              if (context.mounted) context.go(AppRoutes.home);
+            },
           ),
         ),
         GoRoute(

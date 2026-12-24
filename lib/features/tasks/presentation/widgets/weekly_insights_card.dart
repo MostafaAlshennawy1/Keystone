@@ -4,17 +4,23 @@ import 'package:intl/intl.dart';
 import '../../domain/entities/task_entity.dart';
 
 /// Displays a flat, collapsible weekly review card matching the Keystone
-/// preview (`REVIEW · WEEK XX`, `0h 00m of 35h · 0%`, dashed top line, 7 slim
+/// preview (`REVIEW · WEEK XX`, real focus summary, dashed top line, 7 slim
 /// pill bars, and `#E05A2B` ember dots for zero-activity days).
 class WeeklyInsightsCard extends StatefulWidget {
   const WeeklyInsightsCard({
     super.key,
     required this.allTasks,
     this.initiallyExpanded = true,
+    this.dailyFocusMinutes = const <String, int>{},
+    this.weeklyGoalHours = 35,
+    this.weekStartDay = DateTime.monday,
   });
 
   final List<TaskEntity> allTasks;
   final bool initiallyExpanded;
+  final Map<String, int> dailyFocusMinutes;
+  final int weeklyGoalHours;
+  final int weekStartDay;
 
   @override
   State<WeeklyInsightsCard> createState() => _WeeklyInsightsCardState();
@@ -26,7 +32,13 @@ class _WeeklyInsightsCardState extends State<WeeklyInsightsCard> {
 
   late bool _expanded;
   late List<DateTime> _days;
+  late List<int> _focusValues;
+  late List<int> _taskValues;
   late List<int> _values;
+  late bool _usingFocusMinutes;
+  late int _totalMinutes;
+  late int _totalTasks;
+  late int _activeDays;
   late int _maxCount;
   late int _weekNumber;
   late DateTime _today;
@@ -42,7 +54,10 @@ class _WeeklyInsightsCardState extends State<WeeklyInsightsCard> {
   @override
   void didUpdateWidget(WeeklyInsightsCard oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.allTasks != widget.allTasks) {
+    if (oldWidget.allTasks != widget.allTasks ||
+        oldWidget.dailyFocusMinutes != widget.dailyFocusMinutes ||
+        oldWidget.weeklyGoalHours != widget.weeklyGoalHours ||
+        oldWidget.weekStartDay != widget.weekStartDay) {
       _computeInsights();
     }
   }
@@ -50,6 +65,14 @@ class _WeeklyInsightsCardState extends State<WeeklyInsightsCard> {
   DateTime _dayKey(DateTime dt) {
     final local = dt.toLocal();
     return DateTime(local.year, local.month, local.day);
+  }
+
+  String _formatDayKey(DateTime dt) {
+    final local = dt.toLocal();
+    final y = local.year.toString().padLeft(4, '0');
+    final m = local.month.toString().padLeft(2, '0');
+    final d = local.day.toString().padLeft(2, '0');
+    return '$y-$m-$d';
   }
 
   int _isoWeekNumber(DateTime date) {
@@ -62,6 +85,10 @@ class _WeeklyInsightsCardState extends State<WeeklyInsightsCard> {
     _today = _dayKey(DateTime.now());
     _weekNumber = _isoWeekNumber(_today);
 
+    final diff = (_today.weekday - widget.weekStartDay + 7) % 7;
+    final startOfWeek = _today.subtract(Duration(days: diff));
+    _days = List.generate(7, (i) => startOfWeek.add(Duration(days: i)));
+
     final countsByDay = <DateTime, int>{};
     for (final task in widget.allTasks) {
       if (!task.isCompleted) continue;
@@ -70,8 +97,18 @@ class _WeeklyInsightsCardState extends State<WeeklyInsightsCard> {
       countsByDay[key] = (countsByDay[key] ?? 0) + 1;
     }
 
-    _days = List.generate(7, (i) => _today.subtract(Duration(days: 6 - i)));
-    _values = _days.map((d) => countsByDay[d] ?? 0).toList();
+    _focusValues = _days.map((d) {
+      final raw = widget.dailyFocusMinutes[_formatDayKey(d)] ?? 0;
+      return raw < 0 ? 0 : raw;
+    }).toList();
+    _taskValues = _days.map((d) => countsByDay[d] ?? 0).toList();
+
+    _totalMinutes = _focusValues.fold<int>(0, (a, b) => a + b);
+    _totalTasks = _taskValues.fold<int>(0, (a, b) => a + b);
+
+    _usingFocusMinutes = _focusValues.any((v) => v > 0);
+    _values = _usingFocusMinutes ? _focusValues : _taskValues;
+    _activeDays = _values.where((v) => v > 0).length;
     _maxCount = _values.fold<int>(1, (a, b) => b > a ? b : a);
 
     _zeroDayIndex = null;
@@ -81,6 +118,12 @@ class _WeeklyInsightsCardState extends State<WeeklyInsightsCard> {
         break;
       }
     }
+  }
+
+  String _formatDuration(int minutes) {
+    final h = minutes ~/ 60;
+    final m = (minutes % 60).toString().padLeft(2, '0');
+    return '${h}h ${m}m';
   }
 
   @override
@@ -106,10 +149,41 @@ class _WeeklyInsightsCardState extends State<WeeklyInsightsCard> {
         isDark ? const Color(0xFFE8E4DC) : const Color(0xFF171614);
     const emberColor = Color(0xFFE05A2B);
 
+    final goalHours = widget.weeklyGoalHours;
+    final goalMinutes = goalHours > 0 ? goalHours * 60 : 0;
+    final pct =
+        goalMinutes > 0 ? ((_totalMinutes * 100) / goalMinutes).round() : 0;
+    final formattedTotal = _formatDuration(_totalMinutes);
+    final summaryText = '$formattedTotal of ${goalHours}h · $pct%';
+
     final footerDay = _zeroDayIndex != null ? _days[_zeroDayIndex!] : _today;
-    final footerText = _zeroDayIndex != null
-        ? 'No completed blocks recorded on this day yet.'
-        : 'All 7 days active this week.';
+    final String footerText;
+    final String footerMetric;
+    final Color footerMetricColor;
+
+    if (_activeDays == 0) {
+      footerText = 'No completed blocks recorded this week yet.';
+      footerMetric = '0m';
+      footerMetricColor = emberColor;
+    } else if (_usingFocusMinutes) {
+      final dayLabel = _activeDays == 1 ? 'day' : 'days';
+      if (_totalTasks > 0) {
+        final taskLabel = _totalTasks == 1 ? 'task' : 'tasks';
+        footerText =
+            '$_totalTasks completed $taskLabel across $_activeDays active $dayLabel.';
+      } else {
+        footerText = '$_activeDays active $dayLabel recorded this week.';
+      }
+      footerMetric = _totalMinutes < 60 ? '${_totalMinutes}m' : formattedTotal;
+      footerMetricColor = boneColor;
+    } else {
+      final dayLabel = _activeDays == 1 ? 'day' : 'days';
+      final taskLabel = _totalTasks == 1 ? 'task' : 'tasks';
+      footerText =
+          '$_totalTasks completed $taskLabel across $_activeDays active $dayLabel.';
+      footerMetric = '$_totalTasks done';
+      footerMetricColor = boneColor;
+    }
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(16),
@@ -140,7 +214,7 @@ class _WeeklyInsightsCardState extends State<WeeklyInsightsCard> {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            '0h 00m of 35h · 0%',
+                            summaryText,
                             style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w500,
@@ -242,13 +316,13 @@ class _WeeklyInsightsCardState extends State<WeeklyInsightsCard> {
                             color: boneColor,
                           ),
                         ),
-                        const Text(
-                          '0m',
+                        Text(
+                          footerMetric,
                           style: TextStyle(
                             fontSize: 12,
                             fontFamily: 'monospace',
-                            color: emberColor,
-                            fontFeatures: [FontFeature.tabularFigures()],
+                            color: footerMetricColor,
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
                       ],

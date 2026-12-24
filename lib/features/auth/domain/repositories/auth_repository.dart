@@ -35,6 +35,13 @@ abstract interface class AuthRepository {
   /// valid session (access token) exists.
   Future<({Failure? failure, String? email})> getAuthenticatedUserEmail();
 
+  /// Sends a password reset email for [email]. Returns `null` on success.
+  Future<Failure?> requestPasswordReset(String email);
+
+  /// Deletes the current user's account and clears local data.
+  /// Returns `null` on success.
+  Future<Failure?> deleteAccount();
+
   /// Clears all persisted session data. Returns `null` on success.
   Future<Failure?> logout();
 }

@@ -65,6 +65,53 @@ class _LoginPageState extends State<LoginPage> {
     }
   }
 
+  Future<void> _showForgotPasswordDialog() async {
+    final controller = TextEditingController(text: _emailController.text.trim());
+    final dialogFormKey = GlobalKey<FormState>();
+
+    final submittedEmail = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Reset password'),
+        content: Form(
+          key: dialogFormKey,
+          child: TextFormField(
+            controller: controller,
+            keyboardType: TextInputType.emailAddress,
+            autocorrect: false,
+            autofocus: true,
+            validator: _validateEmail,
+            decoration: const InputDecoration(
+              labelText: 'Email',
+              hintText: 'you@example.com',
+              prefixIcon: Icon(Icons.email_outlined),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (dialogFormKey.currentState?.validate() ?? false) {
+                Navigator.of(dialogContext).pop(controller.text.trim());
+              }
+            },
+            child: const Text('Send link'),
+          ),
+        ],
+      ),
+    );
+
+    controller.dispose();
+    if (!mounted || submittedEmail == null || submittedEmail.isEmpty) {
+      return;
+    }
+    await context.read<AuthCubit>().requestPasswordReset(submittedEmail);
+  }
+
   void _showSnackBar({
     required String message,
     required Color backgroundColor,
@@ -303,7 +350,20 @@ class _LoginPageState extends State<LoginPage> {
                               ),
                             ),
                           ),
-                          const SizedBox(height: 22),
+                          if (!_isSignUp) ...[
+                            const SizedBox(height: 6),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: TextButton(
+                                onPressed: isLoading
+                                    ? null
+                                    : _showForgotPasswordDialog,
+                                child: const Text('Forgot password?'),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                          ] else
+                            const SizedBox(height: 22),
                           GlassButton(
                             label: _isSignUp ? 'Create Account' : 'Sign In',
                             icon: _isSignUp

@@ -251,6 +251,49 @@ class AuthRepositoryImpl implements AuthRepository {
   }
 
   @override
+  Future<Failure?> requestPasswordReset(String email) async {
+    if (ApiConstants.useMockRemote) {
+      return null;
+    }
+    try {
+      final normalizedEmail = email.trim();
+      await _dio.post<dynamic>(
+        '/auth/v1/recover',
+        queryParameters: ApiConstants.useSupabase
+            ? {'redirect_to': ApiConstants.authRedirectUrl}
+            : null,
+        data: {
+          'email': normalizedEmail,
+          if (ApiConstants.useSupabase)
+            'redirect_to': ApiConstants.authRedirectUrl,
+        },
+      );
+      return null;
+    } on DioException catch (e) {
+      return _mapDioException(e);
+    } on CacheException catch (e) {
+      return CacheFailure(message: e.message);
+    }
+  }
+
+  @override
+  Future<Failure?> deleteAccount() async {
+    if (!ApiConstants.useMockRemote) {
+      try {
+        await _dio.post<dynamic>('/rest/v1/rpc/delete_my_account');
+      } on DioException catch (e) {
+        // Gracefully proceed if the delete RPC isn't deployed yet.
+        if (e.response?.statusCode != 404) {
+          return _mapDioException(e);
+        }
+      } on CacheException catch (e) {
+        return CacheFailure(message: e.message);
+      }
+    }
+    return logout();
+  }
+
+  @override
   Future<Failure?> logout() async {
     Failure? firstFailure;
 
