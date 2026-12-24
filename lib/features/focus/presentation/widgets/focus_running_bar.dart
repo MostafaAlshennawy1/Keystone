@@ -11,18 +11,13 @@ class FocusRunningBar extends StatelessWidget {
     required this.onAbandon,
   });
 
-  static const Color _backgroundColor = Color(0xFF141416);
-  static const Color _trackColor = Color(0xFF26262A);
-  static const Color _emberColor = Color(0xFFF2EFE9);
-  static const Color _primaryTextColor = Color(0xFFF4F4F5);
-  static const Color _mutedTextColor = Color(0xFFA1A1AA);
-
   final FocusRunning state;
   final VoidCallback onFinish;
   final VoidCallback onAbandon;
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     final totalSeconds = state.session.plannedMinutes * 60;
     final remainingSeconds = state.remainingDuration.inSeconds.clamp(
       0,
@@ -33,15 +28,15 @@ class FocusRunningBar extends StatelessWidget {
         : 1.0;
 
     return Material(
-      color: _backgroundColor,
+      color: scheme.surface,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           LinearProgressIndicator(
             value: progress,
             minHeight: 2,
-            backgroundColor: _trackColor,
-            valueColor: const AlwaysStoppedAnimation<Color>(_emberColor),
+            backgroundColor: scheme.outlineVariant,
+            valueColor: AlwaysStoppedAnimation<Color>(scheme.primary),
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
@@ -50,25 +45,25 @@ class FocusRunningBar extends StatelessWidget {
                 Container(
                   width: 6,
                   height: 6,
-                  color: _emberColor,
+                  color: scheme.primary,
                 ),
                 const SizedBox(width: 10),
                 Text(
                   _formatMmSs(state.remainingDuration),
-                  style: const TextStyle(
-                    color: _primaryTextColor,
+                  style: TextStyle(
+                    color: scheme.onSurface,
                     fontFamily: 'monospace',
                     fontSize: 16,
                     fontWeight: FontWeight.w600,
                     letterSpacing: 0.5,
-                    fontFeatures: [FontFeature.tabularFigures()],
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
                 const SizedBox(width: 10),
                 Text(
                   state.session.kind.toUpperCase(),
-                  style: const TextStyle(
-                    color: _mutedTextColor,
+                  style: TextStyle(
+                    color: scheme.onSurfaceVariant,
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
                     letterSpacing: 1.0,
@@ -78,7 +73,7 @@ class FocusRunningBar extends StatelessWidget {
                 TextButton(
                   onPressed: onAbandon,
                   style: TextButton.styleFrom(
-                    foregroundColor: _mutedTextColor,
+                    foregroundColor: scheme.onSurfaceVariant,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 10,
                       vertical: 6,
@@ -98,8 +93,8 @@ class FocusRunningBar extends StatelessWidget {
                 TextButton(
                   onPressed: onFinish,
                   style: TextButton.styleFrom(
-                    backgroundColor: _emberColor,
-                    foregroundColor: _primaryTextColor,
+                    backgroundColor: scheme.primary,
+                    foregroundColor: scheme.onPrimary,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 12,
                       vertical: 6,

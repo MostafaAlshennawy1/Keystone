@@ -4,6 +4,7 @@ import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../../features/tasks/domain/entities/task_entity.dart';
+import '../database/local_database.dart';
 
 (int, int)? _parseHHmm(String hhmm) {
   final parts = hhmm.trim().split(':');
@@ -77,13 +78,17 @@ DateTime nextAllowedNotificationTime(
 }
 
 class NotificationService {
-  NotificationService({FlutterLocalNotificationsPlugin? plugin})
-    : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
+  NotificationService({
+    FlutterLocalNotificationsPlugin? plugin,
+    LocalDatabase? localDatabase,
+  }) : _plugin = plugin ?? FlutterLocalNotificationsPlugin(),
+       _localDatabase = localDatabase;
 
   static const int morningNudgeId = 8801;
   static const int eveningNudgeId = 8802;
 
   final FlutterLocalNotificationsPlugin _plugin;
+  final LocalDatabase? _localDatabase;
   bool _initialized = false;
 
   // Permission prompts are requested once and memoized, instead of on every
@@ -121,19 +126,53 @@ class NotificationService {
   int _idFor(String taskId) => taskId.hashCode & 0x7FFFFFFF;
 
   Future<void> scheduleTaskReminder(TaskEntity task) async {
+    if (!_initialized) {
+      await init();
+    }
     await cancelTaskReminder(task.id);
-    if (!_initialized ||
-        task.isCompleted ||
+    if (task.isCompleted ||
         task.isDeleted ||
         task.dueDate == null ||
         task.reminderMinutes == null) {
       return;
     }
 
+    var quietEnabled = false;
+    var quietStart = '22:00';
+    var quietEnd = '07:00';
+    if (_localDatabase != null) {
+      try {
+        final tasksEnabled = await _localDatabase.getSetting(
+          'settings.notif.tasks',
+        );
+        if (tasksEnabled == 'false') {
+          return;
+        }
+        quietEnabled =
+            await _localDatabase.getSetting('settings.notif.quiet_enabled') ==
+            'true';
+        quietStart =
+            await _localDatabase.getSetting('settings.notif.quiet_start') ??
+            '22:00';
+        quietEnd =
+            await _localDatabase.getSetting('settings.notif.quiet_end') ??
+            '07:00';
+      } catch (_) {
+        // Proceed with defaults if settings lookup fails.
+      }
+    }
+
     final triggerTime = task.dueDate!.toLocal().subtract(
       Duration(minutes: task.reminderMinutes!),
     );
-    if (!triggerTime.isAfter(DateTime.now())) return;
+    final adjustedTrigger = nextAllowedNotificationTime(
+      triggerTime,
+      quietEnabled: quietEnabled,
+      startHHmm: quietStart,
+      endHHmm: quietEnd,
+    );
+    if (!adjustedTrigger.isAfter(DateTime.now())) return;
+    if (!_initialized) return;
 
     try {
       await _ensurePermissions();
@@ -144,7 +183,7 @@ class NotificationService {
         body: task.reminderMinutes == 0
             ? 'Due now'
             : 'Due in ${task.reminderMinutes} min',
-        scheduledDate: tz.TZDateTime.from(triggerTime, tz.local),
+        scheduledDate: tz.TZDateTime.from(adjustedTrigger, tz.local),
         notificationDetails: const NotificationDetails(
           android: AndroidNotificationDetails(
             _channelId,
@@ -196,6 +235,41 @@ class NotificationService {
       }
       await _plugin.cancelAll();
     } catch (_) {}
+  }
+
+  /// Reads notification and quiet-hours settings from [LocalDatabase] and
+  /// reschedules daily morning and evening nudges. Safe no-op on web, when no
+  /// database was injected, or in unit tests.
+  Future<void> rescheduleDailyNudgesFromSettings() async {
+    if (kIsWeb || _localDatabase == null) return;
+    await init();
+    try {
+      final morningRaw = await _localDatabase.getSetting(
+        'settings.notif.morning',
+      );
+      final eveningRaw = await _localDatabase.getSetting(
+        'settings.notif.evening',
+      );
+      final quietEnabledRaw = await _localDatabase.getSetting(
+        'settings.notif.quiet_enabled',
+      );
+      final quietStart =
+          await _localDatabase.getSetting('settings.notif.quiet_start') ??
+          '22:00';
+      final quietEnd =
+          await _localDatabase.getSetting('settings.notif.quiet_end') ??
+          '07:00';
+
+      await scheduleDailyNudges(
+        morningEnabled: morningRaw != 'false',
+        eveningEnabled: eveningRaw != 'false',
+        quietEnabled: quietEnabledRaw == 'true',
+        quietStart: quietStart,
+        quietEnd: quietEnd,
+      );
+    } catch (_) {
+      // Safe no-op in unit tests / unsupported platforms.
+    }
   }
 
   /// Schedules or cancels daily morning (8801) and evening (8802) nudge

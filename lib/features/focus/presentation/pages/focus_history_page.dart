@@ -20,14 +20,6 @@ class FocusHistoryPage extends StatefulWidget {
 }
 
 class _FocusHistoryPageState extends State<FocusHistoryPage> {
-  static const Color _carbonBg = Color(0xFF141413);
-  static const Color _carbonSurface = Color(0xFF1C1C1A);
-  static const Color _hairlineBorder = Color(0xFF2B2B28);
-  static const Color _boneText = Color(0xFFF2F0EA);
-  static const Color _boneMuted = Color(0xFF8E8C88);
-  static const Color _ember = Color(0xFFF2EFE9);
-  static const Color _completedGreen = Color(0xFF6EE7B7);
-
   static const List<String> _months = <String>[
     'Jan',
     'Feb',
@@ -85,35 +77,44 @@ class _FocusHistoryPageState extends State<FocusHistoryPage> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final bgColor = theme.scaffoldBackgroundColor;
+    final hairlineBorder = theme.dividerColor;
+
     return Scaffold(
-      backgroundColor: _carbonBg,
+      backgroundColor: bgColor,
       appBar: AppBar(
-        backgroundColor: _carbonBg,
-        foregroundColor: _boneText,
+        backgroundColor: bgColor,
+        foregroundColor: cs.onSurface,
         elevation: 0,
         surfaceTintColor: Colors.transparent,
-        title: const Text(
+        title: Text(
           'Focus History',
           style: TextStyle(
-            color: _boneText,
+            color: cs.onSurface,
             fontSize: 18,
             fontWeight: FontWeight.w600,
             letterSpacing: 0.2,
           ),
         ),
-        bottom: const PreferredSize(
-          preferredSize: Size.fromHeight(1),
-          child: Divider(height: 1, thickness: 1, color: _hairlineBorder),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Divider(height: 1, thickness: 1, color: hairlineBorder),
         ),
       ),
-      body: _buildBody(),
+      body: _buildBody(context),
     );
   }
 
-  Widget _buildBody() {
+  Widget _buildBody(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final hairlineBorder = theme.dividerColor;
+
     if (_loading) {
-      return const Center(
-        child: CircularProgressIndicator(color: _ember, strokeWidth: 2),
+      return Center(
+        child: CircularProgressIndicator(color: cs.primary, strokeWidth: 2),
       );
     }
 
@@ -127,14 +128,14 @@ class _FocusHistoryPageState extends State<FocusHistoryPage> {
               Text(
                 _errorMessage!,
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: _boneMuted, fontSize: 14),
+                style: TextStyle(color: cs.onSurfaceVariant, fontSize: 14),
               ),
               const SizedBox(height: 12),
               OutlinedButton(
                 onPressed: _load,
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: _boneText,
-                  side: const BorderSide(color: _hairlineBorder),
+                  foregroundColor: cs.onSurface,
+                  side: BorderSide(color: cs.outlineVariant),
                 ),
                 child: const Text('Retry'),
               ),
@@ -145,10 +146,10 @@ class _FocusHistoryPageState extends State<FocusHistoryPage> {
     }
 
     if (_sessions.isEmpty) {
-      return const Center(
+      return Center(
         child: Text(
           'No focus sessions yet.',
-          style: TextStyle(color: _boneMuted, fontSize: 15),
+          style: TextStyle(color: cs.onSurfaceVariant, fontSize: 15),
         ),
       );
     }
@@ -186,22 +187,22 @@ class _FocusHistoryPageState extends State<FocusHistoryPage> {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           decoration: BoxDecoration(
-            color: _carbonSurface,
-            border: Border.all(color: _hairlineBorder),
+            color: cs.surface,
+            border: Border.all(color: hairlineBorder),
             borderRadius: const BorderRadius.all(Radius.circular(8)),
           ),
           child: Row(
             children: [
-              const Icon(Icons.timer_outlined, size: 18, color: _ember),
+              Icon(Icons.timer_outlined, size: 18, color: cs.primary),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   '${weekHours}h ${weekRemMinutes}m this week \u00B7 $weekCount $sessionLabel',
-                  style: const TextStyle(
-                    color: _boneText,
+                  style: TextStyle(
+                    color: cs.onSurface,
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
-                    fontFeatures: [FontFeature.tabularFigures()],
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
               ),
@@ -214,8 +215,8 @@ class _FocusHistoryPageState extends State<FocusHistoryPage> {
             padding: const EdgeInsets.only(bottom: 8, left: 2),
             child: Text(
               _formatDayLabel(day, today),
-              style: const TextStyle(
-                color: _boneMuted,
+              style: TextStyle(
+                color: cs.onSurfaceVariant,
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
                 letterSpacing: 1.0,
@@ -225,8 +226,8 @@ class _FocusHistoryPageState extends State<FocusHistoryPage> {
           Container(
             margin: const EdgeInsets.only(bottom: 18),
             decoration: BoxDecoration(
-              color: _carbonSurface,
-              border: Border.all(color: _hairlineBorder),
+              color: cs.surface,
+              border: Border.all(color: hairlineBorder),
               borderRadius: const BorderRadius.all(Radius.circular(8)),
             ),
             child: Column(
@@ -234,10 +235,10 @@ class _FocusHistoryPageState extends State<FocusHistoryPage> {
                 for (var i = 0; i < grouped[day]!.length; i++) ...[
                   _SessionRow(session: grouped[day]![i]),
                   if (i < grouped[day]!.length - 1)
-                    const Divider(
+                    Divider(
                       height: 1,
                       thickness: 1,
-                      color: _hairlineBorder,
+                      color: hairlineBorder,
                     ),
                 ],
               ],
@@ -263,20 +264,19 @@ class _SessionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final completedGreen = theme.brightness == Brightness.dark
+        ? const Color(0xFF6EE7B7)
+        : const Color(0xFF15803D);
     final localStart = session.startedAt.toLocal();
     final timeText =
         '${localStart.hour.toString().padLeft(2, '0')}:${localStart.minute.toString().padLeft(2, '0')}';
 
     final (badgeText, badgeColor) = switch (session.status) {
-      FocusSession.statusCompleted => (
-        'Completed',
-        _FocusHistoryPageState._completedGreen,
-      ),
-      FocusSession.statusAbandoned => (
-        'Abandoned',
-        _FocusHistoryPageState._ember,
-      ),
-      _ => ('Running', _FocusHistoryPageState._boneMuted),
+      FocusSession.statusCompleted => ('Completed', completedGreen),
+      FocusSession.statusAbandoned => ('Abandoned', cs.primary),
+      _ => ('Running', cs.onSurfaceVariant),
     };
 
     return Padding(
@@ -287,11 +287,11 @@ class _SessionRow extends StatelessWidget {
             width: 52,
             child: Text(
               timeText,
-              style: const TextStyle(
-                color: _FocusHistoryPageState._boneMuted,
+              style: TextStyle(
+                color: cs.onSurfaceVariant,
                 fontSize: 13,
                 fontFamily: 'monospace',
-                fontFeatures: [FontFeature.tabularFigures()],
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
           ),
@@ -302,11 +302,11 @@ class _SessionRow extends StatelessWidget {
               children: [
                 Text(
                   '${session.actualMinutes}m / ${session.plannedMinutes}m',
-                  style: const TextStyle(
-                    color: _FocusHistoryPageState._boneText,
+                  style: TextStyle(
+                    color: cs.onSurface,
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
-                    fontFeatures: [FontFeature.tabularFigures()],
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
                 if (session.taskId != null && session.taskId!.isNotEmpty) ...[
@@ -314,10 +314,10 @@ class _SessionRow extends StatelessWidget {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.link,
                         size: 12,
-                        color: _FocusHistoryPageState._boneMuted,
+                        color: cs.onSurfaceVariant,
                       ),
                       const SizedBox(width: 4),
                       Flexible(
@@ -325,8 +325,8 @@ class _SessionRow extends StatelessWidget {
                           session.taskId!,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: _FocusHistoryPageState._boneMuted,
+                          style: TextStyle(
+                            color: cs.onSurfaceVariant,
                             fontSize: 12,
                           ),
                         ),

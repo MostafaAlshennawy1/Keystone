@@ -36,13 +36,6 @@ class CodeforcesPage extends StatefulWidget {
 }
 
 class _CodeforcesPageState extends State<CodeforcesPage> {
-  static const Color _bg = Color(0xFF0D0D0E);
-  static const Color _surface = Color(0xFF151517);
-  static const Color _border = Color(0xFF262629);
-  static const Color _bone = Color(0xFFF2EFE9);
-  static const Color _muted = Color(0xFF8E8C88);
-  static const Color _ember = Color(0xFFF2EFE9);
-
   late final TextEditingController _handleController;
   late List<UpsolveItem> _upsolveQueue;
   late List<TagMasteryItem> _weakTags;
@@ -135,11 +128,16 @@ class _CodeforcesPageState extends State<CodeforcesPage> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final bgColor = theme.scaffoldBackgroundColor;
+    final borderColor = theme.dividerColor;
+
     return Scaffold(
-      backgroundColor: _bg,
+      backgroundColor: bgColor,
       appBar: AppBar(
-        backgroundColor: _bg,
-        foregroundColor: _bone,
+        backgroundColor: bgColor,
+        foregroundColor: cs.onSurface,
         elevation: 0,
         scrolledUnderElevation: 0,
         title: const Text(
@@ -150,9 +148,9 @@ class _CodeforcesPageState extends State<CodeforcesPage> {
             letterSpacing: 0.2,
           ),
         ),
-        bottom: const PreferredSize(
-          preferredSize: Size.fromHeight(1),
-          child: Divider(height: 1, thickness: 1, color: _border),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Divider(height: 1, thickness: 1, color: borderColor),
         ),
       ),
       body: ListView(
@@ -163,21 +161,21 @@ class _CodeforcesPageState extends State<CodeforcesPage> {
               key: const Key('cf_web_disabled_banner'),
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: _surface,
+                color: cs.surface,
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: _ember),
+                border: Border.all(color: cs.primary),
               ),
-              child: const Row(
+              child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(Icons.info_outline, color: _ember, size: 18),
-                  SizedBox(width: 10),
+                  Icon(Icons.info_outline, color: cs.primary, size: 18),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Text(
                       'Codeforces live sync is disabled on web builds. '
                       'Open Keystone on desktop or mobile to refresh data.',
                       style: TextStyle(
-                        color: _bone,
+                        color: cs.onSurface,
                         fontSize: 13,
                         height: 1.4,
                       ),
@@ -188,12 +186,12 @@ class _CodeforcesPageState extends State<CodeforcesPage> {
             ),
             const SizedBox(height: 16),
           ],
-          _buildHandleRow(),
+          _buildHandleRow(context),
           if (_errorMessage != null) ...[
             const SizedBox(height: 12),
             Text(
               _errorMessage!,
-              style: const TextStyle(color: _ember, fontSize: 13),
+              style: TextStyle(color: cs.primary, fontSize: 13),
             ),
           ],
           const SizedBox(height: 24),
@@ -231,7 +229,8 @@ class _CodeforcesPageState extends State<CodeforcesPage> {
     );
   }
 
-  Widget _buildHandleRow() {
+  Widget _buildHandleRow(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     return Row(
       children: [
         Expanded(
@@ -239,27 +238,27 @@ class _CodeforcesPageState extends State<CodeforcesPage> {
             key: const Key('cf_handle_field'),
             controller: _handleController,
             enabled: !_webDisabled && !_isLoading,
-            style: const TextStyle(color: _bone, fontSize: 14),
+            style: TextStyle(color: cs.onSurface, fontSize: 14),
             decoration: InputDecoration(
               labelText: 'Codeforces Handle',
-              labelStyle: const TextStyle(color: _muted, fontSize: 13),
+              labelStyle: TextStyle(color: cs.onSurfaceVariant, fontSize: 13),
               filled: true,
-              fillColor: _surface,
+              fillColor: cs.surface,
               contentPadding: const EdgeInsets.symmetric(
                 horizontal: 14,
                 vertical: 14,
               ),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(10),
-                borderSide: const BorderSide(color: _border),
+                borderSide: BorderSide(color: cs.outlineVariant),
               ),
               disabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(10),
-                borderSide: const BorderSide(color: _border),
+                borderSide: BorderSide(color: cs.outlineVariant),
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(10),
-                borderSide: const BorderSide(color: _ember),
+                borderSide: BorderSide(color: cs.primary),
               ),
             ),
             onSubmitted: (_) => _syncHandle(),
@@ -272,10 +271,10 @@ class _CodeforcesPageState extends State<CodeforcesPage> {
             key: const Key('cf_sync_button'),
             onPressed: (_webDisabled || _isLoading) ? null : _syncHandle,
             style: ElevatedButton.styleFrom(
-              backgroundColor: _ember,
-              foregroundColor: _bone,
-              disabledBackgroundColor: _surface,
-              disabledForegroundColor: _muted,
+              backgroundColor: cs.primary,
+              foregroundColor: cs.onPrimary,
+              disabledBackgroundColor: cs.surface,
+              disabledForegroundColor: cs.onSurfaceVariant,
               elevation: 0,
               shadowColor: Colors.transparent,
               shape: RoundedRectangleBorder(
@@ -284,12 +283,12 @@ class _CodeforcesPageState extends State<CodeforcesPage> {
               padding: const EdgeInsets.symmetric(horizontal: 18),
             ),
             child: _isLoading
-                ? const SizedBox(
+                ? SizedBox(
                     width: 16,
                     height: 16,
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
-                      color: _bone,
+                      color: cs.onPrimary,
                     ),
                   )
                 : const Text(
@@ -311,12 +310,13 @@ class _SectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     return Row(
       children: [
         Text(
           title.toUpperCase(),
-          style: const TextStyle(
-            color: Color(0xFF8E8C88),
+          style: TextStyle(
+            color: cs.onSurfaceVariant,
             fontSize: 12,
             fontWeight: FontWeight.w700,
             letterSpacing: 1.4,
@@ -325,8 +325,8 @@ class _SectionHeader extends StatelessWidget {
         const SizedBox(width: 8),
         Text(
           '$count',
-          style: const TextStyle(
-            color: Color(0xFFF2EFE9),
+          style: TextStyle(
+            color: cs.onSurface,
             fontSize: 12,
             fontWeight: FontWeight.w700,
           ),
@@ -343,16 +343,17 @@ class _EmptyCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFF151517),
+        color: cs.surface,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFF262629)),
+        border: Border.all(color: cs.outlineVariant),
       ),
       child: Text(
         message,
-        style: const TextStyle(color: Color(0xFF8E8C88), fontSize: 13),
+        style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13),
       ),
     );
   }
@@ -391,12 +392,13 @@ class _UpsolveCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
-        color: const Color(0xFF151517),
+        color: cs.surface,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFF262629)),
+        border: Border.all(color: cs.outlineVariant),
       ),
       child: Material(
         type: MaterialType.transparency,
@@ -413,8 +415,8 @@ class _UpsolveCard extends StatelessWidget {
               children: [
                 Text(
                   item.problemKey,
-                  style: const TextStyle(
-                    color: Color(0xFFF2EFE9),
+                  style: TextStyle(
+                    color: cs.onSurface,
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
                   ),
@@ -423,8 +425,8 @@ class _UpsolveCard extends StatelessWidget {
                   const SizedBox(height: 4),
                   Text(
                     item.tags.join(' · '),
-                    style: const TextStyle(
-                      color: Color(0xFF8E8C88),
+                    style: TextStyle(
+                      color: cs.onSurfaceVariant,
                       fontSize: 12,
                     ),
                   ),
@@ -438,16 +440,16 @@ class _UpsolveCard extends StatelessWidget {
               if (item.rating != null)
                 Text(
                   '${item.rating}',
-                  style: const TextStyle(
-                    color: Color(0xFFF2EFE9),
+                  style: TextStyle(
+                    color: cs.onSurface,
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
               Text(
                 '${item.attempts} ${item.attempts == 1 ? 'attempt' : 'attempts'}',
-                style: const TextStyle(
-                  color: Color(0xFF8E8C88),
+                style: TextStyle(
+                  color: cs.onSurfaceVariant,
                   fontSize: 12,
                 ),
               ),
@@ -469,22 +471,23 @@ class _WeakTagCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     final pct = (item.solveRate * 100).round();
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFF151517),
+        color: cs.surface,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFF262629)),
+        border: Border.all(color: cs.outlineVariant),
       ),
       child: Row(
         children: [
           Expanded(
             child: Text(
               item.tag,
-              style: const TextStyle(
-                color: Color(0xFFF2EFE9),
+              style: TextStyle(
+                color: cs.onSurface,
                 fontSize: 14,
                 fontWeight: FontWeight.w600,
               ),
@@ -492,8 +495,8 @@ class _WeakTagCard extends StatelessWidget {
           ),
           Text(
             '${item.solved}/${item.attempted} ($pct%)',
-            style: const TextStyle(
-              color: Color(0xFF8E8C88),
+            style: TextStyle(
+              color: cs.onSurfaceVariant,
               fontSize: 12,
               fontWeight: FontWeight.w600,
             ),
@@ -511,6 +514,7 @@ class _ContestCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     final hours = contest.durationSeconds ~/ 3600;
     final mins = (contest.durationSeconds % 3600) ~/ 60;
     final durationLabel = mins > 0 ? '${hours}h ${mins}m' : '${hours}h';
@@ -522,17 +526,17 @@ class _ContestCard extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFF151517),
+        color: cs.surface,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFF262629)),
+        border: Border.all(color: cs.outlineVariant),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             contest.name,
-            style: const TextStyle(
-              color: Color(0xFFF2EFE9),
+            style: TextStyle(
+              color: cs.onSurface,
               fontSize: 14,
               fontWeight: FontWeight.w600,
             ),
@@ -540,8 +544,8 @@ class _ContestCard extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             '$startLabel · $durationLabel',
-            style: const TextStyle(
-              color: Color(0xFF8E8C88),
+            style: TextStyle(
+              color: cs.onSurfaceVariant,
               fontSize: 12,
             ),
           ),

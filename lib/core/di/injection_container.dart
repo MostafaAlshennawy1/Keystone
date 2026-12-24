@@ -110,7 +110,9 @@ Future<void> initDependencies() async {
     ),
   );
   sl.registerLazySingleton<NetworkInfo>(() => ConnectivityNetworkInfo());
-  sl.registerLazySingleton<NotificationService>(() => NotificationService());
+  sl.registerLazySingleton<NotificationService>(
+    () => NotificationService(localDatabase: sl<LocalDatabase>()),
+  );
   sl.registerLazySingleton<HomeWidgetService>(
     () => HomeWidgetService(localDatabase: sl<LocalDatabase>()),
   );

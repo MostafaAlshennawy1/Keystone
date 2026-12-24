@@ -108,6 +108,17 @@ class AppRouter {
               launchArgs: launchArgs,
               taskTitle: launchArgs?.taskTitle,
               unlockedIds: activeUnlocks,
+              loadSavedTheme: () async {
+                if (!sl.isRegistered<LocalDatabase>()) return null;
+                return sl<LocalDatabase>().getSetting('focus.last_theme');
+              },
+              saveTheme: (themeId) async {
+                if (!sl.isRegistered<LocalDatabase>()) return;
+                await sl<LocalDatabase>().setSetting(
+                  'focus.last_theme',
+                  themeId,
+                );
+              },
               onWakelockChanged: (enabled) async {
                 if (kIsWeb) return;
                 try {
@@ -162,21 +173,11 @@ class AppRouter {
           path: AppRoutes.onboarding,
           builder: (context, state) => OnboardingPage(
             onSkip: () async {
-              if (sl.isRegistered<LocalDatabase>()) {
-                await sl<LocalDatabase>().setSetting(
-                  SettingsPage.onboardingCompletedKey,
-                  'true',
-                );
-              }
+              await _completeOnboarding();
               if (context.mounted) context.go(AppRoutes.home);
             },
             onGetStarted: () async {
-              if (sl.isRegistered<LocalDatabase>()) {
-                await sl<LocalDatabase>().setSetting(
-                  SettingsPage.onboardingCompletedKey,
-                  'true',
-                );
-              }
+              await _completeOnboarding();
               if (context.mounted) context.go(AppRoutes.home);
             },
           ),
@@ -199,6 +200,36 @@ class AppRouter {
   final GoRouterRefreshStream _refreshListenable;
   late final GoRouter router;
 
+  bool _onboardingChecked = false;
+  bool _showOnboarding = false;
+
+  /// Refreshes the cached onboarding flag from [LocalDatabase] so the
+  /// synchronous [_redirect] can route first-launch users to `/onboarding`.
+  Future<void> refreshOnboardingFlag() async {
+    if (!sl.isRegistered<LocalDatabase>()) return;
+    final value = await sl<LocalDatabase>().getSetting(
+      SettingsPage.onboardingCompletedKey,
+    );
+    final shouldShow = value != 'true';
+    final changed = !_onboardingChecked || _showOnboarding != shouldShow;
+    _onboardingChecked = true;
+    _showOnboarding = shouldShow;
+    if (changed) {
+      router.refresh();
+    }
+  }
+
+  Future<void> _completeOnboarding() async {
+    _onboardingChecked = true;
+    _showOnboarding = false;
+    if (sl.isRegistered<LocalDatabase>()) {
+      await sl<LocalDatabase>().setSetting(
+        SettingsPage.onboardingCompletedKey,
+        'true',
+      );
+    }
+  }
+
   String? _redirect(BuildContext context, GoRouterState state) {
     final loc = state.matchedLocation;
     final authState = _authCubit.state;
@@ -206,10 +237,18 @@ class AppRouter {
       return loc == AppRoutes.splash ? null : AppRoutes.splash;
     }
     if (authState is AuthAuthenticated) {
-      return (loc == AppRoutes.login || loc == AppRoutes.splash)
-          ? AppRoutes.home
-          : null;
+      if (loc == AppRoutes.login || loc == AppRoutes.splash) {
+        return (_onboardingChecked && _showOnboarding)
+            ? AppRoutes.onboarding
+            : AppRoutes.home;
+      }
+      if (loc == AppRoutes.home && _onboardingChecked && _showOnboarding) {
+        return AppRoutes.onboarding;
+      }
+      return null;
     }
+    _onboardingChecked = false;
+    _showOnboarding = false;
     return loc == AppRoutes.login ? null : AppRoutes.login;
   }
 

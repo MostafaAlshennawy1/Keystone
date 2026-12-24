@@ -19,6 +19,8 @@
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
   <meta name="description" content="Keystone — Offline-first task manager powered by Flutter and Supabase.">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#F6F3EE">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0D0D0E">
 
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
@@ -35,8 +37,18 @@
     html, body {
       margin: 0;
       padding: 0;
-      background-color: #0D0D0E;
-      color: #F2EFE9;
+    }
+    @media (prefers-color-scheme: light) {
+      html, body {
+        background-color: #F6F3EE;
+        color: #171614;
+      }
+    }
+    @media (prefers-color-scheme: dark) {
+      html, body {
+        background-color: #0D0D0E;
+        color: #F2EFE9;
+      }
     }
   </style>
 </head>

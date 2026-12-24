@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show debugPrint, PlatformDispatcher;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import 'core/database/local_database.dart';
 import 'core/di/injection_container.dart';
 import 'core/routing/app_router.dart';
 import 'core/services/auth_deep_link_service.dart';
@@ -79,8 +80,34 @@ Future<void> _safeRun(String label, Future<void> Function() action) async {
 class KeystoneApp extends StatelessWidget {
   const KeystoneApp({super.key});
 
+  static void _hydrateAuthenticated(BuildContext context) {
+    final focusCubit = context.read<FocusCubit>();
+    if (sl.isRegistered<LocalDatabase>()) {
+      focusCubit.attachDatabase(sl<LocalDatabase>());
+    }
+    unawaited(context.read<ThemeCubit>().loadTheme());
+    unawaited(context.read<TasksCubit>().loadTasks());
+    unawaited(focusCubit.load());
+    unawaited(context.read<UnlocksCubit>().load());
+    unawaited(context.read<SyncCubit>().init());
+    unawaited(
+      _safeRun('onboarding', () => sl<AppRouter>().refreshOnboardingFlag()),
+    );
+    unawaited(
+      _safeRun(
+        'nudges',
+        () => sl<NotificationService>().rescheduleDailyNudgesFromSettings(),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final isAuthenticated = sl<AuthCubit>().state is AuthAuthenticated;
+    final focusCubit = sl<FocusCubit>();
+    if (sl.isRegistered<LocalDatabase>()) {
+      focusCubit.attachDatabase(sl<LocalDatabase>());
+    }
     return MultiBlocProvider(
       providers: [
         BlocProvider<ThemeCubit>(create: (_) => sl<ThemeCubit>()..loadTheme()),
@@ -90,25 +117,27 @@ class KeystoneApp extends StatelessWidget {
         BlocProvider<TasksCubit>(
           create: (_) {
             final cubit = sl<TasksCubit>();
-            if (sl<AuthCubit>().state is AuthAuthenticated) {
+            if (isAuthenticated) {
               cubit.loadTasks();
             }
             return cubit;
           },
         ),
         BlocProvider<FocusCubit>.value(
-          value: sl<FocusCubit>()..load(),
+          value: isAuthenticated ? (focusCubit..load()) : focusCubit,
         ),
         BlocProvider<DailyPlanCubit>.value(
           value: sl<DailyPlanCubit>(),
         ),
         BlocProvider<UnlocksCubit>.value(
-          value: sl<UnlocksCubit>()..load(),
+          value: isAuthenticated
+              ? (sl<UnlocksCubit>()..load())
+              : sl<UnlocksCubit>(),
         ),
         BlocProvider<SyncCubit>(
           create: (_) {
             final cubit = sl<SyncCubit>();
-            if (sl<AuthCubit>().state is AuthAuthenticated) {
+            if (isAuthenticated) {
               cubit.init();
             }
             return cubit;
@@ -116,14 +145,22 @@ class KeystoneApp extends StatelessWidget {
         ),
       ],
       child: BlocListener<AuthCubit, AuthState>(
-        listenWhen: (prev, curr) => prev.runtimeType != curr.runtimeType,
+        listenWhen: (prev, curr) {
+          if (prev.runtimeType != curr.runtimeType) return true;
+          if (prev is AuthAuthenticated && curr is AuthAuthenticated) {
+            return prev.email != curr.email;
+          }
+          return false;
+        },
         listener: (context, state) {
           if (state is AuthAuthenticated) {
-            context.read<TasksCubit>().loadTasks();
-            context.read<SyncCubit>().init();
+            _hydrateAuthenticated(context);
           } else if (state is AuthUnauthenticated) {
             unawaited(context.read<SyncCubit>().reset());
             context.read<TasksCubit>().reset();
+            context.read<FocusCubit>().reset();
+            context.read<DailyPlanCubit>().reset();
+            context.read<UnlocksCubit>().reset();
           }
         },
         child: BlocBuilder<ThemeCubit, ThemeMode>(

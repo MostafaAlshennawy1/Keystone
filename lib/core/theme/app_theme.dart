@@ -22,19 +22,19 @@ class AppStatusColors extends ThemeExtension<AppStatusColors> {
   static const AppStatusColors light = AppStatusColors(
     synced: Color(0xFF15803D),
     pending: Color(0xFF5A564F),
-    overdue: Color(0xFF171614),
+    overdue: Color(0xFFB91C1C),
     lowPriority: Color(0xFF6E6A63),
     mediumPriority: Color(0xFF4A4742),
-    highPriority: Color(0xFF171614),
+    highPriority: Color(0xFFB45309),
   );
 
   static const AppStatusColors dark = AppStatusColors(
     synced: Color(0xFF6EE7B7),
     pending: Color(0xFFC9C5BD),
-    overdue: Color(0xFFF2EFE9),
+    overdue: Color(0xFFF87171),
     lowPriority: Color(0xFF8E8C88),
     mediumPriority: Color(0xFFC9C5BD),
-    highPriority: Color(0xFFF2EFE9),
+    highPriority: Color(0xFFFBBF24),
   );
 
   @override

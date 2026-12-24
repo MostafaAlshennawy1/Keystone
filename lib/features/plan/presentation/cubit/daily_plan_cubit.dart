@@ -241,6 +241,13 @@ class DailyPlanCubit extends Cubit<DailyPlanState> {
     }
   }
 
+  /// Resets the daily plan state back to [DailyPlanInitial].
+  void reset() {
+    if (!isClosed) {
+      emit(const DailyPlanInitial());
+    }
+  }
+
   static List<BacklogCandidate> _toBacklog(List<TaskEntity> tasks) {
     return [
       for (final task in tasks)

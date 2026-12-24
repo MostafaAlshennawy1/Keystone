@@ -116,6 +116,13 @@ class UnlocksCubit extends Cubit<UnlocksState> {
     }
   }
 
+  /// Resets the unlocks state back to [UnlocksInitial].
+  void reset() {
+    if (!isClosed) {
+      emit(const UnlocksInitial());
+    }
+  }
+
   Future<UnlocksLoaded?> _ensureLoaded() async {
     final current = state;
     if (current is UnlocksLoaded) return current;

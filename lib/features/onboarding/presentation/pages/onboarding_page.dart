@@ -16,13 +16,6 @@ class OnboardingPage extends StatefulWidget {
 }
 
 class _OnboardingPageState extends State<OnboardingPage> {
-  static const Color _bg = Color(0xFF0D0D0E);
-  static const Color _surface = Color(0xFF151517);
-  static const Color _border = Color(0xFF262629);
-  static const Color _bone = Color(0xFFF2EFE9);
-  static const Color _muted = Color(0xFF8E8C88);
-  static const Color _ember = Color(0xFFF2EFE9);
-
   static const List<_OnboardingSlide> _slides = [
     _OnboardingSlide(
       eyebrow: '01 / 03',
@@ -83,8 +76,11 @@ class _OnboardingPageState extends State<OnboardingPage> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+
     return Scaffold(
-      backgroundColor: _bg,
+      backgroundColor: theme.scaffoldBackgroundColor,
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
@@ -93,10 +89,10 @@ class _OnboardingPageState extends State<OnboardingPage> {
             children: [
               Row(
                 children: [
-                  const Text(
+                  Text(
                     'KEYSTONE',
                     style: TextStyle(
-                      color: _bone,
+                      color: scheme.onSurface,
                       fontSize: 13,
                       fontWeight: FontWeight.w700,
                       letterSpacing: 2.2,
@@ -107,7 +103,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
                     key: const Key('onboarding_skip_button'),
                     onPressed: widget.onSkip,
                     style: TextButton.styleFrom(
-                      foregroundColor: _muted,
+                      foregroundColor: scheme.onSurfaceVariant,
                       padding: const EdgeInsets.symmetric(
                         horizontal: 12,
                         vertical: 8,
@@ -137,11 +133,13 @@ class _OnboardingPageState extends State<OnboardingPage> {
                     final slide = _slides[index];
                     return _OnboardingCard(
                       slide: slide,
-                      surface: _surface,
-                      border: _border,
-                      bone: _bone,
-                      muted: _muted,
-                      ember: _ember,
+                      background: theme.scaffoldBackgroundColor,
+                      surface: scheme.surface,
+                      border: scheme.outlineVariant,
+                      iconSurface: scheme.surfaceContainerHighest,
+                      onSurface: scheme.onSurface,
+                      muted: scheme.onSurfaceVariant,
+                      accent: scheme.primary,
                     );
                   },
                 ),
@@ -156,7 +154,9 @@ class _OnboardingPageState extends State<OnboardingPage> {
                       height: 4,
                       margin: const EdgeInsets.symmetric(horizontal: 4),
                       decoration: BoxDecoration(
-                        color: i == _currentPage ? _ember : _border,
+                        color: i == _currentPage
+                            ? scheme.primary
+                            : scheme.outlineVariant,
                         borderRadius: BorderRadius.circular(2),
                       ),
                     ),
@@ -173,8 +173,8 @@ class _OnboardingPageState extends State<OnboardingPage> {
                   ),
                   onPressed: _handlePrimaryAction,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: _ember,
-                    foregroundColor: _bone,
+                    backgroundColor: scheme.primary,
+                    foregroundColor: scheme.onPrimary,
                     elevation: 0,
                     shadowColor: Colors.transparent,
                     shape: RoundedRectangleBorder(
@@ -217,19 +217,23 @@ class _OnboardingSlide {
 class _OnboardingCard extends StatelessWidget {
   const _OnboardingCard({
     required this.slide,
+    required this.background,
     required this.surface,
     required this.border,
-    required this.bone,
+    required this.iconSurface,
+    required this.onSurface,
     required this.muted,
-    required this.ember,
+    required this.accent,
   });
 
   final _OnboardingSlide slide;
+  final Color background;
   final Color surface;
   final Color border;
-  final Color bone;
+  final Color iconSurface;
+  final Color onSurface;
   final Color muted;
-  final Color ember;
+  final Color accent;
 
   @override
   Widget build(BuildContext context) {
@@ -248,17 +252,17 @@ class _OnboardingCard extends StatelessWidget {
             width: 56,
             height: 56,
             decoration: BoxDecoration(
-              color: const Color(0xFF1D1D20),
+              color: iconSurface,
               borderRadius: BorderRadius.circular(12),
               border: Border.all(color: border),
             ),
-            child: Icon(slide.icon, color: ember, size: 28),
+            child: Icon(slide.icon, color: accent, size: 28),
           ),
           const SizedBox(height: 28),
           Text(
             slide.eyebrow,
             style: TextStyle(
-              color: ember,
+              color: accent,
               fontSize: 12,
               fontWeight: FontWeight.w700,
               letterSpacing: 1.6,
@@ -268,7 +272,7 @@ class _OnboardingCard extends StatelessWidget {
           Text(
             slide.title,
             style: TextStyle(
-              color: bone,
+              color: onSurface,
               fontSize: 28,
               fontWeight: FontWeight.w700,
               height: 1.15,
@@ -287,14 +291,14 @@ class _OnboardingCard extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             decoration: BoxDecoration(
-              color: const Color(0xFF0D0D0E),
+              color: background,
               borderRadius: BorderRadius.circular(8),
               border: Border.all(color: border),
             ),
             child: Text(
               slide.detail,
               style: TextStyle(
-                color: bone,
+                color: onSurface,
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
                 letterSpacing: 0.3,

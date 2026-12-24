@@ -26,18 +26,6 @@ class UnlocksPage extends StatelessWidget {
   /// [UnlocksCubit].
   static Widget connected({Key? key}) => UnlocksConnectedPage(key: key);
 
-  static const Color _bgColor = Color(0xFF0D0D0E);
-  static const Color _surfaceColor = Color(0xFF141416);
-  static const Color _elevatedSurfaceColor = Color(0xFF1A1A1D);
-  static const Color _hairlineColor = Color(0xFF1E1E21);
-  static const Color _boneTextColor = Color(0xFFF2EFE9);
-  static const Color _pillTextColor = Color(0xFFD6D2CA);
-  static const Color _subtitleColor = Color(0xFFA3A09B);
-  static const Color _mutedTextColor = Color(0xFF8E8C88);
-  static const Color _emberColor = Color(0xFFF2EFE9);
-  static const Color _emberSoftBgColor = Color(0x1AF2EFE9);
-  static const Color _emberBorderColor = Color(0x4DF2EFE9);
-
   final int availablePoints;
   final int lifetimePoints;
   final int currentRating;
@@ -81,25 +69,30 @@ class UnlocksPage extends StatelessWidget {
         .where((item) => item.kind == UnlockItem.kindShop)
         .toList(growable: false);
 
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final bgColor = theme.scaffoldBackgroundColor;
+    final hairlineColor = theme.dividerColor;
+
     return Scaffold(
-      backgroundColor: _bgColor,
+      backgroundColor: bgColor,
       appBar: AppBar(
-        backgroundColor: _bgColor,
-        foregroundColor: _boneTextColor,
+        backgroundColor: bgColor,
+        foregroundColor: cs.onSurface,
         elevation: 0,
         scrolledUnderElevation: 0,
-        title: const Text(
+        title: Text(
           'Unlocks',
           style: TextStyle(
-            color: _boneTextColor,
+            color: cs.onSurface,
             fontSize: 18,
             fontWeight: FontWeight.w600,
             letterSpacing: -0.2,
           ),
         ),
-        bottom: const PreferredSize(
-          preferredSize: Size.fromHeight(1),
-          child: Divider(height: 1, thickness: 1, color: _hairlineColor),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Divider(height: 1, thickness: 1, color: hairlineColor),
         ),
       ),
       body: ListView(
@@ -125,7 +118,7 @@ class UnlocksPage extends StatelessWidget {
                           currentRating >= tierItems[i].requiredRating!),
                 ),
                 if (i < tierItems.length - 1)
-                  const Divider(height: 1, thickness: 1, color: _hairlineColor),
+                  Divider(height: 1, thickness: 1, color: hairlineColor),
               ],
             ],
           ),
@@ -153,7 +146,7 @@ class UnlocksPage extends StatelessWidget {
                       : () => effectiveOnOwn(shopItems[i]),
                 ),
                 if (i < shopItems.length - 1)
-                  const Divider(height: 1, thickness: 1, color: _hairlineColor),
+                  Divider(height: 1, thickness: 1, color: hairlineColor),
               ],
             ],
           ),
@@ -178,12 +171,16 @@ class _PointsSummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final hairlineColor = theme.dividerColor;
+
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: UnlocksPage._surfaceColor,
+        color: cs.surface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: UnlocksPage._hairlineColor),
+        border: Border.all(color: hairlineColor),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -192,10 +189,10 @@ class _PointsSummaryCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'AVAILABLE POINTS',
                   style: TextStyle(
-                    color: UnlocksPage._mutedTextColor,
+                    color: cs.onSurfaceVariant,
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
                     letterSpacing: 1.0,
@@ -209,21 +206,21 @@ class _PointsSummaryCard extends StatelessWidget {
                   children: [
                     Text(
                       UnlocksPage._formatNumber(availablePoints),
-                      style: const TextStyle(
-                        color: UnlocksPage._boneTextColor,
+                      style: TextStyle(
+                        color: cs.onSurface,
                         fontSize: 30,
                         fontWeight: FontWeight.w700,
                         letterSpacing: -0.6,
                         height: 1.1,
-                        fontFeatures: [FontFeature.tabularFigures()],
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                     Text(
                       '· $lifetimePoints lifetime',
-                      style: const TextStyle(
-                        color: UnlocksPage._mutedTextColor,
+                      style: TextStyle(
+                        color: cs.onSurfaceVariant,
                         fontSize: 13,
-                        fontFeatures: [FontFeature.tabularFigures()],
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ],
@@ -235,17 +232,17 @@ class _PointsSummaryCard extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: BoxDecoration(
-              color: UnlocksPage._elevatedSurfaceColor,
+              color: cs.surfaceContainerHighest,
               borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: UnlocksPage._hairlineColor),
+              border: Border.all(color: hairlineColor),
             ),
             child: Text(
               '$tierName · ${UnlocksPage._formatNumber(currentRating)}',
-              style: const TextStyle(
-                color: UnlocksPage._pillTextColor,
+              style: TextStyle(
+                color: cs.secondary,
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
-                fontFeatures: [FontFeature.tabularFigures()],
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
           ),
@@ -262,12 +259,13 @@ class _SectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.only(left: 2),
       child: Text(
         title,
-        style: const TextStyle(
-          color: UnlocksPage._mutedTextColor,
+        style: TextStyle(
+          color: cs.onSurfaceVariant,
           fontSize: 12,
           fontWeight: FontWeight.w600,
           letterSpacing: 1.0,
@@ -284,11 +282,12 @@ class _FlatGroupCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Container(
       decoration: BoxDecoration(
-        color: UnlocksPage._surfaceColor,
+        color: theme.colorScheme.surface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: UnlocksPage._hairlineColor),
+        border: Border.all(color: theme.dividerColor),
       ),
       child: Column(children: children),
     );
@@ -303,6 +302,7 @@ class _TierUnlockRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     final subtitle = item.requiredRating == null
         ? 'Permanent unlock'
         : 'Permanent · ${UnlocksPage._formatNumber(item.requiredRating!)} rating';
@@ -317,8 +317,8 @@ class _TierUnlockRow extends StatelessWidget {
               children: [
                 Text(
                   item.title,
-                  style: const TextStyle(
-                    color: UnlocksPage._boneTextColor,
+                  style: TextStyle(
+                    color: cs.onSurface,
                     fontSize: 15,
                     fontWeight: FontWeight.w500,
                   ),
@@ -326,10 +326,10 @@ class _TierUnlockRow extends StatelessWidget {
                 const SizedBox(height: 3),
                 Text(
                   subtitle,
-                  style: const TextStyle(
-                    color: UnlocksPage._subtitleColor,
+                  style: TextStyle(
+                    color: cs.onSurfaceVariant,
                     fontSize: 12,
-                    fontFeatures: [FontFeature.tabularFigures()],
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
               ],
@@ -340,14 +340,14 @@ class _TierUnlockRow extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               decoration: BoxDecoration(
-                color: UnlocksPage._emberSoftBgColor,
+                color: cs.primary.withValues(alpha: 0.10),
                 borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: UnlocksPage._emberBorderColor),
+                border: Border.all(color: cs.primary.withValues(alpha: 0.30)),
               ),
-              child: const Text(
+              child: Text(
                 'Unlocked',
                 style: TextStyle(
-                  color: UnlocksPage._emberColor,
+                  color: cs.primary,
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
                 ),
@@ -358,11 +358,11 @@ class _TierUnlockRow extends StatelessWidget {
               item.requiredRating == null
                   ? 'Locked'
                   : 'Requires ${UnlocksPage._formatNumber(item.requiredRating!)}',
-              style: const TextStyle(
-                color: UnlocksPage._mutedTextColor,
+              style: TextStyle(
+                color: cs.onSurfaceVariant,
                 fontSize: 12,
                 fontWeight: FontWeight.w500,
-                fontFeatures: [FontFeature.tabularFigures()],
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
         ],
@@ -385,24 +385,30 @@ class UnlocksConnectedPage extends StatelessWidget {
               previous.feedbackMessage != current.feedbackMessage),
       listener: (context, state) {
         if (state is! UnlocksLoaded || state.feedbackMessage == null) return;
+        final cs = Theme.of(context).colorScheme;
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
           ..showSnackBar(
             SnackBar(
-              content: Text(state.feedbackMessage!),
-              backgroundColor: UnlocksPage._elevatedSurfaceColor,
+              content: Text(
+                state.feedbackMessage!,
+                style: TextStyle(color: cs.onSurface),
+              ),
+              backgroundColor: cs.surfaceContainerHighest,
               behavior: SnackBarBehavior.floating,
             ),
           );
         context.read<UnlocksCubit>().clearFeedback();
       },
       builder: (context, state) {
+        final theme = Theme.of(context);
+        final cs = theme.colorScheme;
         if (state is UnlocksInitial || state is UnlocksLoading) {
-          return const Scaffold(
-            backgroundColor: UnlocksPage._bgColor,
+          return Scaffold(
+            backgroundColor: theme.scaffoldBackgroundColor,
             body: Center(
               child: CircularProgressIndicator(
-                color: UnlocksPage._emberColor,
+                color: cs.primary,
                 strokeWidth: 2,
               ),
             ),
@@ -410,10 +416,10 @@ class UnlocksConnectedPage extends StatelessWidget {
         }
         if (state is UnlocksError) {
           return Scaffold(
-            backgroundColor: UnlocksPage._bgColor,
+            backgroundColor: theme.scaffoldBackgroundColor,
             appBar: AppBar(
-              backgroundColor: UnlocksPage._bgColor,
-              foregroundColor: UnlocksPage._boneTextColor,
+              backgroundColor: theme.scaffoldBackgroundColor,
+              foregroundColor: cs.onSurface,
               elevation: 0,
               title: const Text('Unlocks'),
             ),
@@ -426,8 +432,8 @@ class UnlocksConnectedPage extends StatelessWidget {
                     Text(
                       state.message,
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: UnlocksPage._subtitleColor,
+                      style: TextStyle(
+                        color: cs.onSurfaceVariant,
                         fontSize: 13,
                       ),
                     ),
@@ -435,8 +441,8 @@ class UnlocksConnectedPage extends StatelessWidget {
                     FilledButton(
                       onPressed: () => context.read<UnlocksCubit>().load(),
                       style: FilledButton.styleFrom(
-                        backgroundColor: UnlocksPage._emberColor,
-                        foregroundColor: UnlocksPage._bgColor,
+                        backgroundColor: cs.primary,
+                        foregroundColor: cs.onPrimary,
                         elevation: 0,
                         shape: const StadiumBorder(),
                       ),
@@ -489,6 +495,9 @@ class _ShopRentalRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final hairlineColor = theme.dividerColor;
     final days = item.rentalDays ?? 7;
     final subtitle = '${item.costPoints} pts / ${days}d · $ownCost pts own';
     final isRented = !isOwned && rentalExpiry != null;
@@ -509,8 +518,8 @@ class _ShopRentalRow extends StatelessWidget {
               children: [
                 Text(
                   item.title,
-                  style: const TextStyle(
-                    color: UnlocksPage._boneTextColor,
+                  style: TextStyle(
+                    color: cs.onSurface,
                     fontSize: 15,
                     fontWeight: FontWeight.w500,
                   ),
@@ -518,10 +527,10 @@ class _ShopRentalRow extends StatelessWidget {
                 const SizedBox(height: 3),
                 Text(
                   subtitle,
-                  style: const TextStyle(
-                    color: UnlocksPage._subtitleColor,
+                  style: TextStyle(
+                    color: cs.onSurfaceVariant,
                     fontSize: 12,
-                    fontFeatures: [FontFeature.tabularFigures()],
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
                 if (isRented) ...[
@@ -532,17 +541,19 @@ class _ShopRentalRow extends StatelessWidget {
                       vertical: 3,
                     ),
                     decoration: BoxDecoration(
-                      color: UnlocksPage._emberSoftBgColor,
+                      color: cs.primary.withValues(alpha: 0.10),
                       borderRadius: BorderRadius.circular(999),
-                      border: Border.all(color: UnlocksPage._emberBorderColor),
+                      border: Border.all(
+                        color: cs.primary.withValues(alpha: 0.30),
+                      ),
                     ),
                     child: Text(
                       'Rented · ${daysLeft}d left',
-                      style: const TextStyle(
-                        color: UnlocksPage._emberColor,
+                      style: TextStyle(
+                        color: cs.primary,
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
-                        fontFeatures: [FontFeature.tabularFigures()],
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ),
@@ -555,14 +566,14 @@ class _ShopRentalRow extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               decoration: BoxDecoration(
-                color: UnlocksPage._elevatedSurfaceColor,
+                color: cs.surfaceContainerHighest,
                 borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: UnlocksPage._hairlineColor),
+                border: Border.all(color: hairlineColor),
               ),
-              child: const Text(
+              child: Text(
                 'Owned',
                 style: TextStyle(
-                  color: UnlocksPage._pillTextColor,
+                  color: cs.secondary,
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
                 ),
@@ -575,10 +586,10 @@ class _ShopRentalRow extends StatelessWidget {
                 FilledButton(
                   onPressed: (!isRented && canAffordRent) ? onRent : null,
                   style: FilledButton.styleFrom(
-                    backgroundColor: UnlocksPage._elevatedSurfaceColor,
-                    foregroundColor: UnlocksPage._boneTextColor,
-                    disabledBackgroundColor: UnlocksPage._elevatedSurfaceColor,
-                    disabledForegroundColor: UnlocksPage._mutedTextColor,
+                    backgroundColor: cs.surfaceContainerHighest,
+                    foregroundColor: cs.onSurface,
+                    disabledBackgroundColor: cs.surfaceContainerHighest,
+                    disabledForegroundColor: cs.onSurfaceVariant,
                     elevation: 0,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 12,
@@ -586,8 +597,8 @@ class _ShopRentalRow extends StatelessWidget {
                     ),
                     minimumSize: const Size(52, 32),
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    shape: const StadiumBorder(
-                      side: BorderSide(color: UnlocksPage._hairlineColor),
+                    shape: StadiumBorder(
+                      side: BorderSide(color: hairlineColor),
                     ),
                     textStyle: const TextStyle(
                       fontSize: 12,
@@ -600,10 +611,10 @@ class _ShopRentalRow extends StatelessWidget {
                 FilledButton(
                   onPressed: canAffordOwn ? onOwn : null,
                   style: FilledButton.styleFrom(
-                    backgroundColor: UnlocksPage._emberColor,
-                    foregroundColor: UnlocksPage._bgColor,
-                    disabledBackgroundColor: UnlocksPage._elevatedSurfaceColor,
-                    disabledForegroundColor: UnlocksPage._mutedTextColor,
+                    backgroundColor: cs.primary,
+                    foregroundColor: cs.onPrimary,
+                    disabledBackgroundColor: cs.surfaceContainerHighest,
+                    disabledForegroundColor: cs.onSurfaceVariant,
                     elevation: 0,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 12,

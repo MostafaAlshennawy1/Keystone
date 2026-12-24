@@ -43,9 +43,18 @@ class SyncCubit extends Cubit<SyncState> {
     final isAuth = _checkAuthenticated != null
         ? await _checkAuthenticated()
         : true;
+    final lastSummary = _companionSyncService != null
+        ? await _companionSyncService.loadLastSummary()
+        : null;
     if (isClosed) return;
 
-    emit(state.copyWith(isOnline: isOnline, isAuthenticated: isAuth));
+    emit(
+      state.copyWith(
+        isOnline: isOnline,
+        isAuthenticated: isAuth,
+        lastSyncedAt: lastSummary?.completedAt ?? state.lastSyncedAt,
+      ),
+    );
 
     _connectivitySubscription ??= _networkInfo.onStatusChange.listen((
       connected,

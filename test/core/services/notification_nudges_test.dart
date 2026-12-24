@@ -1,5 +1,20 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:syncpulse/core/database/local_database.dart';
 import 'package:syncpulse/core/services/notification_service.dart';
+import 'package:syncpulse/features/tasks/domain/entities/task_entity.dart';
+
+class _FakeSettingsDatabase extends LocalDatabase {
+  _FakeSettingsDatabase(this.settings);
+
+  final Map<String, String> settings;
+  final List<String> readKeys = [];
+
+  @override
+  Future<String?> getSetting(String key) async {
+    readKeys.add(key);
+    return settings[key];
+  }
+}
 
 void main() {
   group('isInQuietHours', () {
@@ -165,6 +180,81 @@ void main() {
         ),
         completes,
       );
+    });
+  });
+
+  group('NotificationService settings integration', () {
+    test('rescheduleDailyNudgesFromSettings is a safe no-op without db', () async {
+      final service = NotificationService();
+      await expectLater(
+        service.rescheduleDailyNudgesFromSettings(),
+        completes,
+      );
+    });
+
+    test('rescheduleDailyNudgesFromSettings reads nudge and quiet-hours keys', () async {
+      final db = _FakeSettingsDatabase({
+        'settings.notif.morning': 'true',
+        'settings.notif.evening': 'false',
+        'settings.notif.quiet_enabled': 'true',
+        'settings.notif.quiet_start': '22:00',
+        'settings.notif.quiet_end': '07:00',
+      });
+      final service = NotificationService(localDatabase: db);
+
+      await expectLater(
+        service.rescheduleDailyNudgesFromSettings(),
+        completes,
+      );
+
+      expect(db.readKeys, contains('settings.notif.morning'));
+      expect(db.readKeys, contains('settings.notif.evening'));
+      expect(db.readKeys, contains('settings.notif.quiet_enabled'));
+      expect(db.readKeys, contains('settings.notif.quiet_start'));
+      expect(db.readKeys, contains('settings.notif.quiet_end'));
+    });
+
+    test('scheduleTaskReminder respects task reminders disabled toggle', () async {
+      final db = _FakeSettingsDatabase({
+        'settings.notif.tasks': 'false',
+      });
+      final service = NotificationService(localDatabase: db);
+      final futureDue = DateTime.now().add(const Duration(hours: 2));
+      final task = TaskEntity(
+        id: 'task-1',
+        title: 'Test reminder',
+        dueDate: futureDue,
+        reminderMinutes: 15,
+        updatedAt: DateTime.now(),
+      );
+
+      await expectLater(service.scheduleTaskReminder(task), completes);
+      expect(db.readKeys, contains('settings.notif.tasks'));
+      expect(db.readKeys, isNot(contains('settings.notif.quiet_enabled')));
+    });
+
+    test('scheduleTaskReminder reads quiet-hours keys when reminders enabled', () async {
+      final db = _FakeSettingsDatabase({
+        'settings.notif.tasks': 'true',
+        'settings.notif.quiet_enabled': 'true',
+        'settings.notif.quiet_start': '22:00',
+        'settings.notif.quiet_end': '07:00',
+      });
+      final service = NotificationService(localDatabase: db);
+      final futureDue = DateTime.now().add(const Duration(hours: 2));
+      final task = TaskEntity(
+        id: 'task-2',
+        title: 'Test quiet hours reminder',
+        dueDate: futureDue,
+        reminderMinutes: 15,
+        updatedAt: DateTime.now(),
+      );
+
+      await expectLater(service.scheduleTaskReminder(task), completes);
+      expect(db.readKeys, contains('settings.notif.tasks'));
+      expect(db.readKeys, contains('settings.notif.quiet_enabled'));
+      expect(db.readKeys, contains('settings.notif.quiet_start'));
+      expect(db.readKeys, contains('settings.notif.quiet_end'));
     });
   });
 }

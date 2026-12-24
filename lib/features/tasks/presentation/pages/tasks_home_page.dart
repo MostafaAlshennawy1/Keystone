@@ -54,15 +54,70 @@ class TasksHomePage extends StatefulWidget {
   State<TasksHomePage> createState() => _TasksHomePageState();
 }
 
-class _TasksHomePageState extends State<TasksHomePage> {
+class _TasksHomePageState extends State<TasksHomePage>
+    with WidgetsBindingObserver {
   final TextEditingController _searchController = TextEditingController();
   final ValueNotifier<String> _searchQuery = ValueNotifier('');
   final ValueNotifier<bool> _isAgendaView = ValueNotifier(false);
   final ValueNotifier<bool> _showInsights = ValueNotifier(true);
   Timer? _searchDebounce;
+  int _weekStartDay = DateTime.monday;
+  bool _dailyPlanLoadTriggered = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _loadWeekStartDay();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      try {
+        final tasksState = context.read<TasksCubit>().state;
+        if (tasksState is TasksLoaded) {
+          _triggerDailyPlanLoadIfNeeded(tasksState.allTasks);
+        }
+      } catch (_) {}
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _loadWeekStartDay();
+    }
+  }
+
+  Future<void> _loadWeekStartDay() async {
+    if (!sl.isRegistered<LocalDatabase>()) return;
+    try {
+      final raw = await sl<LocalDatabase>().getSetting('settings.week_start');
+      final parsed = int.tryParse(raw ?? '');
+      final next = (parsed != null && parsed >= 1 && parsed <= 7)
+          ? parsed
+          : DateTime.monday;
+      if (!mounted || next == _weekStartDay) return;
+      setState(() => _weekStartDay = next);
+    } catch (_) {
+      // Safe no-op in widget tests without an initialized database.
+    }
+  }
+
+  void _triggerDailyPlanLoadIfNeeded(List<TaskEntity> allTasks) {
+    if (_dailyPlanLoadTriggered) return;
+    DailyPlanCubit? planCubit;
+    try {
+      planCubit = context.read<DailyPlanCubit>();
+    } catch (_) {
+      planCubit = null;
+    }
+    if (planCubit == null) return;
+    _dailyPlanLoadTriggered = true;
+    planCubit.loadForToday(allTasks);
+  }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _searchDebounce?.cancel();
     _searchController.dispose();
     _searchQuery.dispose();
@@ -146,6 +201,11 @@ class _TasksHomePageState extends State<TasksHomePage> {
 
     if (action == 'import' && context.mounted) {
       await _showImportJsonDialog(context);
+    } else if (action == 'settings' && context.mounted) {
+      await context.push(AppRoutes.settings);
+      if (mounted) {
+        await _loadWeekStartDay();
+      }
     }
   }
 
@@ -205,7 +265,15 @@ class _TasksHomePageState extends State<TasksHomePage> {
                 },
               ),
               Expanded(
-                child: BlocConsumer<TasksCubit, TasksState>(
+                child: BlocListener<TasksCubit, TasksState>(
+                  listenWhen: (previous, current) =>
+                      !_dailyPlanLoadTriggered && current is TasksLoaded,
+                  listener: (context, state) {
+                    if (state is TasksLoaded) {
+                      _triggerDailyPlanLoadIfNeeded(state.allTasks);
+                    }
+                  },
+                  child: BlocConsumer<TasksCubit, TasksState>(
                   listenWhen: (previous, current) {
                     if (current is! TasksLoaded ||
                         current.actionErrorMessage == null) {
@@ -291,6 +359,7 @@ class _TasksHomePageState extends State<TasksHomePage> {
                                   onSelectCategory: (cat) => context.read<TasksCubit>().setCategoryFilter(cat),
                                   onClearSearch: _clearSearch,
                                   onDeleteTask: (task) => _handleDeleteTask(context, task),
+                                  weekStartDay: _weekStartDay,
                                 );
                               },
                             );
@@ -299,6 +368,7 @@ class _TasksHomePageState extends State<TasksHomePage> {
                       },
                     );
                   },
+                ),
                 ),
               ),
                 ],
@@ -1130,6 +1200,7 @@ class _TasksListView extends StatelessWidget {
     required this.onSelectCategory,
     required this.onClearSearch,
     required this.onDeleteTask,
+    required this.weekStartDay,
   });
 
   final List<TaskEntity> allTasks;
@@ -1151,6 +1222,7 @@ class _TasksListView extends StatelessWidget {
   final ValueChanged<TaskCategory?> onSelectCategory;
   final VoidCallback onClearSearch;
   final ValueChanged<TaskEntity> onDeleteTask;
+  final int weekStartDay;
 
   Widget _buildWeeklyReviewCard(
     BuildContext context,
@@ -1167,6 +1239,7 @@ class _TasksListView extends StatelessWidget {
       return WeeklyInsightsCard(
         allTasks: allTasks,
         initiallyExpanded: initiallyExpanded,
+        weekStartDay: weekStartDay,
       );
     }
     return BlocBuilder<UnlocksCubit, UnlocksState>(
@@ -1183,6 +1256,7 @@ class _TasksListView extends StatelessWidget {
           allTasks: allTasks,
           dailyFocusMinutes: focusByDay,
           initiallyExpanded: initiallyExpanded,
+          weekStartDay: weekStartDay,
         );
       },
     );
@@ -1913,8 +1987,7 @@ class _AccountSyncBottomSheet extends StatelessWidget {
                   child: InkWell(
                     borderRadius: BorderRadius.circular(14),
                     onTap: () {
-                      Navigator.of(context).pop();
-                      context.push(AppRoutes.settings);
+                      Navigator.of(context).pop('settings');
                     },
                     child: Padding(
                       padding: const EdgeInsets.symmetric(

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/database/local_database.dart';
 import '../../../../core/time/clock.dart';
 import '../../domain/entities/focus_session.dart';
 import '../../domain/repositories/focus_repository.dart';
@@ -12,12 +13,23 @@ class FocusCubit extends Cubit<FocusState> {
   FocusCubit({
     required FocusRepository repository,
     required Clock clock,
+    LocalDatabase? localDatabase,
   }) : _repository = repository,
        _clock = clock,
+       _localDatabase = localDatabase,
        super(const FocusIdle());
+
+  static const String lastMinutesSettingKey = 'focus.last_minutes';
 
   final FocusRepository _repository;
   final Clock _clock;
+  LocalDatabase? _localDatabase;
+
+  /// Attaches a [LocalDatabase] instance for persisting the last selected
+  /// focus duration when it is not provided via the constructor.
+  void attachDatabase(LocalDatabase localDatabase) {
+    _localDatabase = localDatabase;
+  }
 
   Timer? _ticker;
   int _selectedMinutes = 50;
@@ -42,6 +54,7 @@ class FocusCubit extends Cubit<FocusState> {
   void selectDuration(int minutes) {
     final clamped = _clampMinutes(minutes);
     _selectedMinutes = clamped;
+    unawaited(_persistSelectedMinutes(clamped));
     if (state is FocusIdle && !isClosed) {
       emit(
         FocusIdle(
@@ -49,6 +62,31 @@ class FocusCubit extends Cubit<FocusState> {
           todayFocusedMinutes: _todayCompletedMinutes,
         ),
       );
+    }
+  }
+
+  Future<void> _persistSelectedMinutes(int minutes) async {
+    final db = _localDatabase;
+    if (db == null) return;
+    try {
+      await db.setSetting(lastMinutesSettingKey, minutes.toString());
+    } catch (_) {
+      // Safe no-op if persistence is unavailable.
+    }
+  }
+
+  Future<void> _restoreSelectedMinutes() async {
+    final db = _localDatabase;
+    if (db == null) return;
+    try {
+      final raw = await db.getSetting(lastMinutesSettingKey);
+      if (raw == null) return;
+      final parsed = int.tryParse(raw.trim());
+      if (parsed != null) {
+        _selectedMinutes = _clampMinutes(parsed);
+      }
+    } catch (_) {
+      // Fall back to default/current selection if reading fails.
     }
   }
 
@@ -103,6 +141,7 @@ class FocusCubit extends Cubit<FocusState> {
     _cancelTicker();
     _resetPauseTracking();
     _breakEndAt = null;
+    await _restoreSelectedMinutes();
     final reconciled = await _repository.reconcileExpiredSessions();
     if (reconciled.failure != null) {
       if (!isClosed) {
@@ -518,6 +557,18 @@ class FocusCubit extends Cubit<FocusState> {
   void _resetPauseTracking() {
     _pausedOffset = Duration.zero;
     _pausedAt = null;
+  }
+
+  /// Cancels any active ticker and returns to [FocusIdle].
+  void reset() {
+    _cancelTicker();
+    _resetPauseTracking();
+    _breakEndAt = null;
+    _activeTaskTitle = null;
+    _todayCompletedMinutes = 0;
+    if (!isClosed) {
+      emit(FocusIdle(selectedMinutes: _selectedMinutes));
+    }
   }
 
   void _cancelTicker() {
