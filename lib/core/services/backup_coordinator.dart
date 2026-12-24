@@ -66,7 +66,7 @@ class _CompanionTableSpec {
   final bool hasSoftDelete;
 }
 
-/// Coordinates exporting and atomically restoring all SyncPulse SQLite tables
+/// Coordinates exporting and atomically restoring all Keystone SQLite tables
 /// using [BackupV3Service].
 class BackupCoordinator {
   BackupCoordinator({

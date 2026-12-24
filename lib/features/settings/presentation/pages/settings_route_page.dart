@@ -9,6 +9,7 @@ import '../../../../core/routing/app_router.dart';
 import '../../../../core/services/backup_coordinator.dart';
 import '../../../../core/services/backup_file_io.dart';
 import '../../../../core/services/backup_v3_service.dart';
+import '../../../../core/services/notification_service.dart';
 import '../../../../core/theme/theme_cubit.dart';
 import '../../../auth/presentation/cubit/auth_cubit.dart';
 import '../../../auth/presentation/cubit/auth_state.dart';
@@ -72,9 +73,21 @@ class _SettingsRoutePageState extends State<SettingsRoutePage> {
     });
   }
 
+  Future<void> _rescheduleNudges() async {
+    if (!sl.isRegistered<NotificationService>()) return;
+    await sl<NotificationService>().scheduleDailyNudges(
+      morningEnabled: _morningNudge,
+      eveningEnabled: _eveningNudge,
+      quietEnabled: _quietEnabled,
+      quietStart: _quietStart,
+      quietEnd: _quietEnd,
+    );
+  }
+
   Future<void> _setBool(String key, bool value, void Function() update) async {
     setState(update);
     await _db?.setSetting(key, value ? 'true' : 'false');
+    await _rescheduleNudges();
   }
 
   Future<void> _pickQuietHours() async {
@@ -113,6 +126,7 @@ class _SettingsRoutePageState extends State<SettingsRoutePage> {
     });
     await _db?.setSetting(SettingsPage.quietHoursStartKey, startStr);
     await _db?.setSetting(SettingsPage.quietHoursEndKey, endStr);
+    await _rescheduleNudges();
   }
 
   Future<void> _openOptionalModules() async {

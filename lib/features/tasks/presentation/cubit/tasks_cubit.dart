@@ -185,6 +185,9 @@ class TasksCubit extends Cubit<TasksState> {
               !t.isCompleted &&
               t.recurrence != TaskRecurrence.none,
         );
+    final previousIds = spawnsRecurrence
+        ? current.allTasks.map((t) => t.id).toSet()
+        : const <String>{};
     await _runMutation(
       () async {
         final result = await _taskRepository.toggleComplete(id);
@@ -204,6 +207,41 @@ class TasksCubit extends Cubit<TasksState> {
                 ? loaded
                 : loaded.copyWith(allTasks: _upsert(loaded.allTasks, updated!)),
     );
+    if (spawnsRecurrence && !isClosed && _notificationService != null) {
+      final after = state;
+      if (after is TasksLoaded) {
+        for (final task in after.allTasks) {
+          if (!previousIds.contains(task.id) &&
+              !task.isCompleted &&
+              task.reminderMinutes != null) {
+            await _notificationService.scheduleTaskReminder(task);
+          }
+        }
+      }
+    }
+  }
+
+  /// Reschedules task [id] to [newDueDate], or clears both `dueDate` and
+  /// `reminderMinutes` when [newDueDate] is `null`, without opening the full
+  /// edit form.
+  Future<bool> rescheduleTask(String id, DateTime? newDueDate) async {
+    TaskEntity? existing;
+    final current = state;
+    if (current is TasksLoaded) {
+      for (final task in current.allTasks) {
+        if (task.id == id) {
+          existing = task;
+          break;
+        }
+      }
+    }
+    existing ??= await getTaskById(id);
+    if (existing == null || isClosed) return false;
+
+    final updated = newDueDate == null
+        ? existing.copyWith(clearDueDate: true, clearReminderMinutes: true)
+        : existing.copyWith(dueDate: newDueDate);
+    return updateTask(updated);
   }
 
   /// Toggles a single [SubTask] inside [task] and persists the update.

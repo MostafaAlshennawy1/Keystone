@@ -1,8 +1,13 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../../core/database/local_database.dart';
+import '../../../../core/di/injection_container.dart';
 import '../../../../core/theme/liquid_glass.dart';
 import '../../domain/entities/task_entity.dart';
 import '../../domain/task_due_time.dart';
@@ -44,6 +49,9 @@ class _TaskFormBottomSheetState extends State<TaskFormBottomSheet> {
     (60, '1h before'),
     (1440, '1d before'),
   ];
+  static const Set<int?> _presetReminderValues = {null, 0, 15, 60, 1440};
+  static const String _customTagsKey = 'settings.custom_tags';
+  static String _taskTagsKey(String taskId) => 'task.tags.$taskId';
 
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   late final TextEditingController _titleController;
@@ -56,10 +64,17 @@ class _TaskFormBottomSheetState extends State<TaskFormBottomSheet> {
   bool _hasTime = false;
   int? _reminderMinutes;
   late List<SubTask> _subtasks;
+  List<String> _availableTags = [];
+  Set<String> _selectedTags = {};
   bool _isSubmitting = false;
   String? _errorMessage;
 
   bool get _isEditing => widget.initialTask != null;
+  bool get _hasCustomReminder =>
+      _reminderMinutes != null &&
+      !_presetReminderValues.contains(_reminderMinutes);
+  LocalDatabase? get _localDb =>
+      sl.isRegistered<LocalDatabase>() ? sl<LocalDatabase>() : null;
 
   @override
   void initState() {
@@ -76,6 +91,116 @@ class _TaskFormBottomSheetState extends State<TaskFormBottomSheet> {
     _hasTime = hasExplicitTime(_dueDate);
     _reminderMinutes = initial?.reminderMinutes;
     _subtasks = List<SubTask>.from(initial?.subtasks ?? const []);
+    _loadTags();
+  }
+
+  Future<void> _loadTags() async {
+    final db = _localDb;
+    if (db == null) return;
+    try {
+      final rawTags = await db.getSetting(_customTagsKey);
+      final loadedTags = _decodeStringList(rawTags);
+      final initial = widget.initialTask;
+      final selected = initial != null
+          ? _decodeStringList(await db.getSetting(_taskTagsKey(initial.id)))
+          : const <String>[];
+      for (final tag in selected) {
+        if (!loadedTags.any((t) => t.toLowerCase() == tag.toLowerCase())) {
+          loadedTags.add(tag);
+        }
+      }
+      if (!mounted) return;
+      setState(() {
+        _availableTags = loadedTags;
+        _selectedTags = selected.toSet();
+      });
+    } catch (_) {
+      // Keep in-memory tags if local DB is unavailable (e.g., widget tests).
+    }
+  }
+
+  List<String> _decodeStringList(String? raw) {
+    if (raw == null || raw.isEmpty) return [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is List) {
+        return decoded
+            .whereType<String>()
+            .map((s) => s.trim())
+            .where((s) => s.isNotEmpty)
+            .toList();
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  Future<void> _persistAvailableTags() async {
+    final db = _localDb;
+    if (db == null) return;
+    try {
+      await db.setSetting(_customTagsKey, jsonEncode(_availableTags));
+    } catch (_) {}
+  }
+
+  Future<void> _persistTaskTags(String taskId) async {
+    final db = _localDb;
+    if (db == null) return;
+    try {
+      await db.setSetting(
+        _taskTagsKey(taskId),
+        jsonEncode(_selectedTags.toList()),
+      );
+    } catch (_) {}
+  }
+
+  Future<void> _showCustomReminderDialog() async {
+    final dueLocal = _dueDate?.toLocal();
+    if (dueLocal == null) return;
+
+    final result = await showDialog<int>(
+      context: context,
+      builder: (_) => _CustomReminderDialog(
+        dueLocal: dueLocal,
+        hasTime: _hasTime,
+        initialMinutes: _hasCustomReminder ? _reminderMinutes : null,
+      ),
+    );
+
+    if (result != null && mounted) {
+      setState(() {
+        _reminderMinutes = result;
+      });
+    }
+  }
+
+  Future<void> _showAddTagDialog() async {
+    final added = await showDialog<String>(
+      context: context,
+      builder: (_) => const _AddTagDialog(),
+    );
+
+    if (added == null || added.isEmpty || !mounted) return;
+    setState(() {
+      final existing = _availableTags.cast<String?>().firstWhere(
+        (t) => t?.toLowerCase() == added.toLowerCase(),
+        orElse: () => null,
+      );
+      if (existing != null) {
+        _selectedTags.add(existing);
+      } else {
+        _availableTags.add(added);
+        _selectedTags.add(added);
+      }
+    });
+    await _persistAvailableTags();
+  }
+
+  Future<void> _removeTag(String tag) async {
+    setState(() {
+      _availableTags.remove(tag);
+      _selectedTags.remove(tag);
+    });
+    await _persistAvailableTags();
   }
 
   @override
@@ -237,6 +362,10 @@ class _TaskFormBottomSheetState extends State<TaskFormBottomSheet> {
 
       if (!mounted) return;
       if (success) {
+        if (initial != null) {
+          await _persistTaskTags(initial.id);
+        }
+        if (!mounted) return;
         Navigator.of(context).pop();
       } else {
         setState(() {
@@ -415,6 +544,83 @@ class _TaskFormBottomSheetState extends State<TaskFormBottomSheet> {
                         }).toList(),
                       ),
                     ),
+                    const SizedBox(height: 12),
+                    Text(
+                      'Tags',
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        ..._availableTags.map((tag) {
+                          final selected = _selectedTags.contains(tag);
+                          return GlassPill(
+                            isSelected: selected,
+                            onTap: () {
+                              setState(() {
+                                if (selected) {
+                                  _selectedTags.remove(tag);
+                                } else {
+                                  _selectedTags.add(tag);
+                                }
+                              });
+                            },
+                            padding: const EdgeInsets.only(
+                              left: 12,
+                              right: 6,
+                              top: 6,
+                              bottom: 6,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  tag,
+                                  style: theme.textTheme.labelMedium?.copyWith(
+                                    fontWeight: selected
+                                        ? FontWeight.w700
+                                        : FontWeight.w600,
+                                    color: selected
+                                        ? colorScheme.primary
+                                        : colorScheme.onSurface,
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                GestureDetector(
+                                  onTap: () => _removeTag(tag),
+                                  child: Icon(
+                                    Icons.close_rounded,
+                                    size: 14,
+                                    color: selected
+                                        ? colorScheme.primary
+                                        : colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        }),
+                        GlassPill(
+                          isSelected: false,
+                          onTap: _showAddTagDialog,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          child: Text(
+                            '+ Tag',
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
+                              color: colorScheme.onSurface,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                     const SizedBox(height: 16),
                     Wrap(
                       spacing: 8,
@@ -544,35 +750,65 @@ class _TaskFormBottomSheetState extends State<TaskFormBottomSheet> {
                     Wrap(
                       spacing: 8,
                       runSpacing: 6,
-                      children: _reminderOptions.map((opt) {
-                        final selected =
-                            _dueDate != null && _reminderMinutes == opt.$1;
-                        return GlassPill(
-                          isSelected: selected,
+                      children: [
+                        ..._reminderOptions.map((opt) {
+                          final selected =
+                              _dueDate != null && _reminderMinutes == opt.$1;
+                          return GlassPill(
+                            isSelected: selected,
+                            onTap: _dueDate == null
+                                ? null
+                                : () =>
+                                      setState(() => _reminderMinutes = opt.$1),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 8,
+                            ),
+                            child: Text(
+                              opt.$2,
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                fontWeight: selected
+                                    ? FontWeight.w700
+                                    : FontWeight.w600,
+                                color: _dueDate == null
+                                    ? colorScheme.onSurfaceVariant.withValues(
+                                        alpha: 0.5,
+                                      )
+                                    : (selected
+                                          ? colorScheme.primary
+                                          : colorScheme.onSurface),
+                              ),
+                            ),
+                          );
+                        }),
+                        GlassPill(
+                          isSelected: _dueDate != null && _hasCustomReminder,
                           onTap: _dueDate == null
                               ? null
-                              : () => setState(() => _reminderMinutes = opt.$1),
+                              : _showCustomReminderDialog,
                           padding: const EdgeInsets.symmetric(
                             horizontal: 14,
                             vertical: 8,
                           ),
                           child: Text(
-                            opt.$2,
+                            _dueDate != null && _hasCustomReminder
+                                ? '${_reminderMinutes}m before'
+                                : 'Custom',
                             style: theme.textTheme.labelMedium?.copyWith(
-                              fontWeight: selected
+                              fontWeight: _dueDate != null && _hasCustomReminder
                                   ? FontWeight.w700
                                   : FontWeight.w600,
                               color: _dueDate == null
                                   ? colorScheme.onSurfaceVariant.withValues(
                                       alpha: 0.5,
                                     )
-                                  : (selected
+                                  : (_hasCustomReminder
                                         ? colorScheme.primary
                                         : colorScheme.onSurface),
                             ),
                           ),
-                        );
-                      }).toList(),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 16),
                     Text(
@@ -671,6 +907,191 @@ class _QuickDatePill extends StatelessWidget {
           color: isSelected ? colorScheme.primary : colorScheme.onSurface,
         ),
       ),
+    );
+  }
+}
+
+class _CustomReminderDialog extends StatefulWidget {
+  const _CustomReminderDialog({
+    required this.dueLocal,
+    required this.hasTime,
+    this.initialMinutes,
+  });
+
+  final DateTime dueLocal;
+  final bool hasTime;
+  final int? initialMinutes;
+
+  @override
+  State<_CustomReminderDialog> createState() => _CustomReminderDialogState();
+}
+
+class _CustomReminderDialogState extends State<_CustomReminderDialog> {
+  late final TextEditingController _controller;
+  String? _validationError;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(
+      text: widget.initialMinutes != null ? '${widget.initialMinutes}' : '',
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submitMinutes() {
+    final parsed = int.tryParse(_controller.text.trim());
+    if (parsed == null || parsed < 1 || parsed > 10080) {
+      setState(() {
+        _validationError = 'Enter a number between 1 and 10080.';
+      });
+      return;
+    }
+    Navigator.of(context).pop(parsed);
+  }
+
+  Future<void> _pickClockTime() async {
+    final initialTime = widget.hasTime
+        ? TimeOfDay(hour: widget.dueLocal.hour, minute: widget.dueLocal.minute)
+        : TimeOfDay.fromDateTime(DateTime.now());
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: initialTime,
+    );
+    if (picked == null || !mounted) return;
+    final pickedDateTime = DateTime(
+      widget.dueLocal.year,
+      widget.dueLocal.month,
+      widget.dueLocal.day,
+      picked.hour,
+      picked.minute,
+    );
+    final diffMinutes = widget.dueLocal.difference(pickedDateTime).inMinutes;
+    final clamped = diffMinutes < 0 ? 0 : diffMinutes;
+    Navigator.of(context).pop(clamped);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    return AlertDialog(
+      backgroundColor: isDark
+          ? const Color(0xFF141416)
+          : const Color(0xFFFFFFFF),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(
+          color: isDark ? const Color(0xFF26262A) : const Color(0xFFE2DDD3),
+        ),
+      ),
+      title: const Text('Custom reminder'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
+            controller: _controller,
+            autofocus: true,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => _submitMinutes(),
+            decoration: InputDecoration(
+              labelText: 'Minutes before due time',
+              hintText: 'e.g. 45 (1–10080)',
+              errorText: _validationError,
+            ),
+          ),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: _pickClockTime,
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(0, 44),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            icon: const Icon(Icons.schedule_outlined, size: 18),
+            label: Text(
+              'Pick clock time',
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: colorScheme.onSurface,
+              ),
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(onPressed: _submitMinutes, child: const Text('Set')),
+      ],
+    );
+  }
+}
+
+class _AddTagDialog extends StatefulWidget {
+  const _AddTagDialog();
+
+  @override
+  State<_AddTagDialog> createState() => _AddTagDialogState();
+}
+
+class _AddTagDialogState extends State<_AddTagDialog> {
+  final TextEditingController _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final tag = _controller.text.trim();
+    if (tag.isEmpty) return;
+    Navigator.of(context).pop(tag);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return AlertDialog(
+      backgroundColor: isDark
+          ? const Color(0xFF141416)
+          : const Color(0xFFFFFFFF),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(
+          color: isDark ? const Color(0xFF26262A) : const Color(0xFFE2DDD3),
+        ),
+      ),
+      title: const Text('Add tag'),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        textInputAction: TextInputAction.done,
+        onSubmitted: (_) => _submit(),
+        decoration: const InputDecoration(
+          labelText: 'Tag name',
+          hintText: 'e.g. Deep Work',
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(onPressed: _submit, child: const Text('Add')),
+      ],
     );
   }
 }

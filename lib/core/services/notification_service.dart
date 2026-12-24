@@ -5,9 +5,83 @@ import 'package:timezone/timezone.dart' as tz;
 
 import '../../features/tasks/domain/entities/task_entity.dart';
 
+(int, int)? _parseHHmm(String hhmm) {
+  final parts = hhmm.trim().split(':');
+  if (parts.length != 2) return null;
+  final hour = int.tryParse(parts[0]);
+  final minute = int.tryParse(parts[1]);
+  if (hour == null || minute == null) return null;
+  if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
+  return (hour, minute);
+}
+
+/// Returns true when [localTime] falls within the quiet-hours window
+/// `[startHHmm, endHHmm)`. Handles both same-day (e.g. `13:00`–`15:00`) and
+/// overnight (e.g. `22:00`–`07:00`) windows.
+bool isInQuietHours(
+  DateTime localTime, {
+  required String startHHmm,
+  required String endHHmm,
+}) {
+  final start = _parseHHmm(startHHmm);
+  final end = _parseHHmm(endHHmm);
+  if (start == null || end == null) return false;
+
+  final startMinutes = start.$1 * 60 + start.$2;
+  final endMinutes = end.$1 * 60 + end.$2;
+  if (startMinutes == endMinutes) return false;
+
+  final currentMinutes = localTime.hour * 60 + localTime.minute;
+  if (startMinutes < endMinutes) {
+    // Same-day window (e.g. 13:00–15:00).
+    return currentMinutes >= startMinutes && currentMinutes < endMinutes;
+  } else {
+    // Overnight window (e.g. 22:00–07:00).
+    return currentMinutes >= startMinutes || currentMinutes < endMinutes;
+  }
+}
+
+/// Returns [candidate] unchanged when quiet hours are disabled or [candidate]
+/// is outside the quiet window. Otherwise advances to the end of the quiet
+/// window (`endHHmm`).
+DateTime nextAllowedNotificationTime(
+  DateTime candidate, {
+  required bool quietEnabled,
+  required String startHHmm,
+  required String endHHmm,
+}) {
+  if (!quietEnabled) return candidate;
+  if (!isInQuietHours(candidate, startHHmm: startHHmm, endHHmm: endHHmm)) {
+    return candidate;
+  }
+  final end = _parseHHmm(endHHmm);
+  if (end == null) return candidate;
+
+  final endToday = DateTime(
+    candidate.year,
+    candidate.month,
+    candidate.day,
+    end.$1,
+    end.$2,
+  );
+  if (candidate.isBefore(endToday)) {
+    return endToday;
+  }
+  return DateTime(
+    candidate.year,
+    candidate.month,
+    candidate.day + 1,
+    end.$1,
+    end.$2,
+  );
+}
+
 class NotificationService {
   NotificationService({FlutterLocalNotificationsPlugin? plugin})
     : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
+
+  static const int morningNudgeId = 8801;
+  static const int eveningNudgeId = 8802;
 
   final FlutterLocalNotificationsPlugin _plugin;
   bool _initialized = false;
@@ -122,5 +196,101 @@ class NotificationService {
       }
       await _plugin.cancelAll();
     } catch (_) {}
+  }
+
+  /// Schedules or cancels daily morning (8801) and evening (8802) nudge
+  /// notifications, deferring any trigger that falls inside quiet hours.
+  /// Safe no-op on web and in unit tests.
+  Future<void> scheduleDailyNudges({
+    required bool morningEnabled,
+    required bool eveningEnabled,
+    required bool quietEnabled,
+    String quietStart = '22:00',
+    String quietEnd = '07:00',
+    int morningHour = 8,
+    int eveningHour = 21,
+    String? morningBody,
+    String? eveningBody,
+  }) async {
+    if (kIsWeb) return;
+    try {
+      if (!_initialized) {
+        await init();
+      }
+      if (!_initialized) return;
+
+      await _scheduleOrCancelNudge(
+        id: morningNudgeId,
+        enabled: morningEnabled,
+        hour: morningHour,
+        title: 'Good morning',
+        body: morningBody ?? 'Review your top priorities for today.',
+        quietEnabled: quietEnabled,
+        quietStart: quietStart,
+        quietEnd: quietEnd,
+      );
+
+      await _scheduleOrCancelNudge(
+        id: eveningNudgeId,
+        enabled: eveningEnabled,
+        hour: eveningHour,
+        title: 'Evening check-in',
+        body: eveningBody ?? 'Wrap up today and plan tomorrow.',
+        quietEnabled: quietEnabled,
+        quietStart: quietStart,
+        quietEnd: quietEnd,
+      );
+    } catch (_) {
+      // Safe no-op in unit tests / unsupported platforms / denied permissions.
+    }
+  }
+
+  Future<void> _scheduleOrCancelNudge({
+    required int id,
+    required bool enabled,
+    required int hour,
+    required String title,
+    required String body,
+    required bool quietEnabled,
+    required String quietStart,
+    required String quietEnd,
+  }) async {
+    if (!enabled) {
+      await _plugin.cancel(id: id);
+      return;
+    }
+
+    final now = DateTime.now();
+    var candidate = DateTime(now.year, now.month, now.day, hour);
+    if (!candidate.isAfter(now)) {
+      candidate = DateTime(now.year, now.month, now.day + 1, hour);
+    }
+    final allowed = nextAllowedNotificationTime(
+      candidate,
+      quietEnabled: quietEnabled,
+      startHHmm: quietStart,
+      endHHmm: quietEnd,
+    );
+
+    await _plugin.cancel(id: id);
+    await _ensurePermissions();
+    await _plugin.zonedSchedule(
+      id: id,
+      title: title,
+      body: body,
+      scheduledDate: tz.TZDateTime.from(allowed, tz.local),
+      notificationDetails: const NotificationDetails(
+        android: AndroidNotificationDetails(
+          _channelId,
+          _channelName,
+          channelDescription: _channelDesc,
+          importance: Importance.defaultImportance,
+          priority: Priority.defaultPriority,
+        ),
+        iOS: DarwinNotificationDetails(),
+      ),
+      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      matchDateTimeComponents: DateTimeComponents.time,
+    );
   }
 }

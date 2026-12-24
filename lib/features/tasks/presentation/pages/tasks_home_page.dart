@@ -36,6 +36,8 @@ import '../cubit/sync_state.dart';
 import '../cubit/tasks_cubit.dart';
 import '../cubit/tasks_state.dart';
 import '../widgets/backup_restore_sheet.dart';
+import '../widgets/day_timeline_view.dart';
+import '../widgets/quick_reschedule_sheet.dart';
 import '../widgets/sync_status_banner.dart';
 import '../widgets/sync_summary_sheet.dart';
 import '../widgets/task_card.dart';
@@ -1227,13 +1229,50 @@ class _TasksListView extends StatelessWidget {
                   color: mutedColor,
                 ),
               ),
-              Text(
-                '$completedCount of $totalCount',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: mutedColor,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  InkWell(
+                    borderRadius: BorderRadius.circular(999),
+                    onTap: () => onToggleAgenda(!isAgendaView),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            isAgendaView
+                                ? Icons.view_list_rounded
+                                : Icons.schedule_rounded,
+                            size: 14,
+                            color: const Color(0xFFE05A2B),
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            isAgendaView ? 'List' : 'Timeline',
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFFE05A2B),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    '$completedCount of $totalCount',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: mutedColor,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -1330,7 +1369,33 @@ class _TasksListView extends StatelessWidget {
                           ),
                         ),
                       ),
-                      if (tasks.isEmpty)
+                      if (isAgendaView)
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 8, 24, 112),
+                            child: DayTimelineView(
+                              tasks: allTasks,
+                              selectedDay: DateTime.now(),
+                              onTapTask: (task) => context
+                                  .push(AppRoutes.taskDetails(task.id)),
+                              onToggleTask: (task) => context
+                                  .read<TasksCubit>()
+                                  .toggleComplete(task.id),
+                              onQuickReschedule: (task) =>
+                                  QuickRescheduleSheet.show(
+                                context,
+                                task: task,
+                                onReschedule: (newDue) => context
+                                    .read<TasksCubit>()
+                                    .rescheduleTask(task.id, newDue),
+                              ),
+                              onFixConflict: (task, newDue) => context
+                                  .read<TasksCubit>()
+                                  .rescheduleTask(task.id, newDue),
+                            ),
+                          ),
+                        )
+                      else if (tasks.isEmpty)
                         SliverToBoxAdapter(
                           child: Padding(
                             padding: const EdgeInsets.fromLTRB(16, 12, 24, 112),
@@ -1398,7 +1463,31 @@ class _TasksListView extends StatelessWidget {
                   ),
                 ),
               ),
-              if (tasks.isEmpty)
+              if (isAgendaView)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+                    child: DayTimelineView(
+                      tasks: allTasks,
+                      selectedDay: DateTime.now(),
+                      onTapTask: (task) =>
+                          context.push(AppRoutes.taskDetails(task.id)),
+                      onToggleTask: (task) =>
+                          context.read<TasksCubit>().toggleComplete(task.id),
+                      onQuickReschedule: (task) => QuickRescheduleSheet.show(
+                        context,
+                        task: task,
+                        onReschedule: (newDue) => context
+                            .read<TasksCubit>()
+                            .rescheduleTask(task.id, newDue),
+                      ),
+                      onFixConflict: (task, newDue) => context
+                          .read<TasksCubit>()
+                          .rescheduleTask(task.id, newDue),
+                    ),
+                  ),
+                )
+              else if (tasks.isEmpty)
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
