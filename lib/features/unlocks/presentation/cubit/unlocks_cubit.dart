@@ -17,14 +17,22 @@ class UnlocksCubit extends Cubit<UnlocksState> {
     required UnlocksRepository unlocksRepository,
     required DailyStatsCalculator statsCalculator,
     required Clock clock,
+    void Function()? onLocalMutation,
   }) : _unlocksRepository = unlocksRepository,
        _statsCalculator = statsCalculator,
        _clock = clock,
+       _onLocalMutation = onLocalMutation,
        super(const UnlocksInitial());
 
   final UnlocksRepository _unlocksRepository;
   final DailyStatsCalculator _statsCalculator;
   final Clock _clock;
+  void Function()? _onLocalMutation;
+
+  /// Sets or clears the callback invoked after local unlock mutations.
+  void setOnLocalMutation(void Function()? cb) {
+    _onLocalMutation = cb;
+  }
 
   /// Normalizes timed rental theme IDs into base theme IDs so focus screens
   /// and theme registries unlock rented themes seamlessly.
@@ -72,6 +80,7 @@ class UnlocksCubit extends Cubit<UnlocksState> {
 
     await _unlocksRepository.grantUnlock(record);
     await _reload(feedbackMessage: 'Rented ${item.title}.');
+    _onLocalMutation?.call();
     return true;
   }
 
@@ -105,6 +114,7 @@ class UnlocksCubit extends Cubit<UnlocksState> {
 
     await _unlocksRepository.grantUnlock(record);
     await _reload(feedbackMessage: 'Owned ${item.title}.');
+    _onLocalMutation?.call();
     return true;
   }
 

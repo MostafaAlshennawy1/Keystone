@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
@@ -46,11 +47,45 @@ class CompanionTableSyncService {
   final Future<String?> Function() _getUserId;
   final Future<bool> Function()? _isCodeforcesEnabled;
 
+  Future<List<TableSyncOutcome>>? _inFlight;
+  bool _resyncRequested = false;
+
+  final _updatedTablesController = StreamController<Set<String>>.broadcast();
+
+  /// Broadcasts table names that received at least one pulled row during a sync.
+  Stream<Set<String>> get onTablesUpdated => _updatedTablesController.stream;
+
   /// Pushes and pulls all enabled companion tables for the signed-in user.
   ///
-  /// A `401` response aborts the remaining tables immediately. Other HTTP or
-  /// network errors are isolated per table in [TableSyncOutcome.error].
-  Future<List<TableSyncOutcome>> syncAll() async {
+  /// Concurrent calls coalesce into the active run plus at most one trailing
+  /// pass. A `401` response aborts the remaining tables immediately. Other
+  /// HTTP or network errors are isolated per table in [TableSyncOutcome.error].
+  Future<List<TableSyncOutcome>> syncAll() {
+    final existing = _inFlight;
+    if (existing != null) {
+      _resyncRequested = true;
+      return existing;
+    }
+    final run = _runCoalescedSync();
+    _inFlight = run;
+    return run;
+  }
+
+  Future<List<TableSyncOutcome>> _runCoalescedSync() async {
+    try {
+      var outcomes = await _syncAllOnce();
+      if (_resyncRequested) {
+        _resyncRequested = false;
+        outcomes = await _syncAllOnce();
+      }
+      return outcomes;
+    } finally {
+      _inFlight = null;
+      _resyncRequested = false;
+    }
+  }
+
+  Future<List<TableSyncOutcome>> _syncAllOnce() async {
     final userId = await _getUserId();
     if (userId == null || userId.isEmpty) {
       return const [];
@@ -120,6 +155,14 @@ class CompanionTableSyncService {
           ),
         );
       }
+    }
+
+    final updatedTables = {
+      for (final o in outcomes)
+        if (o.pulled > 0) o.table,
+    };
+    if (updatedTables.isNotEmpty && !_updatedTablesController.isClosed) {
+      _updatedTablesController.add(updatedTables);
     }
 
     return outcomes;
@@ -203,7 +246,10 @@ class CompanionTableSyncService {
       } else {
         final latestVersion = chunk.last[table.versionColumn];
         if (latestVersion is String && latestVersion.isNotEmpty) {
-          await _localDatabase.setSetting(pushCursorKey, latestVersion);
+          await _localDatabase.setSetting(
+            pushCursorKey,
+            SyncedRowEngine.normalizeIsoUtc(latestVersion),
+          );
         }
       }
 
@@ -221,11 +267,22 @@ class CompanionTableSyncService {
     while (true) {
       final queryParams = <String, Object?>{
         'user_id': 'eq.$userId',
-        'order': '${table.versionColumn}.asc',
+        'order': '${table.versionColumn}.asc,${table.primaryKey}.asc',
         'limit': _pageSize,
       };
       if (cursor != null && cursor.isNotEmpty) {
-        queryParams[table.versionColumn] = 'gt.$cursor';
+        final sepIndex = cursor.indexOf('|');
+        if (sepIndex > 0 && sepIndex < cursor.length - 1) {
+          final v = SyncedRowEngine.normalizeIsoUtc(
+            cursor.substring(0, sepIndex),
+          );
+          final pk = cursor.substring(sepIndex + 1);
+          queryParams['or'] =
+              '(${table.versionColumn}.gt.$v,and(${table.versionColumn}.eq.$v,${table.primaryKey}.gt.$pk))';
+        } else {
+          queryParams[table.versionColumn] =
+              'gte.${SyncedRowEngine.normalizeIsoUtc(cursor)}';
+        }
       }
 
       final response = await _dio.get<Object?>(
@@ -251,6 +308,7 @@ class CompanionTableSyncService {
 
       final normalizedRows = <Map<String, Object?>>[];
       String? lastVersion;
+      String? lastPk;
       for (final item in rawList) {
         if (item is! Map) continue;
         final row = Map<String, Object?>.from(item);
@@ -259,8 +317,15 @@ class CompanionTableSyncService {
           row['is_synced'] = 1;
         }
         final version = row[table.versionColumn];
+        String? normalizedVersion;
         if (version is String && version.isNotEmpty) {
-          lastVersion = version;
+          normalizedVersion = SyncedRowEngine.normalizeIsoUtc(version);
+          row[table.versionColumn] = normalizedVersion;
+        }
+        final pk = row[table.primaryKey];
+        if (normalizedVersion != null && pk != null) {
+          lastVersion = normalizedVersion;
+          lastPk = pk.toString();
         }
         normalizedRows.add(row);
       }
@@ -270,9 +335,12 @@ class CompanionTableSyncService {
         pulledCount += normalizedRows.length;
       }
 
-      if (lastVersion != null && lastVersion.isNotEmpty) {
-        cursor = lastVersion;
-        await _localDatabase.setSetting(pullCursorKey, lastVersion);
+      if (lastVersion != null &&
+          lastVersion.isNotEmpty &&
+          lastPk != null &&
+          lastPk.isNotEmpty) {
+        cursor = '$lastVersion|$lastPk';
+        await _localDatabase.setSetting(pullCursorKey, cursor);
       }
 
       if (rawList.length < _pageSize) {

@@ -31,9 +31,19 @@ class SyncCubit extends Cubit<SyncState> {
     return _companionSyncService?.loadLastSummary();
   }
 
+  static const Duration _incrementalThrottle = Duration(seconds: 15);
+
   StreamSubscription<bool>? _connectivitySubscription;
   StreamSubscription<SyncStatus>? _statusSubscription;
   StreamSubscription<SyncCompletionEvent>? _syncCompletedSubscription;
+  Timer? _companionDebounceTimer;
+  DateTime? _lastIncrementalSyncAt;
+
+  /// Broadcasts table names whose local SQLite rows were updated by a
+  /// companion pull cycle.
+  Stream<Set<String>> get onCompanionTablesUpdated =>
+      _companionSyncService?.onTablesUpdated ??
+      const Stream<Set<String>>.empty();
 
   /// Checks initial connectivity, binds listeners, starts auto-sync on
   /// reconnect, and triggers an initial sync if online.
@@ -60,7 +70,11 @@ class SyncCubit extends Cubit<SyncState> {
       connected,
     ) {
       if (isClosed) return;
+      final wasOffline = !state.isOnline;
       emit(state.copyWith(isOnline: connected));
+      if (wasOffline && connected && state.isAuthenticated) {
+        unawaited(syncIncremental());
+      }
     });
 
     _statusSubscription ??= _syncService.onStatusChanged.listen((status) {
@@ -92,8 +106,90 @@ class SyncCubit extends Cubit<SyncState> {
     _syncService.startListening();
 
     if (isOnline && isAuth) {
-      unawaited(_syncService.syncAll());
+      unawaited(syncIncremental());
     }
+  }
+
+  /// Debounces an incremental sync for local companion table mutations
+  /// (`FocusCubit`, `DailyPlanCubit`, `UnlocksCubit`).
+  void scheduleCompanionSync({Duration delay = const Duration(seconds: 2)}) {
+    if (isClosed) return;
+    _companionDebounceTimer?.cancel();
+    _companionDebounceTimer = Timer(delay, () {
+      _companionDebounceTimer = null;
+      if (isClosed) return;
+      unawaited(syncIncremental(forceFullSync: false));
+    });
+  }
+
+  /// Runs an incremental (or full) sync across tasks and companion tables.
+  ///
+  /// When [throttle] is `true`, calls within 15 seconds of the previous run
+  /// return early to avoid hammering PostgREST on rapid focus/visibility flips.
+  Future<void> syncIncremental({
+    bool forceFullSync = false,
+    bool throttle = false,
+  }) async {
+    final now = DateTime.now().toUtc();
+    if (throttle &&
+        _lastIncrementalSyncAt != null &&
+        now.difference(_lastIncrementalSyncAt!) < _incrementalThrottle) {
+      return;
+    }
+
+    if (_checkAuthenticated != null) {
+      final isAuth = await _checkAuthenticated();
+      if (isClosed) return;
+      if (!isAuth) {
+        emit(state.copyWith(isAuthenticated: false));
+        return;
+      }
+    }
+
+    _lastIncrementalSyncAt = DateTime.now().toUtc();
+
+    final taskResult = await _syncService.syncAll(forceFullSync: forceFullSync);
+    final companion = _companionSyncService;
+    if (companion == null || isClosed) return;
+
+    // Always run companion sync even when taskResult.skipped == true;
+    // CompanionTableSyncService guards concurrency with its own lock.
+    final companionOutcomes = await companion.syncAll();
+    final completedAt = DateTime.now().toUtc();
+    final summary = FullSyncSummary(
+      completedAt: completedAt,
+      outcomes: [
+        TableSyncOutcome(
+          table: 'tasks',
+          label: 'tasks',
+          pushed: taskResult.pushedCount,
+          pulled: taskResult.pulledCount,
+          error: taskResult.errorMessage,
+        ),
+        ...companionOutcomes,
+      ],
+    );
+    await companion.saveSummary(summary);
+    if (isClosed) return;
+
+    String? firstCompanionError;
+    for (final outcome in companionOutcomes) {
+      if (outcome.hasError) {
+        firstCompanionError = '${outcome.label}: ${outcome.error}';
+        break;
+      }
+    }
+
+    emit(
+      state.copyWith(
+        lastSyncedAt: completedAt,
+        errorMessage: firstCompanionError,
+        clearError:
+            firstCompanionError == null &&
+            taskResult.errorMessage == null &&
+            !taskResult.skipped,
+      ),
+    );
   }
 
   /// Updates authentication state and triggers sync when online and signed in.
@@ -106,39 +202,14 @@ class SyncCubit extends Cubit<SyncState> {
   }
 
   /// Manually triggers a full synchronization cycle.
-  Future<void> triggerSync() async {
-    if (_checkAuthenticated != null) {
-      final isAuth = await _checkAuthenticated();
-      if (isClosed) return;
-      if (!isAuth) {
-        emit(state.copyWith(isAuthenticated: false));
-        return;
-      }
-    }
-    // Manual syncs pull a full snapshot so remotely deleted tasks reconcile.
-    final taskResult = await _syncService.syncAll(forceFullSync: true);
-    final companion = _companionSyncService;
-    if (companion != null && !taskResult.skipped) {
-      final companionOutcomes = await companion.syncAll();
-      final summary = FullSyncSummary(
-        completedAt: DateTime.now().toUtc(),
-        outcomes: [
-          TableSyncOutcome(
-            table: 'tasks',
-            label: 'tasks',
-            pushed: taskResult.pushedCount,
-            pulled: taskResult.pulledCount,
-            error: taskResult.errorMessage,
-          ),
-          ...companionOutcomes,
-        ],
-      );
-      await companion.saveSummary(summary);
-    }
-  }
+  Future<void> triggerSync() =>
+      syncIncremental(forceFullSync: true, throttle: false);
 
   /// Cancels active listeners and resets sync state back to defaults.
   Future<void> reset() async {
+    _companionDebounceTimer?.cancel();
+    _companionDebounceTimer = null;
+    _lastIncrementalSyncAt = null;
     await _connectivitySubscription?.cancel();
     _connectivitySubscription = null;
     await _statusSubscription?.cancel();
@@ -152,6 +223,8 @@ class SyncCubit extends Cubit<SyncState> {
 
   @override
   Future<void> close() async {
+    _companionDebounceTimer?.cancel();
+    _companionDebounceTimer = null;
     await _connectivitySubscription?.cancel();
     await _statusSubscription?.cancel();
     await _syncCompletedSubscription?.cancel();

@@ -18,15 +18,20 @@
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="description" content="Keystone — Offline-first task manager powered by Flutter and Supabase.">
   <meta name="theme-color" media="(prefers-color-scheme: light)" content="#F6F3EE">
   <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0D0D0E">
 
-  <!-- iOS meta tags & icons -->
+  <!-- iOS & PWA meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Keystone">
-  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
+
+  <!-- Preload SQLite WASM for faster cold boot -->
+  <link rel="preload" href="sqlite3.wasm" as="fetch" crossorigin>
 
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
@@ -37,9 +42,19 @@
     html, body {
       margin: 0;
       padding: 0;
+      height: 100%;
+      overflow: hidden;
+      overscroll-behavior: none;
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
     }
     @media (prefers-color-scheme: light) {
       html, body {
+        background-color: #F6F3EE;
+        color: #171614;
+      }
+      #keystone-splash {
         background-color: #F6F3EE;
         color: #171614;
       }
@@ -49,10 +64,54 @@
         background-color: #0D0D0E;
         color: #F2EFE9;
       }
+      #keystone-splash {
+        background-color: #0D0D0E;
+        color: #F2EFE9;
+      }
+    }
+    #keystone-splash {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 9999;
+      transition: opacity 180ms ease-out;
+      pointer-events: none;
+    }
+    #keystone-splash.is-hidden {
+      opacity: 0;
+    }
+    #keystone-splash svg {
+      width: 72px;
+      height: 72px;
+      opacity: 0.92;
     }
   </style>
 </head>
 <body>
+  <div id="keystone-splash" aria-hidden="true">
+    <svg viewBox="0 0 108 108" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+      <!-- Bowstring -->
+      <rect x="22" y="24" width="3.5" height="60"/>
+      <!-- Upper bow limb -->
+      <path d="M25.5 25 C34 29 38.5 36.5 40.5 42.5 L33.5 44.5 C32 39 29.5 32 25.5 27 Z"/>
+      <!-- Lower bow limb -->
+      <path d="M25.5 83 C34 79 38.5 71.5 40.5 65.5 L33.5 63.5 C32 69 29.5 76 25.5 81 Z"/>
+      <!-- Keystone grip + arrow shaft + arrowhead -->
+      <path d="M33.5 46.5 L41 44 C41.6 46.2 42 48.2 42.2 50 L79 50 L79 41 L97.5 54 L79 67 L79 58 L42.2 58 C42 59.8 41.6 61.8 41 64 L33.5 61.5 C35 56.5 35 51.5 33.5 46.5 Z"/>
+    </svg>
+  </div>
+  <script>
+    window.addEventListener('flutter-first-frame', function () {
+      var splash = document.getElementById('keystone-splash');
+      if (!splash) return;
+      splash.classList.add('is-hidden');
+      setTimeout(function () {
+        if (splash.parentNode) splash.parentNode.removeChild(splash);
+      }, 200);
+    }, { once: true });
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

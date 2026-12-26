@@ -9,6 +9,8 @@ import 'package:intl/intl.dart';
 
 import '../../../../core/database/local_database.dart';
 import '../../../../core/di/injection_container.dart';
+import '../../../../core/lifecycle/day_rollover_controller.dart';
+import '../../../../core/lifecycle/web_visibility_listener.dart';
 import '../../../../core/routing/app_router.dart';
 import '../../../../core/services/backup_coordinator.dart';
 import '../../../../core/services/backup_file_io.dart';
@@ -18,6 +20,7 @@ import '../../../../core/sync/sync_service.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/liquid_glass.dart';
 import '../../../../core/theme/theme_cubit.dart';
+import '../../../../core/time/clock.dart';
 import '../../../auth/presentation/cubit/auth_cubit.dart';
 import '../../../auth/presentation/cubit/auth_state.dart';
 import '../../../focus/presentation/cubit/focus_cubit.dart';
@@ -62,15 +65,25 @@ class _TasksHomePageState extends State<TasksHomePage>
   final ValueNotifier<bool> _showInsights = ValueNotifier(true);
   Timer? _searchDebounce;
   int _weekStartDay = DateTime.monday;
-  bool _dailyPlanLoadTriggered = false;
+  String? _loadedPlanDay;
+  late final DayRolloverController _dayRolloverController;
+  WebVisibilityHandle? _webVisibilityHandle;
+  StreamSubscription<Set<String>>? _companionSyncSub;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    final clock = sl.isRegistered<Clock>() ? sl<Clock>() : const SystemClock();
+    _dayRolloverController = DayRolloverController(
+      clock: clock,
+      onDayChanged: _handleDayRollover,
+    )..start();
+    _webVisibilityHandle = attachWebVisibilityListener(_handleAppResumed);
     _loadWeekStartDay();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      _subscribeToCompanionSync();
       try {
         final tasksState = context.read<TasksCubit>().state;
         if (tasksState is TasksLoaded) {
@@ -80,10 +93,77 @@ class _TasksHomePageState extends State<TasksHomePage>
     });
   }
 
+  void _subscribeToCompanionSync() {
+    if (_companionSyncSub != null) return;
+    SyncCubit? syncCubit;
+    try {
+      syncCubit = context.read<SyncCubit>();
+    } catch (_) {
+      return;
+    }
+    _companionSyncSub = syncCubit.onCompanionTablesUpdated.listen((tables) {
+      if (!mounted) return;
+      if (tables.contains('focus_sessions') ||
+          tables.contains('daily_stats')) {
+        try {
+          unawaited(context.read<FocusCubit>().refreshTodayMinutes());
+        } catch (_) {}
+      }
+      if (tables.contains('daily_plan')) {
+        try {
+          final tasksState = context.read<TasksCubit>().state;
+          final tasks = tasksState is TasksLoaded
+              ? tasksState.allTasks
+              : const <TaskEntity>[];
+          unawaited(
+            context
+                .read<DailyPlanCubit>()
+                .reloadForToday(tasks, allowGenerate: false),
+          );
+        } catch (_) {}
+      }
+      if (tables.contains('unlocks') || tables.contains('streak_freezes')) {
+        try {
+          unawaited(context.read<UnlocksCubit>().load());
+        } catch (_) {}
+      }
+    });
+  }
+
+  void _handleDayRollover() {
+    if (!mounted) return;
+    setState(() {
+      _loadedPlanDay = null;
+    });
+    try {
+      unawaited(context.read<FocusCubit>().refreshTodayMinutes());
+    } catch (_) {}
+    try {
+      final tasksState = context.read<TasksCubit>().state;
+      if (tasksState is TasksLoaded) {
+        _triggerDailyPlanLoadIfNeeded(tasksState.allTasks);
+      }
+    } catch (_) {}
+    try {
+      unawaited(context.read<UnlocksCubit>().load());
+    } catch (_) {}
+  }
+
+  void _handleAppResumed() {
+    if (!mounted) return;
+    _loadWeekStartDay();
+    if (_dayRolloverController.checkAndRollOver()) {
+      // _handleDayRollover already ran via callback.
+    }
+    try {
+      unawaited(context.read<SyncCubit>().syncIncremental(throttle: true));
+    } catch (_) {}
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      _loadWeekStartDay();
+      _handleAppResumed();
     }
   }
 
@@ -103,7 +183,8 @@ class _TasksHomePageState extends State<TasksHomePage>
   }
 
   void _triggerDailyPlanLoadIfNeeded(List<TaskEntity> allTasks) {
-    if (_dailyPlanLoadTriggered) return;
+    final todayKey = _dayRolloverController.currentDayKey;
+    if (_loadedPlanDay == todayKey) return;
     DailyPlanCubit? planCubit;
     try {
       planCubit = context.read<DailyPlanCubit>();
@@ -111,13 +192,16 @@ class _TasksHomePageState extends State<TasksHomePage>
       planCubit = null;
     }
     if (planCubit == null) return;
-    _dailyPlanLoadTriggered = true;
+    _loadedPlanDay = todayKey;
     planCubit.loadForToday(allTasks);
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _dayRolloverController.dispose();
+    _webVisibilityHandle?.dispose();
+    _companionSyncSub?.cancel();
     _searchDebounce?.cancel();
     _searchController.dispose();
     _searchQuery.dispose();
@@ -267,7 +351,8 @@ class _TasksHomePageState extends State<TasksHomePage>
               Expanded(
                 child: BlocListener<TasksCubit, TasksState>(
                   listenWhen: (previous, current) =>
-                      !_dailyPlanLoadTriggered && current is TasksLoaded,
+                      _loadedPlanDay != _dayRolloverController.currentDayKey &&
+                      current is TasksLoaded,
                   listener: (context, state) {
                     if (state is TasksLoaded) {
                       _triggerDailyPlanLoadIfNeeded(state.allTasks);

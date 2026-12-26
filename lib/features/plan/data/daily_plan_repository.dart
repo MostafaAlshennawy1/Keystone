@@ -112,11 +112,11 @@ class DailyPlanRepository {
 
   static String _previousDay(String day) {
     final parts = day.split('-');
-    final dt = DateTime.utc(
+    final dt = DateTime(
       int.parse(parts[0]),
       int.parse(parts[1]),
-      int.parse(parts[2]),
-    ).subtract(const Duration(days: 1));
+      int.parse(parts[2]) - 1,
+    );
     final y = dt.year.toString().padLeft(4, '0');
     final m = dt.month.toString().padLeft(2, '0');
     final d = dt.day.toString().padLeft(2, '0');

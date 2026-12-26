@@ -14,9 +14,11 @@ class FocusCubit extends Cubit<FocusState> {
     required FocusRepository repository,
     required Clock clock,
     LocalDatabase? localDatabase,
+    void Function()? onLocalMutation,
   }) : _repository = repository,
        _clock = clock,
        _localDatabase = localDatabase,
+       _onLocalMutation = onLocalMutation,
        super(const FocusIdle());
 
   static const String lastMinutesSettingKey = 'focus.last_minutes';
@@ -24,6 +26,12 @@ class FocusCubit extends Cubit<FocusState> {
   final FocusRepository _repository;
   final Clock _clock;
   LocalDatabase? _localDatabase;
+  void Function()? _onLocalMutation;
+
+  /// Sets or clears the callback invoked after local focus persistence mutations.
+  void setOnLocalMutation(void Function()? cb) {
+    _onLocalMutation = cb;
+  }
 
   /// Attaches a [LocalDatabase] instance for persisting the last selected
   /// focus duration when it is not provided via the constructor.
@@ -92,10 +100,8 @@ class FocusCubit extends Cubit<FocusState> {
 
   /// Refreshes today's completed focused minutes from the repository.
   Future<void> refreshTodayMinutes() async {
-    final result = await _repository.getSessionsForDay(_clock.now().toLocal());
-    if (result.failure != null || result.value == null) return;
-    _todayCompletedMinutes = _sumCompletedMinutes(result.value!);
-    if (isClosed) return;
+    final loaded = await _loadTodayCompletedMinutes();
+    if (!loaded || isClosed) return;
     final current = state;
     if (current is FocusIdle) {
       emit(
@@ -237,6 +243,7 @@ class FocusCubit extends Cubit<FocusState> {
     _breakEndAt = null;
     await _loadTodayCompletedMinutes();
     _enterRunning(started.value!);
+    _onLocalMutation?.call();
   }
 
   /// Pauses the active focus block countdown and freezes remaining duration.
@@ -380,6 +387,7 @@ class FocusCubit extends Cubit<FocusState> {
         ),
       );
     }
+    _onLocalMutation?.call();
   }
 
   /// Abandons the currently running block early, recording elapsed minutes.
@@ -416,21 +424,44 @@ class FocusCubit extends Cubit<FocusState> {
         ),
       );
     }
+    _onLocalMutation?.call();
   }
 
-  Future<void> _loadTodayCompletedMinutes() async {
-    final result = await _repository.getSessionsForDay(_clock.now().toLocal());
-    if (result.failure != null || result.value == null) return;
-    _todayCompletedMinutes = _sumCompletedMinutes(result.value!);
+  Future<bool> _loadTodayCompletedMinutes() async {
+    final nowLocal = _clock.now().toLocal();
+    final localMidnight = DateTime(nowLocal.year, nowLocal.month, nowLocal.day);
+    final nextLocalMidnight = DateTime(
+      nowLocal.year,
+      nowLocal.month,
+      nowLocal.day + 1,
+    );
+    final startUtc = localMidnight.toUtc();
+    final endUtc = nextLocalMidnight.toUtc();
+
+    final result = await _repository.getSessionsForDay(localMidnight);
+    if (result.failure != null || result.value == null) return false;
+    _todayCompletedMinutes = _sumCompletedMinutes(
+      result.value!,
+      startUtc: startUtc,
+      endUtc: endUtc,
+    );
+    return true;
   }
 
-  static int _sumCompletedMinutes(List<FocusSession> sessions) {
+  static int _sumCompletedMinutes(
+    List<FocusSession> sessions, {
+    required DateTime startUtc,
+    required DateTime endUtc,
+  }) {
     var total = 0;
     for (final session in sessions) {
       if (!session.isDeleted &&
           session.endedAt != null &&
           session.actualMinutes > 0) {
-        total += session.actualMinutes;
+        final startedUtc = session.startedAt.toUtc();
+        if (!startedUtc.isBefore(startUtc) && startedUtc.isBefore(endUtc)) {
+          total += session.actualMinutes;
+        }
       }
     }
     return total;
@@ -536,6 +567,9 @@ class FocusCubit extends Cubit<FocusState> {
         todayFocusedMinutes: _todayCompletedMinutes,
       ),
     );
+    if (result.value != null && result.value!.isNotEmpty) {
+      _onLocalMutation?.call();
+    }
   }
 
   Duration _remainingFor(FocusSession session) {

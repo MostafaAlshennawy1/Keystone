@@ -58,6 +58,15 @@ void main() {
     when(
       () => mockSyncCubit.stream,
     ).thenAnswer((_) => const Stream<SyncState>.empty());
+    when(
+      () => mockSyncCubit.onCompanionTablesUpdated,
+    ).thenAnswer((_) => const Stream<Set<String>>.empty());
+    when(
+      () => mockSyncCubit.syncIncremental(
+        forceFullSync: any(named: 'forceFullSync'),
+        throttle: any(named: 'throttle'),
+      ),
+    ).thenAnswer((_) async {});
 
     when(() => mockFocusCubit.state).thenReturn(const FocusIdle());
     when(

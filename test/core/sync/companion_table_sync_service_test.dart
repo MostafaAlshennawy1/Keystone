@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -165,20 +166,21 @@ void main() {
         expect(remoteRow, hasLength(1));
         expect(remoteRow.first['is_synced'], 1);
 
-        // Verify pull cursor saved
+        // Verify composite pull cursor saved
         expect(
           await localDb.getSetting('sync.cursor.pull.focus_sessions'),
-          '2026-04-02T09:25:00.000Z',
+          '2026-04-02T09:25:00.000Z|fs-remote-1',
         );
 
-        // Second sync sends gt.<cursor> filter on GET
+        // Second sync sends composite keyset OR filter and tie-breaking order on GET
         await service.syncAll();
         final secondGet = adapter.requests.lastWhere(
           (r) => r.method == 'GET' && r.path == '/rest/v1/focus_sessions',
         );
+        expect(secondGet.queryParameters['order'], 'updated_at.asc,id.asc');
         expect(
-          secondGet.queryParameters['updated_at'],
-          'gt.2026-04-02T09:25:00.000Z',
+          secondGet.queryParameters['or'],
+          '(updated_at.gt.2026-04-02T09:25:00.000Z,and(updated_at.eq.2026-04-02T09:25:00.000Z,id.gt.fs-remote-1))',
         );
       },
     );
@@ -227,12 +229,12 @@ void main() {
         '2026-04-01T20:00:00.000Z',
       );
 
-      // Second push with no new rows sends nothing
+      // Second push uses inclusive >= cursor so boundary row is safely re-upserted
       pushedDays.clear();
       await service.syncAll();
-      expect(pushedDays, isEmpty);
+      expect(pushedDays, ['2026-04-01']);
 
-      // Insert a newer row; only it should be pushed
+      // Insert a newer row; boundary row + newer row are pushed in ascending order
       await db.insert(LocalDatabase.dailyStatsTable, {
         'day': '2026-04-02',
         'focus_minutes': 100,
@@ -244,8 +246,9 @@ void main() {
         'froze': 0,
         'computed_at': '2026-04-02T20:00:00.000Z',
       });
+      pushedDays.clear();
       await service.syncAll();
-      expect(pushedDays, ['2026-04-02']);
+      expect(pushedDays, ['2026-04-01', '2026-04-02']);
       expect(
         await localDb.getSetting('sync.cursor.push.daily_stats'),
         '2026-04-02T20:00:00.000Z',
@@ -436,6 +439,264 @@ void main() {
       expect(loaded!.completedAt, summary.completedAt);
       expect(loaded.toPlainWords(), 'Synced 3 tasks and 2 focus blocks');
     });
+
+    test(
+      'pulls all 3 same-millisecond daily_plan slots and advances composite cursor',
+      () async {
+        const userId = 'user-plan';
+        const sameTs = '2026-04-05T08:00:00.123Z';
+        final adapter = _StubAdapter((options) async {
+          if (options.method == 'GET' &&
+              options.path == '/rest/v1/daily_plan') {
+            return _jsonResponse([
+              for (final slot in [0, 1, 2])
+                {
+                  'user_id': userId,
+                  'id': 'dp-slot-$slot',
+                  'day': '2026-04-05',
+                  'slot_index': slot,
+                  'task_id': null,
+                  'title': 'Slot $slot',
+                  'problem_key': null,
+                  'source': 'manual',
+                  'carried_from': null,
+                  'is_done': 0,
+                  'is_deleted': 0,
+                  'updated_at': sameTs,
+                },
+            ]);
+          }
+          return _jsonResponse([]);
+        });
+
+        final service = CompanionTableSyncService(
+          dio: createDio(adapter),
+          localDatabase: localDb,
+          syncEngine: engine,
+          getUserId: () async => userId,
+        );
+
+        final outcomes = await service.syncAll();
+        final planOutcome = outcomes.firstWhere(
+          (o) => o.table == LocalDatabase.dailyPlanTable,
+        );
+        expect(planOutcome.pulled, 3);
+
+        final db = await localDb.database;
+        final rows = await db.query(
+          LocalDatabase.dailyPlanTable,
+          orderBy: 'slot_index ASC',
+        );
+        expect(rows.map((r) => r['id']).toList(), [
+          'dp-slot-0',
+          'dp-slot-1',
+          'dp-slot-2',
+        ]);
+        expect(
+          await localDb.getSetting('sync.cursor.pull.daily_plan'),
+          '$sameTs|dp-slot-2',
+        );
+
+        final getReq = adapter.requests.firstWhere(
+          (r) => r.method == 'GET' && r.path == '/rest/v1/daily_plan',
+        );
+        expect(getReq.queryParameters['order'], 'updated_at.asc,id.asc');
+      },
+    );
+
+    test(
+      'legacy timestamp-only pull cursor falls back to gte. and catches siblings',
+      () async {
+        const userId = 'user-legacy';
+        const legacyTs = '2026-04-05T08:00:00.123Z';
+        await localDb.setSetting('sync.cursor.pull.daily_plan', legacyTs);
+
+        final adapter = _StubAdapter((options) async {
+          if (options.method == 'GET' &&
+              options.path == '/rest/v1/daily_plan') {
+            return _jsonResponse([
+              {
+                'user_id': userId,
+                'id': 'dp-slot-1',
+                'day': '2026-04-05',
+                'slot_index': 1,
+                'task_id': null,
+                'title': 'Sibling 1',
+                'problem_key': null,
+                'source': 'manual',
+                'carried_from': null,
+                'is_done': 0,
+                'is_deleted': 0,
+                'updated_at': legacyTs,
+              },
+              {
+                'user_id': userId,
+                'id': 'dp-slot-2',
+                'day': '2026-04-05',
+                'slot_index': 2,
+                'task_id': null,
+                'title': 'Sibling 2',
+                'problem_key': null,
+                'source': 'manual',
+                'carried_from': null,
+                'is_done': 0,
+                'is_deleted': 0,
+                'updated_at': legacyTs,
+              },
+            ]);
+          }
+          return _jsonResponse([]);
+        });
+
+        final service = CompanionTableSyncService(
+          dio: createDio(adapter),
+          localDatabase: localDb,
+          syncEngine: engine,
+          getUserId: () async => userId,
+        );
+
+        final outcomes = await service.syncAll();
+        expect(
+          outcomes
+              .firstWhere((o) => o.table == LocalDatabase.dailyPlanTable)
+              .pulled,
+          2,
+        );
+
+        final getReq = adapter.requests.firstWhere(
+          (r) => r.method == 'GET' && r.path == '/rest/v1/daily_plan',
+        );
+        expect(getReq.queryParameters['updated_at'], 'gte.$legacyTs');
+        expect(getReq.queryParameters.containsKey('or'), isFalse);
+        expect(
+          await localDb.getSetting('sync.cursor.pull.daily_plan'),
+          '$legacyTs|dp-slot-2',
+        );
+      },
+    );
+
+    test('onTablesUpdated emits pulled table names', () async {
+      final emitted = <Set<String>>[];
+      final adapter = _StubAdapter((options) async {
+        if (options.method == 'GET' && options.path == '/rest/v1/unlocks') {
+          return _jsonResponse([
+            {
+              'user_id': 'user-stream',
+              'id': 'unlock-1',
+              'kind': 'streak_freeze',
+              'cost_points': 50,
+              'unlocked_at': '2026-04-05T12:00:00.000Z',
+              'expires_at': null,
+              'updated_at': '2026-04-05T12:00:00.000Z',
+            },
+          ]);
+        }
+        return _jsonResponse([]);
+      });
+
+      final service = CompanionTableSyncService(
+        dio: createDio(adapter),
+        localDatabase: localDb,
+        syncEngine: engine,
+        getUserId: () async => 'user-stream',
+      );
+      final sub = service.onTablesUpdated.listen(emitted.add);
+      addTearDown(sub.cancel);
+
+      await service.syncAll();
+      await Future<void>.delayed(Duration.zero);
+
+      expect(emitted, [
+        {LocalDatabase.unlocksTable},
+      ]);
+    });
+
+    test(
+      'concurrent syncAll calls coalesce into at most 1 trailing pass',
+      () async {
+        final firstRequestStarted = Completer<void>();
+        final releaseFirstPass = Completer<void>();
+        var focusGetCount = 0;
+
+        final adapter = _StubAdapter((options) async {
+          if (options.method == 'GET' &&
+              options.path == '/rest/v1/focus_sessions') {
+            focusGetCount++;
+            if (focusGetCount == 1) {
+              firstRequestStarted.complete();
+              await releaseFirstPass.future;
+            }
+          }
+          return _jsonResponse([]);
+        });
+
+        final service = CompanionTableSyncService(
+          dio: createDio(adapter),
+          localDatabase: localDb,
+          syncEngine: engine,
+          getUserId: () async => 'user-coalesce',
+        );
+
+        final f1 = service.syncAll();
+        await firstRequestStarted.future;
+        final f2 = service.syncAll();
+        final f3 = service.syncAll();
+
+        releaseFirstPass.complete();
+        await Future.wait([f1, f2, f3]);
+
+        // Initial pass + exactly 1 trailing pass = 2
+        expect(focusGetCount, 2);
+      },
+    );
+
+    test(
+      'normalizes Postgres +00:00 timestamps to canonical UTC Z on pull and upsert',
+      () async {
+        const pgTimestamp = '2026-04-05T10:15:30.500+00:00';
+        const canonicalUtc = '2026-04-05T10:15:30.500Z';
+        expect(SyncedRowEngine.normalizeIsoUtc(pgTimestamp), canonicalUtc);
+
+        final adapter = _StubAdapter((options) async {
+          if (options.method == 'GET' && options.path == '/rest/v1/unlocks') {
+            return _jsonResponse([
+              {
+                'user_id': 'user-tz',
+                'id': 'unlock-tz',
+                'kind': 'reward',
+                'cost_points': 10,
+                'unlocked_at': pgTimestamp,
+                'expires_at': null,
+                'updated_at': pgTimestamp,
+              },
+            ]);
+          }
+          return _jsonResponse([]);
+        });
+
+        final service = CompanionTableSyncService(
+          dio: createDio(adapter),
+          localDatabase: localDb,
+          syncEngine: engine,
+          getUserId: () async => 'user-tz',
+        );
+
+        await service.syncAll();
+
+        final db = await localDb.database;
+        final rows = await db.query(
+          LocalDatabase.unlocksTable,
+          where: 'id = ?',
+          whereArgs: ['unlock-tz'],
+        );
+        expect(rows, hasLength(1));
+        expect(rows.first['updated_at'], canonicalUtc);
+        expect(
+          await localDb.getSetting('sync.cursor.pull.unlocks'),
+          '$canonicalUtc|unlock-tz',
+        );
+      },
+    );
   });
 
   group('FullSyncSummary.toPlainWords', () {
@@ -506,7 +767,7 @@ void main() {
   });
 
   group('SyncedRowEngine additions', () {
-    test('getRowsSince returns rows strictly after cursor ordered ascending', () async {
+    test('getRowsSince returns rows at or after cursor ordered by version then pk', () async {
       await engine.upsertBatch(SyncedTable.streakFreezes, [
         {
           'week_key': '2026-W01',
@@ -529,7 +790,10 @@ void main() {
         SyncedTable.streakFreezes,
         '2026-01-03T10:00:00.000Z',
       );
-      expect(rows.map((r) => r['week_key']).toList(), ['2026-W02', '2026-W03']);
+      expect(
+        rows.map((r) => r['week_key']).toList(),
+        ['2026-W01', '2026-W02', '2026-W03'],
+      );
     });
 
     test('upsertBatchInTransaction enforces LWW inside transaction', () async {

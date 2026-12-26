@@ -105,6 +105,14 @@ class SyncedRowEngine {
 
   final LocalDatabase _db;
 
+  /// Normalizes valid ISO-8601 timestamps to canonical UTC `Z` form so string
+  /// comparisons and PostgREST keyset cursors avoid `+00:00` vs `Z` ordering bugs.
+  static String normalizeIsoUtc(String raw) {
+    final parsed = DateTime.tryParse(raw);
+    if (parsed == null) return raw;
+    return parsed.toUtc().toIso8601String();
+  }
+
   /// Upserts [row] into [table] if no existing row is present or if [row]'s
   /// version timestamp is newer than or equal to the stored row.
   ///
@@ -147,9 +155,9 @@ class SyncedRowEngine {
     return applied;
   }
 
-  /// Returns rows for [table] with [SyncedTable.versionColumn] strictly greater
-  /// than [afterTimestamp] (or all rows when [afterTimestamp] is null/empty),
-  /// ordered ascending by [SyncedTable.versionColumn].
+  /// Returns rows for [table] with [SyncedTable.versionColumn] greater than or
+  /// equal to [afterTimestamp] (or all rows when [afterTimestamp] is null/empty),
+  /// ordered ascending by [SyncedTable.versionColumn], then [SyncedTable.primaryKey].
   Future<List<Map<String, Object?>>> getRowsSince(
     SyncedTable table,
     String? afterTimestamp, {
@@ -159,9 +167,9 @@ class SyncedRowEngine {
     final hasCursor = afterTimestamp != null && afterTimestamp.isNotEmpty;
     return db.query(
       table.tableName,
-      where: hasCursor ? '${table.versionColumn} > ?' : null,
-      whereArgs: hasCursor ? [afterTimestamp] : null,
-      orderBy: '${table.versionColumn} ASC',
+      where: hasCursor ? '${table.versionColumn} >= ?' : null,
+      whereArgs: hasCursor ? [normalizeIsoUtc(afterTimestamp)] : null,
+      orderBy: '${table.versionColumn} ASC, ${table.primaryKey} ASC',
       limit: limit,
     );
   }
@@ -258,6 +266,8 @@ class SyncedRowEngine {
       );
     }
 
+    final normalizedIncoming = normalizeIsoUtc(incomingVersion);
+
     final existing = await executor.query(
       table.tableName,
       columns: [table.versionColumn],
@@ -269,14 +279,19 @@ class SyncedRowEngine {
     if (existing.isNotEmpty) {
       final storedVersion = existing.first[table.versionColumn] as String?;
       if (storedVersion != null &&
-          _compareVersions(incomingVersion, storedVersion) < 0) {
+          _compareVersions(normalizedIncoming, storedVersion) < 0) {
         return false;
       }
     }
 
+    final rowToStore = normalizedIncoming == incomingVersion
+        ? row
+        : (Map<String, Object?>.from(row)
+          ..[table.versionColumn] = normalizedIncoming);
+
     await executor.insert(
       table.tableName,
-      row,
+      rowToStore,
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
     return true;

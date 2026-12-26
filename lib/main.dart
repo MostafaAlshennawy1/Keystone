@@ -1,6 +1,7 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show debugPrint, PlatformDispatcher;
+import 'package:flutter/foundation.dart'
+    show kIsWeb, debugPrint, PlatformDispatcher;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -21,6 +22,10 @@ import 'features/unlocks/presentation/cubit/unlocks_cubit.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (kIsWeb) {
+    // Cap image cache on Web/iOS Safari PWA to stay safely under memory limits.
+    PaintingBinding.instance.imageCache.maximumSizeBytes = 40 << 20;
+  }
 
   FlutterError.onError = (details) {
     FlutterError.presentError(details);
@@ -82,14 +87,20 @@ class KeystoneApp extends StatelessWidget {
 
   static void _hydrateAuthenticated(BuildContext context) {
     final focusCubit = context.read<FocusCubit>();
+    final dailyPlanCubit = context.read<DailyPlanCubit>();
+    final unlocksCubit = context.read<UnlocksCubit>();
+    final syncCubit = context.read<SyncCubit>();
     if (sl.isRegistered<LocalDatabase>()) {
       focusCubit.attachDatabase(sl<LocalDatabase>());
     }
+    focusCubit.setOnLocalMutation(syncCubit.scheduleCompanionSync);
+    dailyPlanCubit.setOnLocalMutation(syncCubit.scheduleCompanionSync);
+    unlocksCubit.setOnLocalMutation(syncCubit.scheduleCompanionSync);
     unawaited(context.read<ThemeCubit>().loadTheme());
     unawaited(context.read<TasksCubit>().loadTasks());
     unawaited(focusCubit.load());
-    unawaited(context.read<UnlocksCubit>().load());
-    unawaited(context.read<SyncCubit>().init());
+    unawaited(unlocksCubit.load());
+    unawaited(syncCubit.init());
     unawaited(
       _safeRun('onboarding', () => sl<AppRouter>().refreshOnboardingFlag()),
     );

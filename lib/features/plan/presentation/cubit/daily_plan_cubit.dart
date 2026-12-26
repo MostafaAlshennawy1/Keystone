@@ -10,12 +10,20 @@ class DailyPlanCubit extends Cubit<DailyPlanState> {
   DailyPlanCubit({
     required DailyPlanRepository repository,
     required Clock clock,
+    void Function()? onLocalMutation,
   }) : _repository = repository,
        _clock = clock,
+       _onLocalMutation = onLocalMutation,
        super(const DailyPlanInitial());
 
   final DailyPlanRepository _repository;
   final Clock _clock;
+  void Function()? _onLocalMutation;
+
+  /// Sets or clears the callback invoked after local daily plan mutations.
+  void setOnLocalMutation(void Function()? cb) {
+    _onLocalMutation = cb;
+  }
 
   /// Formats [dt] as a local `YYYY-MM-DD` day key.
   static String formatDay(DateTime dt) {
@@ -65,6 +73,34 @@ class DailyPlanCubit extends Cubit<DailyPlanState> {
 
       final generated = await _repository.generateAndPersist(today, backlog);
       final ordered = _sorted(generated);
+      emit(
+        DailyPlanLoaded(
+          day: today,
+          slots: ordered,
+          carriedOverCount: computeCarriedOverCount(ordered),
+        ),
+      );
+      _onLocalMutation?.call();
+    } catch (error) {
+      emit(DailyPlanError('Failed to load daily plan: $error'));
+    }
+  }
+
+  /// Reloads today's plan from persistence. When [allowGenerate] is `false`
+  /// (e.g. immediately after a remote sync pull), no new plan is generated.
+  Future<void> reloadForToday(
+    List<TaskEntity> tasks, {
+    bool allowGenerate = true,
+  }) async {
+    if (allowGenerate) {
+      await loadForToday(tasks);
+      return;
+    }
+
+    final today = formatDay(_clock.now());
+    try {
+      final saved = await _repository.getPlanForDay(today);
+      final ordered = _sorted(saved);
       emit(
         DailyPlanLoaded(
           day: today,
@@ -162,6 +198,7 @@ class DailyPlanCubit extends Cubit<DailyPlanState> {
           carriedOverCount: computeCarriedOverCount(ordered),
         ),
       );
+      _onLocalMutation?.call();
     } catch (error) {
       if (current is DailyPlanLoaded) {
         emit(current.copyWith(errorMessage: 'Failed to assign slot: $error'));
@@ -190,6 +227,7 @@ class DailyPlanCubit extends Cubit<DailyPlanState> {
           carriedOverCount: computeCarriedOverCount(ordered),
         ),
       );
+      _onLocalMutation?.call();
     } catch (error) {
       emit(current.copyWith(errorMessage: 'Failed to clear slot: $error'));
     }
@@ -233,6 +271,7 @@ class DailyPlanCubit extends Cubit<DailyPlanState> {
           carriedOverCount: computeCarriedOverCount(ordered),
         ),
       );
+      _onLocalMutation?.call();
       if (toggled.taskId != null) {
         onTaskSync?.call(toggled.taskId!, toggled.isDone);
       }
@@ -270,11 +309,11 @@ class DailyPlanCubit extends Cubit<DailyPlanState> {
 
   static String _previousDay(String day) {
     final parts = day.split('-');
-    final dt = DateTime.utc(
+    final dt = DateTime(
       int.parse(parts[0]),
       int.parse(parts[1]),
-      int.parse(parts[2]),
-    ).subtract(const Duration(days: 1));
+      int.parse(parts[2]) - 1,
+    );
     final y = dt.year.toString().padLeft(4, '0');
     final m = dt.month.toString().padLeft(2, '0');
     final d = dt.day.toString().padLeft(2, '0');
