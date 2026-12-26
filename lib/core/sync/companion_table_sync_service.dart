@@ -196,12 +196,17 @@ class CompanionTableSyncService {
 
   Future<int> _pushTable(SyncedTable table, String userId) async {
     final pushCursorKey = '$_pushCursorPrefix${table.tableName}';
-    final rows = table.hasSyncFlag
+    final rawRows = table.hasSyncFlag
         ? await _syncEngine.pendingRows(table)
         : await _syncEngine.getRowsSince(
             table,
             await _localDatabase.getSetting(pushCursorKey),
           );
+    // Keep actively running timers local to their device so simultaneous
+    // timers on mobile and web never conflict; push once completed/abandoned.
+    final rows = table.tableName == LocalDatabase.focusSessionsTable
+        ? rawRows.where((r) => r['status'] != 'running').toList()
+        : rawRows;
 
     if (rows.isEmpty) return 0;
 
@@ -323,6 +328,14 @@ class CompanionTableSyncService {
           row[table.versionColumn] = normalizedVersion;
         }
         final pk = row[table.primaryKey];
+        if (table.tableName == LocalDatabase.focusSessionsTable &&
+            row['status'] == 'running') {
+          if (normalizedVersion != null) {
+            lastVersion = normalizedVersion;
+            if (pk != null) lastPk = pk.toString();
+          }
+          continue;
+        }
         if (normalizedVersion != null && pk != null) {
           lastVersion = normalizedVersion;
           lastPk = pk.toString();

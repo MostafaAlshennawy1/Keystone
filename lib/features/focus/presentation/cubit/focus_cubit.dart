@@ -243,7 +243,8 @@ class FocusCubit extends Cubit<FocusState> {
     _breakEndAt = null;
     await _loadTodayCompletedMinutes();
     _enterRunning(started.value!);
-    _onLocalMutation?.call();
+    // Running sessions stay local to this device until finished/abandoned
+    // so simultaneous timers across devices never conflict.
   }
 
   /// Pauses the active focus block countdown and freezes remaining duration.
@@ -353,50 +354,11 @@ class FocusCubit extends Cubit<FocusState> {
     }
   }
 
-  /// Reconciles local UI state after a remote sync updates `focus_sessions`.
-  ///
-  /// Enables seamless cross-device continuation:
-  /// - If this device is idle and another device started a running session,
-  ///   this device picks up the live countdown at its exact remaining time.
-  /// - If this device is running a session that was finished/abandoned on
-  ///   another device, this device transitions cleanly back to idle.
+  /// Refreshes today's completed focus minutes after a remote sync updates
+  /// `focus_sessions`. Running timers remain strictly local per device so
+  /// simultaneous timers on mobile and web never conflict or cancel each other.
   Future<void> syncActiveSessionFromRepository() async {
     await _repository.reconcileExpiredSessions();
-    await _loadTodayCompletedMinutes();
-    final running = await _repository.getRunningSession();
-    if (isClosed || running.failure != null) return;
-
-    final remoteSession = running.value;
-    final current = state;
-
-    if (current is FocusIdle && remoteSession != null) {
-      _resetPauseTracking();
-      _breakEndAt = null;
-      _enterRunning(remoteSession);
-      return;
-    }
-
-    if (current is FocusRunning) {
-      if (remoteSession == null) {
-        _cancelTicker();
-        _activeTaskTitle = null;
-        _resetPauseTracking();
-        emit(
-          FocusIdle(
-            selectedMinutes: _selectedMinutes,
-            todayFocusedMinutes: _todayCompletedMinutes,
-          ),
-        );
-        return;
-      }
-      if (remoteSession.id != current.session.id) {
-        _cancelTicker();
-        _resetPauseTracking();
-        _enterRunning(remoteSession);
-        return;
-      }
-    }
-
     await refreshTodayMinutes();
   }
 
