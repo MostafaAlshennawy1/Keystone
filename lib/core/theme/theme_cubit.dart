@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../database/local_database.dart';
+import 'web_theme_mirror.dart';
 
 class ThemeCubit extends Cubit<ThemeMode> {
-  ThemeCubit({required this.localDatabase}) : super(ThemeMode.system);
+  ThemeCubit({required this.localDatabase})
+    : super(_fromStringStatic(readMirroredThemeMode()));
 
   static const String _key = 'theme_mode';
   final LocalDatabase localDatabase;
@@ -13,20 +15,23 @@ class ThemeCubit extends Cubit<ThemeMode> {
     try {
       final raw = await localDatabase.getSetting(_key);
       if (isClosed) return;
-      emit(_fromString(raw));
+      final mode = _fromStringStatic(raw);
+      writeMirroredThemeMode(mode.name);
+      emit(mode);
     } catch (_) {
-      if (!isClosed) emit(ThemeMode.system);
+      if (!isClosed) emit(_fromStringStatic(readMirroredThemeMode()));
     }
   }
 
   Future<void> setThemeMode(ThemeMode mode) async {
+    writeMirroredThemeMode(mode.name);
     emit(mode);
     try {
       await localDatabase.setSetting(_key, mode.name);
     } catch (_) {}
   }
 
-  ThemeMode _fromString(String? raw) {
+  static ThemeMode _fromStringStatic(String? raw) {
     switch (raw) {
       case 'light':
         return ThemeMode.light;

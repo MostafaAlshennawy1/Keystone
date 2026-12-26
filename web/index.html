@@ -38,6 +38,22 @@
 
   <title>Keystone</title>
   <link rel="manifest" href="manifest.json">
+  <script>
+    (function () {
+      try {
+        var saved = window.localStorage.getItem('keystone.theme_mode');
+        var isDark;
+        if (saved === 'light') {
+          isDark = false;
+        } else if (saved === 'dark') {
+          isDark = true;
+        } else {
+          isDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        }
+        document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
+      } catch (e) {}
+    })();
+  </script>
   <style>
     html, body {
       margin: 0;
@@ -48,36 +64,33 @@
       -webkit-touch-callout: none;
       -webkit-user-select: none;
       user-select: none;
+      background-color: #0D0D0E;
+      color: #F2EFE9;
     }
-    @media (prefers-color-scheme: light) {
-      html, body {
-        background-color: #F6F3EE;
-        color: #171614;
-      }
-      #keystone-splash {
-        background-color: #F6F3EE;
-        color: #171614;
-      }
+    html[data-theme="light"],
+    html[data-theme="light"] body,
+    html[data-theme="light"] #keystone-splash {
+      background-color: #F6F3EE;
+      color: #171614;
     }
-    @media (prefers-color-scheme: dark) {
-      html, body {
-        background-color: #0D0D0E;
-        color: #F2EFE9;
-      }
-      #keystone-splash {
-        background-color: #0D0D0E;
-        color: #F2EFE9;
-      }
+    html[data-theme="dark"],
+    html[data-theme="dark"] body,
+    html[data-theme="dark"] #keystone-splash {
+      background-color: #0D0D0E;
+      color: #F2EFE9;
     }
     #keystone-splash {
       position: fixed;
       inset: 0;
       display: flex;
+      flex-direction: column;
       align-items: center;
       justify-content: center;
+      gap: 18px;
       z-index: 9999;
-      transition: opacity 180ms ease-out;
+      transition: opacity 150ms ease-out;
       pointer-events: none;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
     #keystone-splash.is-hidden {
       opacity: 0;
@@ -85,7 +98,12 @@
     #keystone-splash svg {
       width: 72px;
       height: 72px;
-      opacity: 0.92;
+    }
+    #keystone-splash .splash-wordmark {
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.3px;
+      line-height: 1;
     }
   </style>
 </head>
@@ -101,6 +119,7 @@
       <!-- Keystone grip + arrow shaft + arrowhead -->
       <path d="M33.5 46.5 L41 44 C41.6 46.2 42 48.2 42.2 50 L79 50 L79 41 L97.5 54 L79 67 L79 58 L42.2 58 C42 59.8 41.6 61.8 41 64 L33.5 61.5 C35 56.5 35 51.5 33.5 46.5 Z"/>
     </svg>
+    <div class="splash-wordmark">Keystone</div>
   </div>
   <script>
     window.addEventListener('flutter-first-frame', function () {

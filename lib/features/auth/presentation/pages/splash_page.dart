@@ -1,64 +1,38 @@
 import 'package:flutter/material.dart';
 
-import '../../../../core/theme/liquid_glass.dart';
 import '../../../../core/widgets/keystone_logo.dart';
 
-/// Branded Liquid Glass splash screen shown while resolving persisted
-/// authentication state.
+/// Minimal monochrome splash screen matching the Web inline HTML splash
+/// pixel-for-pixel so cold startup feels like one seamless splash with zero
+/// double-splash jump or theme flash.
 class SplashPage extends StatelessWidget {
   const SplashPage({super.key});
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final bg = isDark ? const Color(0xFF0D0D0E) : const Color(0xFFF6F3EE);
+    final fg = isDark ? const Color(0xFFF2EFE9) : const Color(0xFF171614);
 
-    return LiquidGlassBackground(
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24),
-            child: GlassContainer(
-              borderRadius: 28,
-              blurSigma: 18,
-              padding: const EdgeInsets.symmetric(
-                horizontal: 36,
-                vertical: 34,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const KeystoneLogo(size: 84, borderRadius: 24),
-                  const SizedBox(height: 22),
-                  Text(
-                    'Keystone',
-                    style: theme.textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.6,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Offline-first tasks, always in sync',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  SizedBox(
-                    width: 24,
-                    height: 24,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2.5,
-                      color: colorScheme.primary,
-                    ),
-                  ),
-                ],
+    return Scaffold(
+      backgroundColor: bg,
+      body: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const KeystoneLogo(size: 72, borderRadius: 18),
+            const SizedBox(height: 18),
+            Text(
+              'Keystone',
+              style: theme.textTheme.titleLarge?.copyWith(
+                color: fg,
+                fontSize: 22,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.3,
               ),
             ),
-          ),
+          ],
         ),
       ),
     );
