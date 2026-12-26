@@ -6,7 +6,7 @@
     "background_color": "#0D0D0E",
     "theme_color": "#0D0D0E",
     "description": "Keystone — Offline-first task manager.",
-    "orientation": "portrait-primary",
+    "orientation": "any",
     "prefer_related_applications": false,
     "icons": [
         {

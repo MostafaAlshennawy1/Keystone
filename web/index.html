@@ -130,17 +130,9 @@
   </style>
 </head>
 <body>
-  <div id="keystone-splash" aria-hidden="true">
-    <div class="ks-mark">
-      <img src="icons/Icon-192.png" alt="Keystone">
-    </div>
-    <div class="splash-wordmark">Keystone</div>
-  </div>
+  <div id="keystone-splash" aria-hidden="true" style="display:none"></div>
   <script>
-    window.addEventListener('flutter-first-frame', function () {
-      var splash = document.getElementById('keystone-splash');
-      if (splash && splash.parentNode) splash.parentNode.removeChild(splash);
-    }, { once: true });
+    // Chrome/OS manifest splash handles cold launch natively — no duplicate HTML splash overlay.
 
     // Auto-update installed PWA shortcuts (Chrome / Edge / iOS Safari)
     // without requiring users to delete and reinstall.

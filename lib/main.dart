@@ -37,27 +37,25 @@ Future<void> main() async {
 
   await initDependencies();
 
-  // Email-verification deep link (keystone://auth/callback): persist the
-  // session before the initial auth route decision so a cold start does not
-  // briefly resolve as unauthenticated. Bounded so a stalled platform channel
-  // cannot block the first frame forever.
+  // Avoid holding back the first frame for 99.9% of launches: run initial
+  // deep-link check after first frame (safe on Android & Web).
   final deepLinks = sl<AuthDeepLinkService>();
-  try {
-    await deepLinks
-        .handleInitialLink()
-        .timeout(const Duration(seconds: 3));
-  } on TimeoutException {
-    debugPrint('Initial deep link timed out; continuing startup.');
-  } catch (error, stack) {
-    debugPrint('Initial deep link failed: $error\n$stack');
-  }
 
   runApp(const KeystoneApp());
 
   WidgetsBinding.instance.addPostFrameCallback((_) {
     unawaited(
-      _safeRun('notifications', () => sl<NotificationService>().init()),
+      _safeRun('initial deep link', () async {
+        await deepLinks
+            .handleInitialLink()
+            .timeout(const Duration(seconds: 3));
+      }),
     );
+    if (!kIsWeb) {
+      unawaited(
+        _safeRun('notifications', () => sl<NotificationService>().init()),
+      );
+    }
     unawaited(
       _safeRun('deep links', () async {
         deepLinks.init();
@@ -90,25 +88,42 @@ class KeystoneApp extends StatelessWidget {
     final dailyPlanCubit = context.read<DailyPlanCubit>();
     final unlocksCubit = context.read<UnlocksCubit>();
     final syncCubit = context.read<SyncCubit>();
+    final themeCubit = context.read<ThemeCubit>();
+    final tasksCubit = context.read<TasksCubit>();
+
     if (sl.isRegistered<LocalDatabase>()) {
       focusCubit.attachDatabase(sl<LocalDatabase>());
     }
     focusCubit.setOnLocalMutation(syncCubit.scheduleCompanionSync);
     dailyPlanCubit.setOnLocalMutation(syncCubit.scheduleCompanionSync);
     unlocksCubit.setOnLocalMutation(syncCubit.scheduleCompanionSync);
-    unawaited(context.read<ThemeCubit>().loadTheme(resetIfUnset: true));
-    unawaited(context.read<TasksCubit>().loadTasks());
-    unawaited(focusCubit.load());
-    unawaited(unlocksCubit.load());
-    unawaited(syncCubit.init());
+
+    // Wave 0 — Critical for first interactive Home frame.
+    unawaited(themeCubit.loadTheme(resetIfUnset: true));
+    unawaited(tasksCubit.loadTasks());
     unawaited(
       _safeRun('onboarding', () => sl<AppRouter>().refreshOnboardingFlag()),
     );
+
+    // Wave 1 — Post-paint focus & today plan hydration.
     unawaited(
-      _safeRun(
-        'nudges',
-        () => sl<NotificationService>().rescheduleDailyNudgesFromSettings(),
-      ),
+      Future<void>.delayed(const Duration(milliseconds: 250), () async {
+        await focusCubit.load();
+      }),
+    );
+
+    // Wave 2 — Idle background work (unlocks stats, network sync, nudges).
+    unawaited(
+      Future<void>.delayed(const Duration(milliseconds: 900), () async {
+        await unlocksCubit.load();
+        await syncCubit.init();
+        if (!kIsWeb) {
+          await _safeRun(
+            'nudges',
+            () => sl<NotificationService>().rescheduleDailyNudgesFromSettings(),
+          );
+        }
+      }),
     );
   }
 
