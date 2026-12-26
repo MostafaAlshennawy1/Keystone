@@ -152,6 +152,40 @@
         if (document.visibilityState === 'visible') checkForSwUpdate();
       });
     }
+
+    // PWA install prompt bridge (used by Flutter Web's Account & Sync menu).
+    window.__keystoneDeferredPrompt = null;
+    window.__keystoneCanInstall = false;
+    window.__keystoneIsStandalone =
+      (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+      window.navigator.standalone === true;
+
+    window.addEventListener('beforeinstallprompt', function (e) {
+      e.preventDefault();
+      window.__keystoneDeferredPrompt = e;
+      window.__keystoneCanInstall = true;
+    });
+
+    window.addEventListener('appinstalled', function () {
+      window.__keystoneDeferredPrompt = null;
+      window.__keystoneCanInstall = false;
+      window.__keystoneIsStandalone = true;
+    });
+
+    window.__keystonePromptInstall = function () {
+      var p = window.__keystoneDeferredPrompt;
+      if (!p) return Promise.resolve(false);
+      p.prompt();
+      return p.userChoice.then(function (choice) {
+        var accepted = choice && choice.outcome === 'accepted';
+        window.__keystoneDeferredPrompt = null;
+        window.__keystoneCanInstall = false;
+        if (accepted) window.__keystoneIsStandalone = true;
+        return accepted;
+      }).catch(function () {
+        return false;
+      });
+    };
   </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>

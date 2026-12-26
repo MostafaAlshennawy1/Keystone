@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -16,6 +17,7 @@ import '../../../../core/services/backup_coordinator.dart';
 import '../../../../core/services/backup_file_io.dart';
 import '../../../../core/services/backup_service.dart';
 import '../../../../core/services/backup_v3_service.dart';
+import '../../../../core/services/pwa_install_service.dart';
 import '../../../../core/sync/sync_service.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/liquid_glass.dart';
@@ -2066,6 +2068,89 @@ class _AccountSyncBottomSheet extends StatelessWidget {
                           ),
                         ),
                     ],
+                  ),
+                ],
+                if (kIsWeb && PwaInstallService.shouldShowInstallButton) ...[
+                  const SizedBox(height: 16),
+                  Material(
+                    color: isDark
+                        ? const Color(0xFF1A1A1D)
+                        : const Color(0xFFF3EFE8),
+                    borderRadius: BorderRadius.circular(14),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: () async {
+                        if (PwaInstallService.canPromptInstall) {
+                          final installed =
+                              await PwaInstallService.promptInstall();
+                          if (installed && context.mounted) {
+                            Navigator.of(context).pop();
+                          }
+                          return;
+                        }
+                        if (!context.mounted) return;
+                        final message = PwaInstallService.isIosSafari
+                            ? 'Tap the Share button (↑) at the bottom of Safari, then choose "Add to Home Screen".'
+                            : 'Open your browser menu (⋮ or ⋯) and choose "Install app" or "Add to Home Screen".';
+                        await showDialog<void>(
+                          context: context,
+                          builder: (dialogCtx) => AlertDialog(
+                            title: const Text('Install Keystone'),
+                            content: Text(message),
+                            actions: [
+                              FilledButton(
+                                onPressed: () =>
+                                    Navigator.of(dialogCtx).pop(),
+                                child: const Text('Got it'),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.install_mobile_rounded,
+                              size: 18,
+                              color: colorScheme.primary,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Install App Shortcut',
+                                    style: theme.textTheme.bodyMedium?.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  Text(
+                                    PwaInstallService.isIosSafari
+                                        ? 'Add Keystone to your iPhone Home Screen'
+                                        : 'Install Keystone for quick offline access',
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: isDark
+                                          ? const Color(0xFFA3A09B)
+                                          : colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Icon(
+                              Icons.chevron_right_rounded,
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
                 ],
                 const SizedBox(height: 16),
