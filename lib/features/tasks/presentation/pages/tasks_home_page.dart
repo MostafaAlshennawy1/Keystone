@@ -103,8 +103,13 @@ class _TasksHomePageState extends State<TasksHomePage>
     }
     _companionSyncSub = syncCubit.onCompanionTablesUpdated.listen((tables) {
       if (!mounted) return;
-      if (tables.contains('focus_sessions') ||
-          tables.contains('daily_stats')) {
+      if (tables.contains('focus_sessions')) {
+        try {
+          unawaited(
+            context.read<FocusCubit>().syncActiveSessionFromRepository(),
+          );
+        } catch (_) {}
+      } else if (tables.contains('daily_stats')) {
         try {
           unawaited(context.read<FocusCubit>().refreshTodayMinutes());
         } catch (_) {}

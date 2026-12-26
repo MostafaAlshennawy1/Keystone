@@ -353,6 +353,53 @@ class FocusCubit extends Cubit<FocusState> {
     }
   }
 
+  /// Reconciles local UI state after a remote sync updates `focus_sessions`.
+  ///
+  /// Enables seamless cross-device continuation:
+  /// - If this device is idle and another device started a running session,
+  ///   this device picks up the live countdown at its exact remaining time.
+  /// - If this device is running a session that was finished/abandoned on
+  ///   another device, this device transitions cleanly back to idle.
+  Future<void> syncActiveSessionFromRepository() async {
+    await _repository.reconcileExpiredSessions();
+    await _loadTodayCompletedMinutes();
+    final running = await _repository.getRunningSession();
+    if (isClosed || running.failure != null) return;
+
+    final remoteSession = running.value;
+    final current = state;
+
+    if (current is FocusIdle && remoteSession != null) {
+      _resetPauseTracking();
+      _breakEndAt = null;
+      _enterRunning(remoteSession);
+      return;
+    }
+
+    if (current is FocusRunning) {
+      if (remoteSession == null) {
+        _cancelTicker();
+        _activeTaskTitle = null;
+        _resetPauseTracking();
+        emit(
+          FocusIdle(
+            selectedMinutes: _selectedMinutes,
+            todayFocusedMinutes: _todayCompletedMinutes,
+          ),
+        );
+        return;
+      }
+      if (remoteSession.id != current.session.id) {
+        _cancelTicker();
+        _resetPauseTracking();
+        _enterRunning(remoteSession);
+        return;
+      }
+    }
+
+    await refreshTodayMinutes();
+  }
+
   /// Completes the currently running block with elapsed minutes.
   Future<void> finishBlock() async {
     final current = state;
