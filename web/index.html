@@ -111,6 +111,28 @@
         if (splash.parentNode) splash.parentNode.removeChild(splash);
       }, 200);
     }, { once: true });
+
+    // Auto-update installed PWA shortcuts (Chrome / Edge / iOS Safari)
+    // without requiring users to delete and reinstall.
+    if ('serviceWorker' in navigator) {
+      var swReloaded = false;
+      navigator.serviceWorker.addEventListener('controllerchange', function () {
+        if (swReloaded) return;
+        swReloaded = true;
+        window.location.reload();
+      });
+      function checkForSwUpdate() {
+        navigator.serviceWorker.getRegistrations().then(function (regs) {
+          regs.forEach(function (reg) {
+            reg.update().catch(function () {});
+          });
+        }).catch(function () {});
+      }
+      window.addEventListener('load', checkForSwUpdate);
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible') checkForSwUpdate();
+      });
+    }
   </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
