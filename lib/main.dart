@@ -96,7 +96,7 @@ class KeystoneApp extends StatelessWidget {
     focusCubit.setOnLocalMutation(syncCubit.scheduleCompanionSync);
     dailyPlanCubit.setOnLocalMutation(syncCubit.scheduleCompanionSync);
     unlocksCubit.setOnLocalMutation(syncCubit.scheduleCompanionSync);
-    unawaited(context.read<ThemeCubit>().loadTheme());
+    unawaited(context.read<ThemeCubit>().loadTheme(resetIfUnset: true));
     unawaited(context.read<TasksCubit>().loadTasks());
     unawaited(focusCubit.load());
     unawaited(unlocksCubit.load());
@@ -121,7 +121,15 @@ class KeystoneApp extends StatelessWidget {
     }
     return MultiBlocProvider(
       providers: [
-        BlocProvider<ThemeCubit>(create: (_) => sl<ThemeCubit>()..loadTheme()),
+        BlocProvider<ThemeCubit>(
+          create: (_) {
+            final cubit = sl<ThemeCubit>();
+            if (isAuthenticated) {
+              cubit.loadTheme(resetIfUnset: true);
+            }
+            return cubit;
+          },
+        ),
         BlocProvider<AuthCubit>(
           create: (_) => sl<AuthCubit>()..checkAuthStatus(),
         ),

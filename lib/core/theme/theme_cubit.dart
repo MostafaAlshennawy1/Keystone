@@ -11,15 +11,21 @@ class ThemeCubit extends Cubit<ThemeMode> {
   static const String _key = 'theme_mode';
   final LocalDatabase localDatabase;
 
-  Future<void> loadTheme() async {
+  Future<void> loadTheme({bool resetIfUnset = false}) async {
     try {
       final raw = await localDatabase.getSetting(_key);
       if (isClosed) return;
+      if (raw == null) {
+        if (!resetIfUnset) return;
+        writeMirroredThemeMode(ThemeMode.system.name);
+        emit(ThemeMode.system);
+        return;
+      }
       final mode = _fromStringStatic(raw);
       writeMirroredThemeMode(mode.name);
       emit(mode);
     } catch (_) {
-      if (!isClosed) emit(_fromStringStatic(readMirroredThemeMode()));
+      // Preserve current mirrored state; never overwrite localStorage on error.
     }
   }
 

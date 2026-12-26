@@ -19,11 +19,14 @@ void writeMirroredThemeMode(String modeName) {
     web.window.localStorage.setItem(_storageKey, modeName);
     final root = web.document.documentElement;
     if (root == null) return;
-    if (modeName == 'light' || modeName == 'dark') {
-      root.setAttribute('data-theme', modeName);
-    } else {
-      final prefersDark = web.window.matchMedia('(prefers-color-scheme: dark)').matches;
-      root.setAttribute('data-theme', prefersDark ? 'dark' : 'light');
-    }
+    final resolved = (modeName == 'light' || modeName == 'dark')
+        ? modeName
+        : (web.window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light');
+    final bg = resolved == 'dark' ? '#0D0D0E' : '#F6F3EE';
+    root.setAttribute('data-theme', resolved);
+    final meta = web.document.getElementById('ks-theme-color');
+    if (meta != null) meta.setAttribute('content', bg);
   } catch (_) {}
 }

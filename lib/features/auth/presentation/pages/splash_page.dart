@@ -30,6 +30,7 @@ class SplashPage extends StatelessWidget {
                 fontSize: 22,
                 fontWeight: FontWeight.w700,
                 letterSpacing: -0.3,
+                height: 1.25,
               ),
             ),
           ],
