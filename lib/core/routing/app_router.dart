@@ -25,6 +25,8 @@ import '../../features/unlocks/presentation/pages/unlocks_page.dart';
 import '../../modules/codeforces/presentation/pages/codeforces_page.dart';
 import '../database/local_database.dart';
 import '../di/injection_container.dart';
+import '../sound/keystone_sound_service.dart';
+import '../sound/keystone_sound_types.dart';
 
 /// Route path constants.
 abstract final class AppRoutes {
@@ -61,6 +63,223 @@ class GoRouterRefreshStream extends ChangeNotifier {
     _disposed = true;
     _subscription.cancel();
     super.dispose();
+  }
+}
+
+class _ConnectedFocusRoute extends StatefulWidget {
+  const _ConnectedFocusRoute({
+    required this.launchArgs,
+    required this.unlockedIds,
+  });
+
+  final FocusLaunchArgs? launchArgs;
+  final Set<String> unlockedIds;
+
+  @override
+  State<_ConnectedFocusRoute> createState() => _ConnectedFocusRouteState();
+}
+
+class _ConnectedFocusRouteState extends State<_ConnectedFocusRoute> {
+  KeystoneAmbient _ambient = KeystoneAmbient.off;
+  KeystoneSoundPack _pack = KeystoneSoundPack.glyphPulse;
+
+  KeystoneSoundService? get _sound =>
+      sl.isRegistered<KeystoneSoundService>()
+          ? sl<KeystoneSoundService>()
+          : null;
+
+  @override
+  void initState() {
+    super.initState();
+    _initSound();
+  }
+
+  Future<void> _initSound() async {
+    final sound = _sound;
+    if (sound == null) return;
+    await sound.init();
+    if (!mounted) return;
+    setState(() {
+      _ambient = sound.ambient;
+      _pack = sound.pack;
+    });
+  }
+
+  @override
+  void dispose() {
+    _sound?.stopAmbient();
+    super.dispose();
+  }
+
+  String get _ambientShortLabel => switch (_ambient) {
+    KeystoneAmbient.off => 'OFF',
+    KeystoneAmbient.rain => 'RAIN',
+    KeystoneAmbient.brownNoise => 'BROWN',
+    KeystoneAmbient.staticNoise => 'STATIC',
+  };
+
+  Future<void> _openFocusSoundSheet() async {
+    final sound = _sound;
+    if (sound == null) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) {
+        final theme = Theme.of(sheetCtx);
+        final cs = theme.colorScheme;
+        final hairline = theme.dividerColor;
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) => SafeArea(
+            top: false,
+            child: Container(
+              margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+              padding: const EdgeInsets.fromLTRB(18, 14, 18, 18),
+              decoration: BoxDecoration(
+                color: cs.surface,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: hairline),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Focus Sound',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: cs.onSurface,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'AMBIENT BACKGROUND',
+                    style: TextStyle(
+                      color: cs.onSurfaceVariant,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 1.1,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final mode in KeystoneAmbient.values)
+                        ChoiceChip(
+                          label: Text(mode.displayName),
+                          selected: _ambient == mode,
+                          onSelected: (_) async {
+                            await sound.setAmbient(mode);
+                            if (!mounted) return;
+                            setState(() => _ambient = mode);
+                            setSheetState(() {});
+                          },
+                          showCheckmark: false,
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    'TIMER & ALERT PACK',
+                    style: TextStyle(
+                      color: cs.onSurfaceVariant,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 1.1,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final pack in KeystoneSoundPack.values)
+                        Builder(
+                          builder: (_) {
+                            final gate = SettingsPage.unlockIdForSoundPack(pack);
+                            final isLocked =
+                                gate != null &&
+                                !widget.unlockedIds.contains(gate);
+                            return ChoiceChip(
+                              avatar: isLocked
+                                  ? Icon(
+                                      Icons.lock_outline_rounded,
+                                      size: 14,
+                                      color: cs.onSurfaceVariant,
+                                    )
+                                  : null,
+                              label: Text(pack.displayName),
+                              selected: _pack == pack && !isLocked,
+                              onSelected: (_) async {
+                                if (isLocked) {
+                                  Navigator.of(sheetCtx).pop();
+                                  ScaffoldMessenger.of(context)
+                                    ..hideCurrentSnackBar()
+                                    ..showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          '${pack.displayName} is locked. Open Unlocks to get it.',
+                                        ),
+                                        action: SnackBarAction(
+                                          label: 'Unlocks',
+                                          onPressed: () =>
+                                              context.push(AppRoutes.unlocks),
+                                        ),
+                                      ),
+                                    );
+                                  return;
+                                }
+                                await sound.setPack(pack);
+                                if (pack != KeystoneSoundPack.silent) {
+                                  await sound.playCue(KeystoneCue.timerStart);
+                                }
+                                if (!mounted) return;
+                                setState(() => _pack = pack);
+                                setSheetState(() {});
+                              },
+                              showCheckmark: false,
+                            );
+                          },
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FocusScreenPage(
+      launchArgs: widget.launchArgs,
+      taskTitle: widget.launchArgs?.taskTitle,
+      unlockedIds: widget.unlockedIds,
+      ambientLabel: _ambientShortLabel,
+      onCycleAmbient: _sound == null ? null : _openFocusSoundSheet,
+      loadSavedTheme: () async {
+        if (!sl.isRegistered<LocalDatabase>()) return null;
+        return sl<LocalDatabase>().getSetting('focus.last_theme');
+      },
+      saveTheme: (themeId) async {
+        if (!sl.isRegistered<LocalDatabase>()) return;
+        await sl<LocalDatabase>().setSetting('focus.last_theme', themeId);
+      },
+      onWakelockChanged: (enabled) async {
+        if (kIsWeb) return;
+        try {
+          if (enabled) {
+            await WakelockPlus.enable();
+          } else {
+            await WakelockPlus.disable();
+          }
+        } catch (_) {}
+      },
+    );
   }
 }
 
@@ -104,31 +323,9 @@ class AppRouter {
                     unlocksCubit.state is UnlocksLoaded
                 ? (unlocksCubit.state as UnlocksLoaded).activeUnlockIds
                 : const <String>{};
-            return FocusScreenPage(
+            return _ConnectedFocusRoute(
               launchArgs: launchArgs,
-              taskTitle: launchArgs?.taskTitle,
               unlockedIds: activeUnlocks,
-              loadSavedTheme: () async {
-                if (!sl.isRegistered<LocalDatabase>()) return null;
-                return sl<LocalDatabase>().getSetting('focus.last_theme');
-              },
-              saveTheme: (themeId) async {
-                if (!sl.isRegistered<LocalDatabase>()) return;
-                await sl<LocalDatabase>().setSetting(
-                  'focus.last_theme',
-                  themeId,
-                );
-              },
-              onWakelockChanged: (enabled) async {
-                if (kIsWeb) return;
-                try {
-                  if (enabled) {
-                    await WakelockPlus.enable();
-                  } else {
-                    await WakelockPlus.disable();
-                  }
-                } catch (_) {}
-              },
             );
           },
         ),

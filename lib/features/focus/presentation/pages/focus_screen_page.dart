@@ -487,42 +487,48 @@ class _AmbientPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final normalized = label.trim().isEmpty ? 'OFF' : label.trim().toUpperCase();
     final isActive = normalized != 'OFF';
+    final displayText = isActive ? normalized : 'SOUND';
     final borderColor = isActive
         ? theme.accentColor
         : theme.mutedColor.withValues(alpha: 0.35);
     final textColor = isActive ? theme.digitColor : theme.mutedColor;
 
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-          color: isActive
-              ? theme.accentColor.withValues(alpha: 0.16)
-              : Colors.transparent,
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: borderColor, width: 1),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              isActive ? Icons.graphic_eq_rounded : Icons.volume_off_rounded,
-              size: 10,
-              color: textColor,
-            ),
-            const SizedBox(width: 3),
-            Text(
-              normalized,
-              style: TextStyle(
+    return Tooltip(
+      message: isActive
+          ? 'Ambient sound: $normalized (tap to change)'
+          : 'Ambient sound: Off (tap to choose Rain, Brown Noise, or Static)',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          decoration: BoxDecoration(
+            color: isActive
+                ? theme.accentColor.withValues(alpha: 0.16)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: borderColor, width: 1),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                isActive ? Icons.graphic_eq_rounded : Icons.volume_off_rounded,
+                size: 10,
                 color: textColor,
-                fontSize: 10,
-                fontWeight: FontWeight.w600,
-                letterSpacing: 0.8,
               ),
-            ),
-          ],
+              const SizedBox(width: 3),
+              Text(
+                displayText,
+                style: TextStyle(
+                  color: textColor,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 0.8,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

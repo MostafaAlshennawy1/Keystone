@@ -7,7 +7,12 @@ import 'package:intl/intl.dart';
 
 import '../../../../core/database/local_database.dart';
 import '../../../../core/di/injection_container.dart';
+import '../../../../core/sound/keystone_sound_service.dart';
+import '../../../../core/sound/keystone_sound_types.dart';
 import '../../../../core/theme/liquid_glass.dart';
+import '../../../settings/presentation/pages/settings_page.dart';
+import '../../../unlocks/presentation/cubit/unlocks_cubit.dart';
+import '../../../unlocks/presentation/cubit/unlocks_state.dart';
 import '../../domain/entities/task_entity.dart';
 import '../../domain/task_due_time.dart';
 import '../cubit/tasks_cubit.dart';
@@ -799,6 +804,12 @@ class _TaskFormBottomSheetState extends State<TaskFormBottomSheet> {
                       ],
                     ),
                     const SizedBox(height: 16),
+                    if (sl.isRegistered<KeystoneSoundService>()) ...[
+                      _AlarmSoundRow(
+                        enabled: _dueDate != null && _reminderMinutes != null,
+                      ),
+                      const SizedBox(height: 16),
+                    ],
                     SubtaskEditorList(
                       subtasks: _subtasks,
                       headerLabel: 'Subtasks',
@@ -851,6 +862,184 @@ class _QuickDatePill extends StatelessWidget {
           color: isSelected ? colorScheme.primary : colorScheme.onSurface,
         ),
       ),
+    );
+  }
+}
+
+class _AlarmSoundRow extends StatefulWidget {
+  const _AlarmSoundRow({required this.enabled});
+
+  final bool enabled;
+
+  @override
+  State<_AlarmSoundRow> createState() => _AlarmSoundRowState();
+}
+
+class _AlarmSoundRowState extends State<_AlarmSoundRow> {
+  KeystoneSoundService get _sound => sl<KeystoneSoundService>();
+
+  @override
+  void initState() {
+    super.initState();
+    _sound.init().then((_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  Set<String> _unlockedIds(BuildContext context) {
+    try {
+      final state = context.read<UnlocksCubit>().state;
+      if (state is UnlocksLoaded) return state.activeUnlockIds;
+    } catch (_) {}
+    if (sl.isRegistered<UnlocksCubit>()) {
+      final state = sl<UnlocksCubit>().state;
+      if (state is UnlocksLoaded) return state.activeUnlockIds;
+    }
+    return const <String>{};
+  }
+
+  Future<void> _openPicker() async {
+    final unlocked = _unlockedIds(context);
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) {
+        final theme = Theme.of(sheetCtx);
+        final cs = theme.colorScheme;
+        final hairline = theme.dividerColor;
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) => SafeArea(
+            top: false,
+            child: Container(
+              margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+              padding: const EdgeInsets.fromLTRB(18, 14, 18, 18),
+              decoration: BoxDecoration(
+                color: cs.surface,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: hairline),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Alarm Sound',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: cs.onSurface,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final pack in KeystoneSoundPack.values)
+                        Builder(
+                          builder: (_) {
+                            final gate = SettingsPage.unlockIdForSoundPack(pack);
+                            final isLocked =
+                                gate != null && !unlocked.contains(gate);
+                            return ChoiceChip(
+                              avatar: isLocked
+                                  ? Icon(
+                                      Icons.lock_outline_rounded,
+                                      size: 14,
+                                      color: cs.onSurfaceVariant,
+                                    )
+                                  : null,
+                              label: Text(pack.displayName),
+                              selected: _sound.pack == pack && !isLocked,
+                              onSelected: (_) async {
+                                if (isLocked) {
+                                  Navigator.of(sheetCtx).pop();
+                                  ScaffoldMessenger.of(context)
+                                    ..hideCurrentSnackBar()
+                                    ..showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          '${pack.displayName} is locked. Unlock it in Unlocks.',
+                                        ),
+                                      ),
+                                    );
+                                  return;
+                                }
+                                await _sound.setPack(pack);
+                                if (pack != KeystoneSoundPack.silent) {
+                                  await _sound.playCue(
+                                    KeystoneCue.reminderChime,
+                                  );
+                                }
+                                if (!mounted) return;
+                                setState(() {});
+                                setSheetState(() {});
+                              },
+                              showCheckmark: false,
+                            );
+                          },
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    return Row(
+      children: [
+        Expanded(
+          child: GlassPill(
+            onTap: _openPicker,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.notifications_active_outlined,
+                  size: 16,
+                  color: widget.enabled ? cs.primary : cs.onSurfaceVariant,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Alarm sound · ${_sound.pack.displayName}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: widget.enabled
+                          ? cs.onSurface
+                          : cs.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                Icon(
+                  Icons.expand_more_rounded,
+                  size: 18,
+                  color: cs.onSurfaceVariant,
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        GlassPill(
+          onTap: () => _sound.playCue(KeystoneCue.reminderChime),
+          padding: const EdgeInsets.all(10),
+          child: Icon(
+            Icons.volume_up_outlined,
+            size: 18,
+            color: cs.onSurface,
+          ),
+        ),
+      ],
     );
   }
 }
