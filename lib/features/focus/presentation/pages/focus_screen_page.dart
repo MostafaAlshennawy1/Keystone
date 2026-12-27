@@ -1,10 +1,16 @@
 import 'dart:async' show unawaited;
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/gestures.dart'
+    show PointerDeviceKind, PointerScrollEvent;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart'
     show DeviceOrientation, SystemChrome, SystemUiMode;
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../../core/routing/app_router.dart';
 
 import '../../domain/entities/focus_theme_spec.dart';
 import '../cubit/focus_cubit.dart';
@@ -167,46 +173,77 @@ class _FocusScreenPageState extends State<FocusScreenPage> {
                     )
                   : CustomPaint(painter: _registry.painterFor(theme.id)),
             ),
-            SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 32,
-                  vertical: 20,
-                ),
-                child: BlocBuilder<FocusCubit, FocusState>(
-                  builder: (context, state) {
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _TopContextBar(theme: theme, state: state),
-                        if (_showThemePills) ...[
-                          const SizedBox(height: 14),
-                          _ThemeSwitcherPills(
-                            controller: _themeScrollController,
-                            themes: _registry.all,
-                            activeThemeId: theme.id,
-                            unlockedIds: widget.unlockedIds,
-                            activeTheme: theme,
-                            onSelected: _selectTheme,
-                          ),
-                        ],
-                        Expanded(
-                          child: _CenterDisplay(
+            Builder(
+              builder: (context) {
+                final mqPad = MediaQuery.paddingOf(context);
+                // Symmetric horizontal padding keeps the timer dead-center on
+                // Android phones with a camera cutout on one side while the
+                // backdrop stays full-bleed behind the cutout.
+                final sidePad = math.max(mqPad.left, mqPad.right) + 32;
+                final topPad = mqPad.top + 20;
+                final bottomPad = mqPad.bottom + 20;
+                return Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    sidePad,
+                    topPad,
+                    sidePad,
+                    bottomPad,
+                  ),
+                  child: BlocBuilder<FocusCubit, FocusState>(
+                    builder: (context, state) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _TopContextBar(
                             theme: theme,
                             state: state,
+                            onClose: () {
+                              try {
+                                if (context.canPop()) {
+                                  context.pop();
+                                } else {
+                                  context.go(AppRoutes.home);
+                                }
+                              } catch (_) {
+                                Navigator.of(context).maybePop();
+                              }
+                            },
                           ),
-                        ),
-                        _ProgressAndControls(
-                          theme: theme,
-                          state: state,
-                          taskTitle: widget.taskTitle,
-                          launchArgs: widget.launchArgs,
-                        ),
-                      ],
-                    );
-                  },
-                ),
-              ),
+                          // Keeping _ThemeSwitcherPills mounted via Offstage
+                          // preserves its exact horizontal scroll offset when
+                          // hidden and re-opened.
+                          Offstage(
+                            offstage: !_showThemePills,
+                            child: Padding(
+                              padding: const EdgeInsets.only(top: 14),
+                              child: _ThemeSwitcherPills(
+                                controller: _themeScrollController,
+                                themes: _registry.all,
+                                activeThemeId: theme.id,
+                                unlockedIds: widget.unlockedIds,
+                                activeTheme: theme,
+                                onSelected: _selectTheme,
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            child: _CenterDisplay(
+                              theme: theme,
+                              state: state,
+                            ),
+                          ),
+                          _ProgressAndControls(
+                            theme: theme,
+                            state: state,
+                            taskTitle: widget.taskTitle,
+                            launchArgs: widget.launchArgs,
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                );
+              },
             ),
           ],
         ),
@@ -216,10 +253,15 @@ class _FocusScreenPageState extends State<FocusScreenPage> {
 }
 
 class _TopContextBar extends StatelessWidget {
-  const _TopContextBar({required this.theme, required this.state});
+  const _TopContextBar({
+    required this.theme,
+    required this.state,
+    required this.onClose,
+  });
 
   final FocusThemeSpec theme;
   final FocusState state;
+  final VoidCallback onClose;
 
   @override
   Widget build(BuildContext context) {
@@ -271,6 +313,23 @@ class _TopContextBar extends StatelessWidget {
             fontSize: 12,
             fontWeight: FontWeight.w500,
             letterSpacing: 0.6,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Tooltip(
+          message: 'Close focus',
+          child: InkWell(
+            key: const Key('focus_close_button'),
+            onTap: onClose,
+            borderRadius: BorderRadius.circular(999),
+            child: Padding(
+              padding: const EdgeInsets.all(6),
+              child: Icon(
+                Icons.close_rounded,
+                size: 18,
+                color: theme.mutedColor.withValues(alpha: 0.85),
+              ),
+            ),
           ),
         ),
       ],
@@ -778,24 +837,49 @@ class _ThemeSwitcherPills extends StatelessWidget {
     return RepaintBoundary(
       child: SizedBox(
         height: 36,
-        child: ListView.separated(
-          controller: controller,
-          scrollDirection: Axis.horizontal,
-          physics: const BouncingScrollPhysics(
-            parent: AlwaysScrollableScrollPhysics(),
-          ),
-          itemCount: themes.length,
-          separatorBuilder: (_, _) => const SizedBox(width: 8),
-          itemBuilder: (context, index) {
-            final spec = themes[index];
-            return _ThemePill(
-              spec: spec,
-              isSelected: spec.id == activeThemeId,
-              isLocked: !spec.isFree && !unlockedIds.contains(spec.unlockId),
-              activeTheme: activeTheme,
-              onTap: () => onSelected(spec),
-            );
+        child: Listener(
+          onPointerSignal: (event) {
+            if (event is PointerScrollEvent && controller.hasClients) {
+              final delta = event.scrollDelta.dy != 0
+                  ? event.scrollDelta.dy
+                  : event.scrollDelta.dx;
+              final target = (controller.offset + delta).clamp(
+                controller.position.minScrollExtent,
+                controller.position.maxScrollExtent,
+              );
+              controller.jumpTo(target);
+            }
           },
+          child: ScrollConfiguration(
+            behavior: ScrollConfiguration.of(context).copyWith(
+              dragDevices: const {
+                PointerDeviceKind.touch,
+                PointerDeviceKind.mouse,
+                PointerDeviceKind.trackpad,
+                PointerDeviceKind.stylus,
+              },
+            ),
+            child: ListView.separated(
+              controller: controller,
+              scrollDirection: Axis.horizontal,
+              physics: const BouncingScrollPhysics(
+                parent: AlwaysScrollableScrollPhysics(),
+              ),
+              itemCount: themes.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 8),
+              itemBuilder: (context, index) {
+                final spec = themes[index];
+                return _ThemePill(
+                  spec: spec,
+                  isSelected: spec.id == activeThemeId,
+                  isLocked:
+                      !spec.isFree && !unlockedIds.contains(spec.unlockId),
+                  activeTheme: activeTheme,
+                  onTap: () => onSelected(spec),
+                );
+              },
+            ),
+          ),
         ),
       ),
     );
