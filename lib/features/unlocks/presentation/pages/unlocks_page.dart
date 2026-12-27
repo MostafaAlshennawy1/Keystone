@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../domain/unlock_evaluator.dart';
 import '../cubit/unlocks_cubit.dart';
 import '../cubit/unlocks_state.dart';
+import '../widgets/unlock_preview_sheet.dart';
 
 /// Flat Carbon / Bone / Ember screen displaying available points, current tier,
 /// permanent tier unlocks, and timed 7-day shop rentals with Rent / Own actions.
@@ -307,65 +308,72 @@ class _TierUnlockRow extends StatelessWidget {
         ? 'Permanent unlock'
         : 'Permanent · ${UnlocksPage._formatNumber(item.requiredRating!)} rating';
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  item.title,
-                  style: TextStyle(
-                    color: cs.onSurface,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w500,
+    return InkWell(
+      onTap: () => UnlockPreviewSheet.show(
+        context,
+        item: item,
+        isUnlocked: isUnlocked,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    item.title,
+                    style: TextStyle(
+                      color: cs.onSurface,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
+                  const SizedBox(height: 3),
+                  Text(
+                    subtitle,
+                    style: TextStyle(
+                      color: cs.onSurfaceVariant,
+                      fontSize: 12,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            if (isUnlocked)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: cs.primary.withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: cs.primary.withValues(alpha: 0.30)),
                 ),
-                const SizedBox(height: 3),
-                Text(
-                  subtitle,
+                child: Text(
+                  'Unlocked',
                   style: TextStyle(
-                    color: cs.onSurfaceVariant,
+                    color: cs.primary,
                     fontSize: 12,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          if (isUnlocked)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: cs.primary.withValues(alpha: 0.10),
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: cs.primary.withValues(alpha: 0.30)),
-              ),
-              child: Text(
-                'Unlocked',
+              )
+            else
+              Text(
+                item.requiredRating == null
+                    ? 'Locked'
+                    : 'Requires ${UnlocksPage._formatNumber(item.requiredRating!)}',
                 style: TextStyle(
-                  color: cs.primary,
+                  color: cs.onSurfaceVariant,
                   fontSize: 12,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w500,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
-            )
-          else
-            Text(
-              item.requiredRating == null
-                  ? 'Locked'
-                  : 'Requires ${UnlocksPage._formatNumber(item.requiredRating!)}',
-              style: TextStyle(
-                color: cs.onSurfaceVariant,
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -508,131 +516,144 @@ class _ShopRentalRow extends StatelessWidget {
               .clamp(1, 999)
         : 0;
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  item.title,
-                  style: TextStyle(
-                    color: cs.onSurface,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w500,
+    return InkWell(
+      onTap: () => UnlockPreviewSheet.show(
+        context,
+        item: item,
+        isUnlocked: isOwned || isRented,
+        isOwned: isOwned,
+        ownCost: ownCost,
+        canAffordRent: canAffordRent && !isRented,
+        canAffordOwn: canAffordOwn,
+        onRent: onRent,
+        onOwn: onOwn,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    item.title,
+                    style: TextStyle(
+                      color: cs.onSurface,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
+                  const SizedBox(height: 3),
+                  Text(
+                    subtitle,
+                    style: TextStyle(
+                      color: cs.onSurfaceVariant,
+                      fontSize: 12,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  if (isRented) ...[
+                    const SizedBox(height: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: cs.primary.withValues(alpha: 0.10),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: cs.primary.withValues(alpha: 0.30),
+                        ),
+                      ),
+                      child: Text(
+                        'Rented · ${daysLeft}d left',
+                        style: TextStyle(
+                          color: cs.primary,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            if (isOwned)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: cs.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: hairlineColor),
                 ),
-                const SizedBox(height: 3),
-                Text(
-                  subtitle,
+                child: Text(
+                  'Owned',
                   style: TextStyle(
-                    color: cs.onSurfaceVariant,
+                    color: cs.secondary,
                     fontSize: 12,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
-                if (isRented) ...[
-                  const SizedBox(height: 6),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: cs.primary.withValues(alpha: 0.10),
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(
-                        color: cs.primary.withValues(alpha: 0.30),
+              )
+            else
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  FilledButton(
+                    onPressed: (!isRented && canAffordRent) ? onRent : null,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: cs.surfaceContainerHighest,
+                      foregroundColor: cs.onSurface,
+                      disabledBackgroundColor: cs.surfaceContainerHighest,
+                      disabledForegroundColor: cs.onSurfaceVariant,
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
                       ),
-                    ),
-                    child: Text(
-                      'Rented · ${daysLeft}d left',
-                      style: TextStyle(
-                        color: cs.primary,
-                        fontSize: 11,
+                      minimumSize: const Size(52, 32),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      shape: StadiumBorder(
+                        side: BorderSide(color: hairlineColor),
+                      ),
+                      textStyle: const TextStyle(
+                        fontSize: 12,
                         fontWeight: FontWeight.w600,
-                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
+                    child: const Text('Rent'),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    onPressed: canAffordOwn ? onOwn : null,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: cs.primary,
+                      foregroundColor: cs.onPrimary,
+                      disabledBackgroundColor: cs.surfaceContainerHighest,
+                      disabledForegroundColor: cs.onSurfaceVariant,
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      minimumSize: const Size(52, 32),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      shape: const StadiumBorder(),
+                      textStyle: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    child: const Text('Own'),
                   ),
                 ],
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          if (isOwned)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: cs.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: hairlineColor),
               ),
-              child: Text(
-                'Owned',
-                style: TextStyle(
-                  color: cs.secondary,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            )
-          else
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                FilledButton(
-                  onPressed: (!isRented && canAffordRent) ? onRent : null,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: cs.surfaceContainerHighest,
-                    foregroundColor: cs.onSurface,
-                    disabledBackgroundColor: cs.surfaceContainerHighest,
-                    disabledForegroundColor: cs.onSurfaceVariant,
-                    elevation: 0,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 6,
-                    ),
-                    minimumSize: const Size(52, 32),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    shape: StadiumBorder(
-                      side: BorderSide(color: hairlineColor),
-                    ),
-                    textStyle: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  child: const Text('Rent'),
-                ),
-                const SizedBox(width: 8),
-                FilledButton(
-                  onPressed: canAffordOwn ? onOwn : null,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: cs.primary,
-                    foregroundColor: cs.onPrimary,
-                    disabledBackgroundColor: cs.surfaceContainerHighest,
-                    disabledForegroundColor: cs.onSurfaceVariant,
-                    elevation: 0,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 6,
-                    ),
-                    minimumSize: const Size(52, 32),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    shape: const StadiumBorder(),
-                    textStyle: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  child: const Text('Own'),
-                ),
-              ],
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }
