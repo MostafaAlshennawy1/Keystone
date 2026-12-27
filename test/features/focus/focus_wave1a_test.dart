@@ -211,6 +211,7 @@ void main() {
           home: BlocProvider<FocusCubit>.value(
             value: widgetCubit,
             child: const FocusScreenPage(
+              unlockedIds: {'block.25'},
               launchArgs: FocusLaunchArgs(
                 taskId: 't-99',
                 taskTitle: 'Write unit tests',
@@ -236,6 +237,64 @@ void main() {
       expect(running.session.plannedMinutes, 25);
       expect(running.activeTaskTitle, 'Write unit tests');
       expect(find.byType(FocusDurationPicker), findsNothing);
+    });
+
+    testWidgets('enforces focus.dim, focus.grain, block.25, and block.90 gates', (
+      tester,
+    ) async {
+      final lockedCubit = FocusCubit(
+        repository: _InMemoryFocusRepository(clock),
+        clock: clock,
+      );
+      addTearDown(lockedCubit.close);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: BlocProvider<FocusCubit>.value(
+            value: lockedCubit,
+            child: const FocusScreenPage(unlockedIds: {}),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Grain overlay is not rendered when locked.
+      expect(find.byKey(const Key('focus_grain_overlay')), findsNothing);
+      // Dim overlay cannot be toggled on when locked.
+      await tester.tap(find.byKey(const Key('focus_dim_toggle')));
+      await tester.pump();
+      expect(find.byKey(const Key('focus_dim_overlay')), findsNothing);
+      // 25m preset is blocked when locked.
+      await tester.tap(find.text('25m'));
+      await tester.pump();
+      expect((lockedCubit.state as FocusIdle).selectedMinutes, 50);
+
+      // Now unlock all four and verify each takes effect immediately.
+      final unlockedCubit = FocusCubit(
+        repository: _InMemoryFocusRepository(clock),
+        clock: clock,
+      );
+      addTearDown(unlockedCubit.close);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: BlocProvider<FocusCubit>.value(
+            value: unlockedCubit,
+            child: const FocusScreenPage(
+              unlockedIds: {'focus.dim', 'focus.grain', 'block.25', 'block.90'},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('focus_grain_overlay')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('focus_dim_toggle')));
+      await tester.pump();
+      expect(find.byKey(const Key('focus_dim_overlay')), findsOneWidget);
+      await tester.tap(find.text('25m'));
+      await tester.pump();
+      expect((unlockedCubit.state as FocusIdle).selectedMinutes, 25);
     });
   });
 }

@@ -538,87 +538,182 @@ class _FloatingGlassHeader extends StatelessWidget {
         ),
         Padding(
           padding: const EdgeInsets.only(top: 4),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Material(
-                color: surface2,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(999),
-                  side: BorderSide(
-                    color: isDark
-                        ? const Color(0xFF28282C)
-                        : const Color(0xFFDAD4C9),
-                    width: 1,
-                  ),
-                ),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(999),
-                  hoverColor: boneColor.withValues(alpha: 0.06),
-                  onTap: () {
-                    context.push(AppRoutes.unlocks);
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 6,
-                    ),
-                    child: Text(
-                      'Rank',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: pillText,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Tooltip(
-                message: 'Account & Settings',
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    onTap: onOpenProfile,
+          child: Builder(
+            builder: (context) {
+              UnlocksCubit? unlocksCubit;
+              try {
+                unlocksCubit = context.read<UnlocksCubit>();
+              } catch (_) {
+                unlocksCubit = null;
+              }
+
+              Widget buildBadges(Set<String> activeUnlocks, int currentStreak) {
+                final hasFrame = activeUnlocks.contains('badge.frame');
+                final hasAccent = activeUnlocks.contains('widget.accent');
+                final hasStreakWidget = activeUnlocks.contains('widget.streak');
+                final accentColor = isDark
+                    ? const Color(0xFFE5A93B)
+                    : const Color(0xFFB7791F);
+                final defaultBorder = isDark
+                    ? const Color(0xFF28282C)
+                    : const Color(0xFFDAD4C9);
+
+                final rankPill = Material(
+                  color: surface2,
+                  shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(999),
-                    hoverColor: boneColor.withValues(alpha: 0.08),
-                    child: Container(
-                      width: 36,
-                      height: 36,
-                      decoration: BoxDecoration(
-                        color: surface2,
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: isDark
-                              ? const Color(0xFF28282C)
-                              : const Color(0xFFDAD4C9),
-                          width: 1,
+                    side: BorderSide(
+                      color: hasAccent ? accentColor : defaultBorder,
+                      width: 1,
+                    ),
+                  ),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(999),
+                    hoverColor: boneColor.withValues(alpha: 0.06),
+                    onTap: () {
+                      context.push(AppRoutes.unlocks);
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      child: Text(
+                        'Rank',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: hasAccent ? accentColor : pillText,
                         ),
                       ),
-                      child: Center(
-                        child: Column(
+                    ),
+                  ),
+                );
+
+                final framedRank = hasFrame
+                    ? Container(
+                        key: const Key('badge_frame_home'),
+                        padding: const EdgeInsets.all(2),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: hasAccent
+                                ? accentColor.withValues(alpha: 0.65)
+                                : boneColor.withValues(alpha: 0.45),
+                            width: 1,
+                          ),
+                        ),
+                        child: rankPill,
+                      )
+                    : rankPill;
+
+                return Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (hasStreakWidget) ...[
+                      Container(
+                        key: const Key('streak_widget_home'),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: surface2,
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: hasAccent ? accentColor : defaultBorder,
+                            width: 1,
+                          ),
+                        ),
+                        child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            for (var i = 0; i < 3; i++) ...[
-                              Container(
-                                width: 3.5,
-                                height: 3.5,
-                                decoration: BoxDecoration(
-                                  color: boneColor.withValues(alpha: 0.85),
-                                  shape: BoxShape.circle,
-                                ),
+                            Icon(
+                              Icons.local_fire_department_rounded,
+                              size: 13,
+                              color: hasAccent ? accentColor : boneColor,
+                            ),
+                            const SizedBox(width: 3),
+                            Text(
+                              '${currentStreak}d',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: pillText,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
                               ),
-                              if (i < 2) const SizedBox(height: 3),
-                            ],
+                            ),
                           ],
                         ),
                       ),
+                      const SizedBox(width: 8),
+                    ],
+                    framedRank,
+                    const SizedBox(width: 8),
+                    Tooltip(
+                      message: 'Account & Settings',
+                      child: Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          onTap: onOpenProfile,
+                          borderRadius: BorderRadius.circular(999),
+                          hoverColor: boneColor.withValues(alpha: 0.08),
+                          child: Container(
+                            width: 36,
+                            height: 36,
+                            decoration: BoxDecoration(
+                              color: surface2,
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: defaultBorder,
+                                width: 1,
+                              ),
+                            ),
+                            child: Center(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  for (var i = 0; i < 3; i++) ...[
+                                    Container(
+                                      width: 3.5,
+                                      height: 3.5,
+                                      decoration: BoxDecoration(
+                                        color: boneColor.withValues(
+                                          alpha: 0.85,
+                                        ),
+                                        shape: BoxShape.circle,
+                                      ),
+                                    ),
+                                    if (i < 2) const SizedBox(height: 3),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-              ),
-            ],
+                  ],
+                );
+              }
+
+              if (unlocksCubit == null) {
+                return buildBadges(const <String>{}, 0);
+              }
+              return BlocBuilder<UnlocksCubit, UnlocksState>(
+                builder: (context, unlocksState) {
+                  if (unlocksState is UnlocksLoaded) {
+                    return buildBadges(
+                      unlocksState.activeUnlockIds,
+                      unlocksState.summary.currentStreak,
+                    );
+                  }
+                  return buildBadges(const <String>{}, 0);
+                },
+              );
+            },
           ),
         ),
       ],
@@ -656,7 +751,20 @@ class _KpiProgressHeroCard extends StatelessWidget {
 
     const dailyGoalMinutes = 300; // 5h daily goal
 
-    Widget buildHero(int focusedMinutes) {
+    UnlocksCubit? unlocksCubit;
+    try {
+      unlocksCubit = context.read<UnlocksCubit>();
+    } catch (_) {
+      unlocksCubit = null;
+    }
+
+    Widget buildHero(int focusedMinutes, Set<String> activeUnlocks) {
+      final hasRing = activeUnlocks.contains('widget.ring');
+      final hasAccent = activeUnlocks.contains('widget.accent');
+      final accentColor = hasAccent
+          ? (isDark ? const Color(0xFFE5A93B) : const Color(0xFFB7791F))
+          : emberColor;
+
       final hours = focusedMinutes ~/ 60;
       final mins = focusedMinutes % 60;
       final formattedTime = '${hours}h ${mins.toString().padLeft(2, '0')}m';
@@ -714,29 +822,52 @@ class _KpiProgressHeroCard extends StatelessWidget {
                   ],
                 ),
               ),
-              SizedBox(
-                width: 48,
-                height: 48,
-                child: CustomPaint(
-                  painter: _ProgressRingPainter(
-                    progress: focusProgress,
-                    trackColor: trackColor,
-                    progressColor: emberColor,
-                    accentColor: emberColor,
-                  ),
-                  child: Center(
-                    child: Text(
-                      '$focusPercent%',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: mutedColor,
-                        fontFeatures: const [FontFeature.tabularFigures()],
+              if (hasRing)
+                SizedBox(
+                  key: const Key('progress_ring_widget'),
+                  width: 48,
+                  height: 48,
+                  child: CustomPaint(
+                    painter: _ProgressRingPainter(
+                      progress: focusProgress,
+                      trackColor: trackColor,
+                      progressColor: accentColor,
+                      accentColor: accentColor,
+                    ),
+                    child: Center(
+                      child: Text(
+                        '$focusPercent%',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: hasAccent ? accentColor : mutedColor,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
                       ),
                     ),
                   ),
+                )
+              else
+                Container(
+                  key: const Key('progress_percent_plain'),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: trackColor.withValues(alpha: 0.45),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    '$focusPercent%',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: hasAccent ? accentColor : mutedColor,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
                 ),
-              ),
             ],
           ),
           const SizedBox(height: 12),
@@ -747,11 +878,25 @@ class _KpiProgressHeroCard extends StatelessWidget {
               child: LinearProgressIndicator(
                 value: focusProgress,
                 backgroundColor: trackColor,
-                valueColor: AlwaysStoppedAnimation<Color>(emberColor),
+                valueColor: AlwaysStoppedAnimation<Color>(accentColor),
               ),
             ),
           ),
         ],
+      );
+    }
+
+    Widget wrapWithUnlocks(int focusedMinutes) {
+      if (unlocksCubit == null) {
+        return buildHero(focusedMinutes, const <String>{});
+      }
+      return BlocBuilder<UnlocksCubit, UnlocksState>(
+        builder: (context, unlocksState) {
+          final active = unlocksState is UnlocksLoaded
+              ? unlocksState.activeUnlockIds
+              : const <String>{};
+          return buildHero(focusedMinutes, active);
+        },
       );
     }
 
@@ -762,13 +907,13 @@ class _KpiProgressHeroCard extends StatelessWidget {
       focusCubit = null;
     }
     if (focusCubit == null) {
-      return buildHero(0);
+      return wrapWithUnlocks(0);
     }
 
     return BlocBuilder<FocusCubit, FocusState>(
       builder: (context, state) {
         final mins = state.todayFocusedSeconds ~/ 60;
-        return buildHero(mins);
+        return wrapWithUnlocks(mins);
       },
     );
   }

@@ -60,14 +60,38 @@ class FocusScreenPage extends StatefulWidget {
 class _FocusScreenPageState extends State<FocusScreenPage> {
   late String _activeThemeId;
   bool _showThemePills = false;
+  bool _dimModeEnabled = false;
+  bool _grainEnabled = true;
   final ScrollController _themeScrollController = ScrollController();
 
   ThemeRegistry get _registry => widget.themeRegistry ?? ThemeRegistry.instance;
 
+  bool get _hasDimUnlock => widget.unlockedIds.contains('focus.dim');
+  bool get _hasGrainUnlock => widget.unlockedIds.contains('focus.grain');
+
+  bool _isThemeUnlocked(FocusThemeSpec spec) =>
+      spec.isFree || widget.unlockedIds.contains(spec.unlockId);
+
+  void _showLockedHint(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          duration: const Duration(seconds: 2),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+  }
+
   @override
   void initState() {
     super.initState();
-    _activeThemeId = _registry.byId(widget.initialThemeId).id;
+    final initialSpec = _registry.byId(widget.initialThemeId);
+    _activeThemeId = _isThemeUnlocked(initialSpec)
+        ? initialSpec.id
+        : ThemeRegistry.pomodoro.id;
     if (!kIsWeb) {
       try {
         unawaited(
@@ -93,7 +117,10 @@ class _FocusScreenPageState extends State<FocusScreenPage> {
     if (initialMinutes != null) {
       final cubit = context.read<FocusCubit>();
       if (cubit.state is FocusIdle) {
-        cubit.selectDuration(initialMinutes);
+        final gate = FocusDurationPicker.unlockIdForMinutes(initialMinutes);
+        if (gate == null || widget.unlockedIds.contains(gate)) {
+          cubit.selectDuration(initialMinutes);
+        }
       }
     }
   }
@@ -102,9 +129,15 @@ class _FocusScreenPageState extends State<FocusScreenPage> {
     try {
       final savedId = await loadSaved();
       if (!mounted || savedId == null || savedId.isEmpty) return;
-      final resolved = _registry.byId(savedId).id;
-      if (resolved != _activeThemeId) {
-        setState(() => _activeThemeId = resolved);
+      final resolved = _registry.byId(savedId);
+      if (!_isThemeUnlocked(resolved)) {
+        if (_activeThemeId != ThemeRegistry.pomodoro.id) {
+          setState(() => _activeThemeId = ThemeRegistry.pomodoro.id);
+        }
+        return;
+      }
+      if (resolved.id != _activeThemeId) {
+        setState(() => _activeThemeId = resolved.id);
       }
     } catch (_) {}
   }
@@ -132,7 +165,8 @@ class _FocusScreenPageState extends State<FocusScreenPage> {
   }
 
   void _selectTheme(FocusThemeSpec spec) {
-    if (!spec.isFree && !widget.unlockedIds.contains(spec.unlockId)) {
+    if (!_isThemeUnlocked(spec)) {
+      _showLockedHint('Unlock ${spec.displayName} in Rank & Unlocks first.');
       return;
     }
     setState(() {
@@ -150,6 +184,8 @@ class _FocusScreenPageState extends State<FocusScreenPage> {
   Widget build(BuildContext context) {
     final theme = _registry.byId(_activeThemeId);
     final gradientEnd = theme.backgroundGradientEnd;
+    final dimActive = _hasDimUnlock && _dimModeEnabled;
+    final grainActive = _hasGrainUnlock && _grainEnabled;
 
     return Scaffold(
       backgroundColor: theme.backgroundColor,
@@ -173,6 +209,22 @@ class _FocusScreenPageState extends State<FocusScreenPage> {
                     )
                   : CustomPaint(painter: _registry.painterFor(theme.id)),
             ),
+            if (dimActive)
+              IgnorePointer(
+                child: ColoredBox(
+                  key: const Key('focus_dim_overlay'),
+                  color: Colors.black.withValues(alpha: 0.58),
+                ),
+              ),
+            if (grainActive)
+              const IgnorePointer(
+                child: RepaintBoundary(
+                  child: CustomPaint(
+                    key: Key('focus_grain_overlay'),
+                    painter: _FilmGrainPainter(),
+                  ),
+                ),
+              ),
             Builder(
               builder: (context) {
                 final mqPad = MediaQuery.paddingOf(context);
@@ -197,6 +249,30 @@ class _FocusScreenPageState extends State<FocusScreenPage> {
                           _TopContextBar(
                             theme: theme,
                             state: state,
+                            hasDimUnlock: _hasDimUnlock,
+                            dimEnabled: dimActive,
+                            hasGrainUnlock: _hasGrainUnlock,
+                            grainEnabled: grainActive,
+                            onToggleDim: () {
+                              if (!_hasDimUnlock) {
+                                _showLockedHint(
+                                  'Dim Focus Mode requires 900 rating in Unlocks.',
+                                );
+                                return;
+                              }
+                              setState(
+                                () => _dimModeEnabled = !_dimModeEnabled,
+                              );
+                            },
+                            onToggleGrain: () {
+                              if (!_hasGrainUnlock) {
+                                _showLockedHint(
+                                  'Focus Grain Overlay is a 7d rental in Unlocks.',
+                                );
+                                return;
+                              }
+                              setState(() => _grainEnabled = !_grainEnabled);
+                            },
                             onClose: () {
                               try {
                                 if (context.canPop()) {
@@ -237,6 +313,13 @@ class _FocusScreenPageState extends State<FocusScreenPage> {
                             state: state,
                             taskTitle: widget.taskTitle,
                             launchArgs: widget.launchArgs,
+                            unlockedIds: widget.unlockedIds,
+                            onLockedDurationTap: (minutes) {
+                              final label = minutes == 25
+                                  ? '25m Focus Block requires 900 rating in Unlocks.'
+                                  : '90m Deep Block requires 1,100 rating in Unlocks.';
+                              _showLockedHint(label);
+                            },
                           ),
                         ],
                       );
@@ -256,11 +339,23 @@ class _TopContextBar extends StatelessWidget {
   const _TopContextBar({
     required this.theme,
     required this.state,
+    required this.hasDimUnlock,
+    required this.dimEnabled,
+    required this.hasGrainUnlock,
+    required this.grainEnabled,
+    required this.onToggleDim,
+    required this.onToggleGrain,
     required this.onClose,
   });
 
   final FocusThemeSpec theme;
   final FocusState state;
+  final bool hasDimUnlock;
+  final bool dimEnabled;
+  final bool hasGrainUnlock;
+  final bool grainEnabled;
+  final VoidCallback onToggleDim;
+  final VoidCallback onToggleGrain;
   final VoidCallback onClose;
 
   @override
@@ -304,6 +399,24 @@ class _TopContextBar extends StatelessWidget {
           ),
         ),
         const Spacer(),
+        _ModeToggleChip(
+          key: const Key('focus_dim_toggle'),
+          label: 'DIM',
+          isUnlocked: hasDimUnlock,
+          isActive: dimEnabled,
+          theme: theme,
+          onTap: onToggleDim,
+        ),
+        const SizedBox(width: 6),
+        _ModeToggleChip(
+          key: const Key('focus_grain_toggle'),
+          label: 'GRAIN',
+          isUnlocked: hasGrainUnlock,
+          isActive: grainEnabled,
+          theme: theme,
+          onTap: onToggleGrain,
+        ),
+        const SizedBox(width: 10),
         Text(
           isBreak
               ? 'Break \u00B7 ${plannedMinutes}m'
@@ -335,6 +448,91 @@ class _TopContextBar extends StatelessWidget {
       ],
     );
   }
+}
+
+class _ModeToggleChip extends StatelessWidget {
+  const _ModeToggleChip({
+    super.key,
+    required this.label,
+    required this.isUnlocked,
+    required this.isActive,
+    required this.theme,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool isUnlocked;
+  final bool isActive;
+  final FocusThemeSpec theme;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final active = isUnlocked && isActive;
+    final borderColor = active
+        ? theme.accentColor
+        : theme.mutedColor.withValues(alpha: isUnlocked ? 0.35 : 0.2);
+    final textColor = !isUnlocked
+        ? theme.mutedColor.withValues(alpha: 0.45)
+        : (active ? theme.digitColor : theme.mutedColor);
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(
+          color: active
+              ? theme.accentColor.withValues(alpha: 0.16)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: borderColor, width: 1),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (!isUnlocked) ...[
+              Icon(Icons.lock_outline_rounded, size: 10, color: textColor),
+              const SizedBox(width: 3),
+            ],
+            Text(
+              label,
+              style: TextStyle(
+                color: textColor,
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 0.8,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FilmGrainPainter extends CustomPainter {
+  const _FilmGrainPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = Colors.white.withValues(alpha: 0.045);
+    const step = 18.0;
+    var seed = 1337;
+    for (double y = 0; y < size.height; y += step) {
+      for (double x = 0; x < size.width; x += step) {
+        seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+        if ((seed & 3) == 0) {
+          final dx = ((seed >> 2) % 14).toDouble();
+          final dy = ((seed >> 6) % 14).toDouble();
+          canvas.drawRect(Rect.fromLTWH(x + dx, y + dy, 1.5, 1.5), paint);
+        }
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _FilmGrainPainter oldDelegate) => false;
 }
 
 class _CenterDisplay extends StatelessWidget {
@@ -540,12 +738,16 @@ class _ProgressAndControls extends StatelessWidget {
     required this.state,
     required this.taskTitle,
     required this.launchArgs,
+    required this.unlockedIds,
+    required this.onLockedDurationTap,
   });
 
   final FocusThemeSpec theme;
   final FocusState state;
   final String? taskTitle;
   final FocusLaunchArgs? launchArgs;
+  final Set<String> unlockedIds;
+  final ValueChanged<int> onLockedDurationTap;
 
   String? _resolveTaskTitle(FocusState state) {
     final candidate = switch (state) {
@@ -596,6 +798,8 @@ class _ProgressAndControls extends StatelessWidget {
           FocusDurationPicker(
             selectedMinutes: selectedMinutes,
             theme: theme,
+            unlockedIds: unlockedIds,
+            onLockedTap: onLockedDurationTap,
             onChanged: cubit.selectDuration,
           ),
           const SizedBox(height: 12),

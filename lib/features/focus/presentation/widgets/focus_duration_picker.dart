@@ -11,16 +11,38 @@ class FocusDurationPicker extends StatelessWidget {
     required this.onChanged,
     required this.theme,
     this.enabled = true,
+    this.unlockedIds,
+    this.onLockedTap,
   });
 
   static const List<int> presets = <int>[25, 50, 90];
   static const int minMinutes = 5;
   static const int maxMinutes = 180;
 
+  /// Maps preset lengths to their required unlock ID (`null` means always free).
+  static String? unlockIdForMinutes(int minutes) {
+    return switch (minutes) {
+      25 => 'block.25',
+      90 => 'block.90',
+      _ => null,
+    };
+  }
+
   final int selectedMinutes;
   final ValueChanged<int> onChanged;
   final FocusThemeSpec theme;
   final bool enabled;
+
+  /// Active unlock IDs. When `null`, preset gating is bypassed (for standalone
+  /// callers/tests). Pass an explicit set (including empty) to enforce locks.
+  final Set<String>? unlockedIds;
+  final ValueChanged<int>? onLockedTap;
+
+  bool _isLocked(int minutes) {
+    final gate = unlockIdForMinutes(minutes);
+    if (gate == null || unlockedIds == null) return false;
+    return !unlockedIds!.contains(gate);
+  }
 
   bool get _isCustomSelected => !presets.contains(selectedMinutes);
 
@@ -50,12 +72,18 @@ class FocusDurationPicker extends StatelessWidget {
           _DurationPill(
             label: '${minutes}m',
             isSelected: selectedMinutes == minutes,
+            isLocked: _isLocked(minutes),
             theme: theme,
-            onTap: enabled ? () => onChanged(minutes) : null,
+            onTap: !enabled
+                ? null
+                : (_isLocked(minutes)
+                    ? () => onLockedTap?.call(minutes)
+                    : () => onChanged(minutes)),
           ),
         _DurationPill(
           label: _isCustomSelected ? 'Custom · ${selectedMinutes}m' : 'Custom',
           isSelected: _isCustomSelected,
+          isLocked: false,
           theme: theme,
           onTap: enabled ? () => _openCustomDialog(context) : null,
         ),
@@ -179,24 +207,32 @@ class _DurationPill extends StatelessWidget {
   const _DurationPill({
     required this.label,
     required this.isSelected,
+    required this.isLocked,
     required this.theme,
     required this.onTap,
   });
 
   final String label;
   final bool isSelected;
+  final bool isLocked;
   final FocusThemeSpec theme;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final borderColor = isSelected
-        ? theme.accentColor
-        : theme.mutedColor.withValues(alpha: 0.35);
-    final fillColor = isSelected
-        ? theme.accentColor.withValues(alpha: 0.16)
-        : theme.backgroundColor;
-    final textColor = isSelected ? theme.digitColor : theme.mutedColor;
+    final borderColor = isLocked
+        ? theme.mutedColor.withValues(alpha: 0.22)
+        : (isSelected
+            ? theme.accentColor
+            : theme.mutedColor.withValues(alpha: 0.35));
+    final fillColor = isLocked
+        ? theme.backgroundColor.withValues(alpha: 0.45)
+        : (isSelected
+            ? theme.accentColor.withValues(alpha: 0.16)
+            : theme.backgroundColor);
+    final textColor = isLocked
+        ? theme.mutedColor.withValues(alpha: 0.5)
+        : (isSelected ? theme.digitColor : theme.mutedColor);
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -208,14 +244,27 @@ class _DurationPill extends StatelessWidget {
           border: Border.all(color: borderColor, width: 1),
           borderRadius: const BorderRadius.all(Radius.circular(16)),
         ),
-        child: Text(
-          label,
-          style: TextStyle(
-            color: textColor,
-            fontSize: 12,
-            fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (isLocked) ...[
+              Icon(
+                Icons.lock_outline_rounded,
+                size: 11,
+                color: textColor,
+              ),
+              const SizedBox(width: 4),
+            ],
+            Text(
+              label,
+              style: TextStyle(
+                color: textColor,
+                fontSize: 12,
+                fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
         ),
       ),
     );

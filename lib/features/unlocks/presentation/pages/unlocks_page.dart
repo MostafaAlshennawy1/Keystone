@@ -104,6 +104,8 @@ class UnlocksPage extends StatelessWidget {
             lifetimePoints: lifetimePoints,
             currentRating: currentRating,
             tierName: tierName,
+            hasBadgeFrame: activeUnlockIds.contains('badge.frame'),
+            hasWidgetAccent: activeUnlockIds.contains('widget.accent'),
           ),
           const SizedBox(height: 24),
           const _SectionHeader(title: 'TIER UNLOCKS'),
@@ -163,12 +165,16 @@ class _PointsSummaryCard extends StatelessWidget {
     required this.lifetimePoints,
     required this.currentRating,
     required this.tierName,
+    this.hasBadgeFrame = false,
+    this.hasWidgetAccent = false,
   });
 
   final int availablePoints;
   final int lifetimePoints;
   final int currentRating;
   final String tierName;
+  final bool hasBadgeFrame;
+  final bool hasWidgetAccent;
 
   @override
   Widget build(BuildContext context) {
@@ -230,22 +236,49 @@ class _PointsSummaryCard extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 12),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(
-              color: cs.surfaceContainerHighest,
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: hairlineColor),
-            ),
-            child: Text(
-              '$tierName · ${UnlocksPage._formatNumber(currentRating)}',
-              style: TextStyle(
-                color: cs.secondary,
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
+          Builder(
+            builder: (context) {
+              final accent = Theme.of(context).brightness == Brightness.dark
+                  ? const Color(0xFFE5A93B)
+                  : const Color(0xFFB7791F);
+              final pill = Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: cs.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
+                    color: hasWidgetAccent ? accent : hairlineColor,
+                  ),
+                ),
+                child: Text(
+                  '$tierName · ${UnlocksPage._formatNumber(currentRating)}',
+                  style: TextStyle(
+                    color: hasWidgetAccent ? accent : cs.secondary,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              );
+              if (!hasBadgeFrame) return pill;
+              return Container(
+                key: const Key('badge_frame_unlocks'),
+                padding: const EdgeInsets.all(2),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
+                    color: hasWidgetAccent
+                        ? accent.withValues(alpha: 0.65)
+                        : cs.onSurface.withValues(alpha: 0.45),
+                    width: 1,
+                  ),
+                ),
+                child: pill,
+              );
+            },
           ),
         ],
       ),
