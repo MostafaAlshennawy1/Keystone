@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/sound/keystone_sound_types.dart';
+
 /// Unified application settings screen with a flat Carbon / Bone / Ember
 /// adaptive dark and light palette.
 class SettingsPage extends StatelessWidget {
@@ -19,6 +21,13 @@ class SettingsPage extends StatelessWidget {
     required this.onQuietHoursChanged,
     this.quietHoursRangeLabel = '22:00 – 07:00',
     this.onPickQuietHours,
+    this.soundPack,
+    this.onSoundPackChanged,
+    this.onPreviewSound,
+    this.defaultAmbient,
+    this.onDefaultAmbientChanged,
+    this.taskAlertChimesEnabled,
+    this.onTaskAlertChimesChanged,
     this.onOpenOptionalModules,
     this.onOpenFocusHistory,
     this.onOpenBackupRestore,
@@ -61,6 +70,14 @@ class SettingsPage extends StatelessWidget {
 
   final String quietHoursRangeLabel;
   final VoidCallback? onPickQuietHours;
+
+  final KeystoneSoundPack? soundPack;
+  final ValueChanged<KeystoneSoundPack>? onSoundPackChanged;
+  final VoidCallback? onPreviewSound;
+  final KeystoneAmbient? defaultAmbient;
+  final ValueChanged<KeystoneAmbient>? onDefaultAmbientChanged;
+  final bool? taskAlertChimesEnabled;
+  final ValueChanged<bool>? onTaskAlertChimesChanged;
 
   final VoidCallback? onOpenOptionalModules;
   final VoidCallback? onOpenFocusHistory;
@@ -181,6 +198,11 @@ class SettingsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final p = isDark ? _SettingsPalette.dark : _SettingsPalette.light;
+
+    final hasSoundSection =
+        soundPack != null ||
+        defaultAmbient != null ||
+        taskAlertChimesEnabled != null;
 
     final hasWorkspaceSection =
         onOpenOptionalModules != null ||
@@ -327,6 +349,152 @@ class SettingsPage extends StatelessWidget {
               ),
             ],
           ),
+          if (hasSoundSection) ...[
+            const SizedBox(height: 20),
+            _SectionLabel(label: 'SOUND & ALERTS', palette: p),
+            _SettingsCard(
+              palette: p,
+              children: _withDividers(p, [
+                if (soundPack != null)
+                  Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Sound Pack',
+                                style: TextStyle(
+                                  color: p.ink,
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            if (onPreviewSound != null)
+                              OutlinedButton.icon(
+                                key: const ValueKey('settings.sound.preview'),
+                                onPressed: onPreviewSound,
+                                icon: const Icon(
+                                  Icons.volume_up_outlined,
+                                  size: 16,
+                                ),
+                                label: const Text('Preview'),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: p.ink,
+                                  side: BorderSide(color: p.hairline),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 6,
+                                  ),
+                                  minimumSize: const Size(0, 32),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          soundPack!.description,
+                          style: TextStyle(
+                            color: p.muted,
+                            fontSize: 12.5,
+                            height: 1.3,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            for (final pack in KeystoneSoundPack.values)
+                              ChoiceChip(
+                                key: ValueKey('settings.sound.pack.${pack.name}'),
+                                label: Text(pack.displayName),
+                                selected: pack == soundPack,
+                                onSelected: onSoundPackChanged == null
+                                    ? null
+                                    : (_) => onSoundPackChanged!(pack),
+                                showCheckmark: false,
+                                selectedColor: p.ember,
+                                backgroundColor: p.elevated,
+                                side: BorderSide(
+                                  color: pack == soundPack
+                                      ? p.ember
+                                      : p.hairline,
+                                ),
+                                labelStyle: TextStyle(
+                                  color: pack == soundPack ? p.onEmber : p.ink,
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                if (defaultAmbient != null)
+                  Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Focus Ambient',
+                          style: TextStyle(
+                            color: p.ink,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Default background soundscape for Focus sessions.',
+                          style: TextStyle(
+                            color: p.muted,
+                            fontSize: 12.5,
+                            height: 1.3,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        _SegmentedRow<KeystoneAmbient>(
+                          palette: p,
+                          selected: defaultAmbient!,
+                          onSelected: (mode) =>
+                              onDefaultAmbientChanged?.call(mode),
+                          options: [
+                            for (final mode in KeystoneAmbient.values)
+                              _SegmentOption(
+                                value: mode,
+                                label: mode == KeystoneAmbient.brownNoise
+                                    ? 'Brown'
+                                    : mode.displayName,
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                if (taskAlertChimesEnabled != null)
+                  _ToggleTile(
+                    switchKey: const ValueKey('sound.task_alerts'),
+                    title: 'Task Reminder Chimes',
+                    subtitle: 'Play an in-app chime when a scheduled task is due.',
+                    value: taskAlertChimesEnabled!,
+                    onChanged: (v) => onTaskAlertChimesChanged?.call(v),
+                    palette: p,
+                  ),
+              ]),
+            ),
+          ],
           if (hasWorkspaceSection) ...[
             const SizedBox(height: 20),
             _SectionLabel(label: 'WORKSPACE & MODULES', palette: p),

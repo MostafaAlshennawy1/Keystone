@@ -2,10 +2,12 @@ import 'dart:async';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/database/local_database.dart';
 import '../../../../core/errors/failures.dart';
 import '../../../../core/services/home_widget_service.dart';
 import '../../../../core/services/notification_service.dart';
 import '../../../../core/sync/sync_service.dart';
+import '../../data/task_order_store.dart';
 import '../../domain/entities/task_entity.dart';
 import '../../domain/repositories/task_repository.dart';
 import 'tasks_state.dart';
@@ -17,10 +19,15 @@ class TasksCubit extends Cubit<TasksState> {
     required SyncService syncService,
     NotificationService? notificationService,
     HomeWidgetService? homeWidgetService,
+    TaskOrderStore? taskOrderStore,
+    LocalDatabase? localDatabase,
   }) : _taskRepository = taskRepository,
        _syncService = syncService,
        _notificationService = notificationService,
        _homeWidgetService = homeWidgetService,
+       _taskOrderStore =
+           taskOrderStore ??
+           (localDatabase != null ? TaskOrderStore(localDatabase) : null),
        super(const TasksInitial()) {
     _syncSubscription = _syncService.onSyncCompleted.listen((event) {
       if (event.hasRemoteChanges) {
@@ -52,6 +59,7 @@ class TasksCubit extends Cubit<TasksState> {
   final SyncService _syncService;
   final NotificationService? _notificationService;
   final HomeWidgetService? _homeWidgetService;
+  final TaskOrderStore? _taskOrderStore;
   StreamSubscription<SyncCompletionEvent>? _syncSubscription;
 
   void _refreshHomeWidget() {
@@ -253,6 +261,42 @@ class TasksCubit extends Cubit<TasksState> {
         )
         .toList();
     await updateTask(task.copyWith(subtasks: updatedSubtasks));
+  }
+
+  /// Replaces the subtasks of [task] with [subtasks] and persists the update.
+  Future<bool> updateSubtasks(TaskEntity task, List<SubTask> subtasks) {
+    return updateTask(task.copyWith(subtasks: subtasks));
+  }
+
+  /// Promotes [sub] out of [parent] into a standalone top-level task.
+  Future<bool> promoteSubtaskToTask(TaskEntity parent, SubTask sub) async {
+    final created = await createTask(
+      title: sub.title,
+      priority: parent.priority,
+      dueDate: parent.dueDate,
+      category: parent.category,
+    );
+    if (!created || isClosed) return false;
+    final remaining = parent.subtasks
+        .where((item) => item.id != sub.id)
+        .toList();
+    return updateSubtasks(parent, remaining);
+  }
+
+  /// Persists a manual task ordering and reorders the loaded in-memory list.
+  Future<void> reorderTaskOrder(List<String> orderedIds) async {
+    final store = _taskOrderStore;
+    if (store != null) {
+      await store.save(orderedIds);
+    }
+    final current = state;
+    if (current is TasksLoaded && !isClosed) {
+      final reordered = store != null
+          ? store.apply(current.allTasks, orderedIds)
+          : TaskOrderStore.applyOrder(current.allTasks, orderedIds);
+      emit(current.copyWith(allTasks: reordered));
+      _refreshHomeWidget();
+    }
   }
 
   /// Imports a list of [tasks] (e.g., from JSON backup) in one batch write

@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
-import 'package:uuid/uuid.dart';
 
 import '../../../../core/database/local_database.dart';
 import '../../../../core/di/injection_container.dart';
@@ -12,6 +11,7 @@ import '../../../../core/theme/liquid_glass.dart';
 import '../../domain/entities/task_entity.dart';
 import '../../domain/task_due_time.dart';
 import '../cubit/tasks_cubit.dart';
+import 'subtask_editor_list.dart';
 
 /// Liquid Glass modal bottom sheet for creating a new task or editing an
 /// existing one.
@@ -41,7 +41,6 @@ class TaskFormBottomSheet extends StatefulWidget {
 
 class _TaskFormBottomSheetState extends State<TaskFormBottomSheet> {
   static final DateFormat _dueDateFormat = DateFormat.yMMMd();
-  static const Uuid _uuid = Uuid();
   static const List<(int?, String)> _reminderOptions = [
     (null, 'Off'),
     (0, 'At due time'),
@@ -56,7 +55,6 @@ class _TaskFormBottomSheetState extends State<TaskFormBottomSheet> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   late final TextEditingController _titleController;
   late final TextEditingController _descriptionController;
-  final TextEditingController _subtaskController = TextEditingController();
   late TaskPriority _priority;
   late TaskCategory _category;
   late TaskRecurrence _recurrence;
@@ -207,17 +205,7 @@ class _TaskFormBottomSheetState extends State<TaskFormBottomSheet> {
   void dispose() {
     _titleController.dispose();
     _descriptionController.dispose();
-    _subtaskController.dispose();
     super.dispose();
-  }
-
-  void _addSubtask() {
-    final text = _subtaskController.text.trim();
-    if (text.isEmpty) return;
-    setState(() {
-      _subtasks.add(SubTask(id: _uuid.v4(), title: text));
-      _subtaskController.clear();
-    });
   }
 
   Future<void> _pickDueDate() async {
@@ -811,57 +799,13 @@ class _TaskFormBottomSheetState extends State<TaskFormBottomSheet> {
                       ],
                     ),
                     const SizedBox(height: 16),
-                    Text(
-                      'Subtasks',
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
+                    SubtaskEditorList(
+                      subtasks: _subtasks,
+                      headerLabel: 'Subtasks',
+                      onChanged: (updated) {
+                        setState(() => _subtasks = updated);
+                      },
                     ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: _subtaskController,
-                            textInputAction: TextInputAction.done,
-                            onSubmitted: (_) => _addSubtask(),
-                            decoration: const InputDecoration(
-                              hintText: 'Add a checklist item...',
-                              isDense: true,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        IconButton.filledTonal(
-                          tooltip: 'Add subtask',
-                          onPressed: _addSubtask,
-                          icon: const Icon(Icons.add_rounded),
-                        ),
-                      ],
-                    ),
-                    if (_subtasks.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      ..._subtasks.map(
-                        (s) => ListTile(
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                          leading: const Icon(
-                            Icons.subdirectory_arrow_right_rounded,
-                            size: 18,
-                          ),
-                          title: Text(s.title),
-                          trailing: IconButton(
-                            tooltip: 'Remove subtask',
-                            icon: const Icon(Icons.close_rounded, size: 18),
-                            onPressed: () => setState(
-                              () => _subtasks.removeWhere(
-                                (item) => item.id == s.id,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
                     const SizedBox(height: 20),
                     GlassButton(
                       label: _isEditing ? 'Save Changes' : 'Create Task',

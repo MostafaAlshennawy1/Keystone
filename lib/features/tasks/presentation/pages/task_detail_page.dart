@@ -11,6 +11,7 @@ import '../../domain/entities/task_entity.dart';
 import '../../domain/task_due_time.dart';
 import '../cubit/tasks_cubit.dart';
 import '../cubit/tasks_state.dart';
+import '../widgets/subtask_editor_list.dart';
 import '../widgets/task_card.dart';
 import '../widgets/task_form_bottom_sheet.dart';
 
@@ -234,7 +235,6 @@ class _TaskDetailContent extends StatelessWidget {
     final description = task.description?.trim();
     final hasDescription = description != null && description.isNotEmpty;
     final dueDate = task.dueDate;
-    final completedSubtasks = task.subtasks.where((s) => s.isCompleted).length;
 
     final now = DateTime.now();
     final localDue = dueDate?.toLocal();
@@ -375,51 +375,57 @@ class _TaskDetailContent extends StatelessWidget {
             ],
           ),
         ),
-        if (task.subtasks.isNotEmpty) ...[
-          const SizedBox(height: 14),
-          GlassContainer(
-            enableBlur: false,
-            borderRadius: 24,
-            blurSigma: 14,
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Checklist ($completedSubtasks/${task.subtasks.length})',
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w600,
+        const SizedBox(height: 14),
+        GlassContainer(
+          enableBlur: false,
+          borderRadius: 24,
+          blurSigma: 14,
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+          child: SubtaskEditorList(
+            subtasks: task.subtasks,
+            onChanged: (updated) {
+              context.read<TasksCubit>().updateSubtasks(task, updated);
+            },
+            onToggle: (sub) {
+              context.read<TasksCubit>().toggleSubtask(task, sub.id);
+            },
+            onPromote: (sub) async {
+              final promoted = await context
+                  .read<TasksCubit>()
+                  .promoteSubtaskToTask(task, sub);
+              if (!context.mounted || !promoted) return;
+              ScaffoldMessenger.of(context)
+                ..hideCurrentSnackBar()
+                ..showSnackBar(
+                  SnackBar(
+                    behavior: SnackBarBehavior.floating,
+                    content: Text('Promoted "${sub.title}" to a task.'),
                   ),
-                ),
-                const SizedBox(height: 8),
-                ...task.subtasks.map(
-                  (subtask) => CheckboxListTile(
-                    value: subtask.isCompleted,
-                    controlAffinity: ListTileControlAffinity.leading,
-                    contentPadding: EdgeInsets.zero,
-                    dense: true,
-                    title: Text(
-                      subtask.title,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        decoration: subtask.isCompleted
-                            ? TextDecoration.lineThrough
-                            : null,
-                        color: subtask.isCompleted
-                            ? colorScheme.onSurfaceVariant
-                            : colorScheme.onSurface,
-                      ),
-                    ),
-                    onChanged: (_) => context.read<TasksCubit>().toggleSubtask(
-                      task,
-                      subtask.id,
+                );
+            },
+            onDeleted: (sub, index) {
+              final cubit = context.read<TasksCubit>();
+              final messenger = ScaffoldMessenger.of(context);
+              messenger
+                ..hideCurrentSnackBar()
+                ..showSnackBar(
+                  SnackBar(
+                    behavior: SnackBarBehavior.floating,
+                    content: Text('Removed "${sub.title}".'),
+                    action: SnackBarAction(
+                      label: 'Undo',
+                      onPressed: () {
+                        final restored = List<SubTask>.of(task.subtasks);
+                        final safeIndex = index.clamp(0, restored.length);
+                        restored.insert(safeIndex, sub);
+                        cubit.updateSubtasks(task, restored);
+                      },
                     ),
                   ),
-                ),
-              ],
-            ),
+                );
+            },
           ),
-        ],
+        ),
         const SizedBox(height: 14),
         GlassContainer(
           enableBlur: false,

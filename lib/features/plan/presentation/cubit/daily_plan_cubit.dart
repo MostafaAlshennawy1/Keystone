@@ -280,6 +280,16 @@ class DailyPlanCubit extends Cubit<DailyPlanState> {
     }
   }
 
+  /// Returns the first non-deleted, incomplete task in [tasks], or `null`.
+  TaskEntity? nextIncompleteTask(List<TaskEntity> tasks) {
+    for (final task in tasks) {
+      if (!task.isDeleted && !task.isCompleted) {
+        return task;
+      }
+    }
+    return null;
+  }
+
   /// Resets the daily plan state back to [DailyPlanInitial].
   void reset() {
     if (!isClosed) {

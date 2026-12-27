@@ -18,6 +18,7 @@ class DayTimelineView extends StatelessWidget {
     required this.onToggleTask,
     required this.onQuickReschedule,
     this.onFixConflict,
+    this.onDropTaskAtHour,
     this.manualOrderIds = const [],
   });
 
@@ -27,6 +28,8 @@ class DayTimelineView extends StatelessWidget {
   final ValueChanged<TaskEntity> onToggleTask;
   final ValueChanged<TaskEntity> onQuickReschedule;
   final void Function(TaskEntity task, DateTime newDue)? onFixConflict;
+  final void Function(TaskEntity task, DateTime targetDateTime)?
+      onDropTaskAtHour;
   final List<String> manualOrderIds;
 
   static final DateFormat _clockFormat = DateFormat('HH:mm');
@@ -90,16 +93,61 @@ class DayTimelineView extends StatelessWidget {
         ],
         if (timedTasks.isNotEmpty)
           for (var i = 0; i < timedTasks.length; i++)
-            _TimelineRow(
-              task: timedTasks[i],
-              timeLabel: _clockFormat.format(timedTasks[i].dueDate!.toLocal()),
-              isFirst: i == 0,
-              isLast: i == timedTasks.length - 1,
-              isConflict: conflictingTaskIds.contains(timedTasks[i].id),
-              isNext: timedTasks[i].id == nextTaskId,
-              onTap: () => onTapTask(timedTasks[i]),
-              onToggle: () => onToggleTask(timedTasks[i]),
-              onQuickReschedule: () => onQuickReschedule(timedTasks[i]),
+            _HourSlotDragTarget(
+              targetDateTime: DateTime(
+                selectedDay.year,
+                selectedDay.month,
+                selectedDay.day,
+                timedTasks[i].dueDate!.toLocal().hour,
+              ),
+              hasExistingTaskAtSlot: timedTasks.any(
+                (t) =>
+                    !t.isDeleted &&
+                    !t.isCompleted &&
+                    t.dueDate != null &&
+                    t.dueDate!.toLocal().hour ==
+                        timedTasks[i].dueDate!.toLocal().hour,
+              ),
+              onDropTask: (droppedTask, target) {
+                final hasConflict = timedTasks.any(
+                  (t) =>
+                      t.id != droppedTask.id &&
+                      !t.isDeleted &&
+                      !t.isCompleted &&
+                      t.dueDate != null &&
+                      t.dueDate!.toLocal().hour == target.hour,
+                );
+                if (onDropTaskAtHour != null) {
+                  onDropTaskAtHour!(droppedTask, target);
+                } else if (onFixConflict != null) {
+                  onFixConflict!(droppedTask, target);
+                } else {
+                  onQuickReschedule(droppedTask);
+                }
+                if (hasConflict) {
+                  final label = _clockFormat.format(target);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        'Time conflict at $label — consider nudging +30m.',
+                      ),
+                      behavior: SnackBarBehavior.floating,
+                    ),
+                  );
+                }
+              },
+              child: _TimelineRow(
+                task: timedTasks[i],
+                timeLabel:
+                    _clockFormat.format(timedTasks[i].dueDate!.toLocal()),
+                isFirst: i == 0,
+                isLast: i == timedTasks.length - 1,
+                isConflict: conflictingTaskIds.contains(timedTasks[i].id),
+                isNext: timedTasks[i].id == nextTaskId,
+                onTap: () => onTapTask(timedTasks[i]),
+                onToggle: () => onToggleTask(timedTasks[i]),
+                onQuickReschedule: () => onQuickReschedule(timedTasks[i]),
+              ),
             ),
         if (untimedTasks.isNotEmpty) ...[
           if (timedTasks.isNotEmpty) const SizedBox(height: 16),
@@ -120,6 +168,55 @@ class DayTimelineView extends StatelessWidget {
           ],
         ],
       ],
+    );
+  }
+}
+
+class _HourSlotDragTarget extends StatelessWidget {
+  const _HourSlotDragTarget({
+    required this.targetDateTime,
+    required this.hasExistingTaskAtSlot,
+    required this.onDropTask,
+    required this.child,
+  });
+
+  final DateTime targetDateTime;
+  final bool hasExistingTaskAtSlot;
+  final void Function(TaskEntity task, DateTime targetDateTime) onDropTask;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return DragTarget<TaskEntity>(
+      onWillAcceptWithDetails: (details) => true,
+      onAcceptWithDetails: (details) {
+        onDropTask(details.data, targetDateTime);
+      },
+      builder: (context, candidateData, rejectedData) {
+        final isHovered = candidateData.isNotEmpty;
+        return AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: isHovered
+                ? Border.all(
+                    color: hasExistingTaskAtSlot
+                        ? scheme.error
+                        : scheme.primary,
+                    width: 1.5,
+                  )
+                : null,
+            color: isHovered
+                ? (hasExistingTaskAtSlot ? scheme.error : scheme.primary)
+                    .withValues(alpha: isDark ? 0.12 : 0.08)
+                : Colors.transparent,
+          ),
+          child: child,
+        );
+      },
     );
   }
 }

@@ -14,11 +14,13 @@ class DailyPlanSection extends StatelessWidget {
     required this.allTasks,
     this.onToggleTaskComplete,
     this.onOpenTask,
+    this.onAssignTaskToSlot,
   });
 
   final List<TaskEntity> allTasks;
   final ValueChanged<String>? onToggleTaskComplete;
   final ValueChanged<String>? onOpenTask;
+  final void Function(int slotIndex, TaskEntity task)? onAssignTaskToSlot;
 
   static const Color _ember = Color(0xFFF2EFE9);
 
@@ -75,6 +77,17 @@ class DailyPlanSection extends StatelessWidget {
                       slot: _findSlot(slots, i),
                       isActive: activeSlotIndex == i,
                       emberColor: emberColor,
+                      onDropTask: (task) {
+                        final cb = onAssignTaskToSlot;
+                        if (cb != null) {
+                          cb(i, task);
+                        } else {
+                          context.read<DailyPlanCubit>().assignTaskToSlot(
+                            i,
+                            task,
+                          );
+                        }
+                      },
                       onToggleDone: () {
                         context.read<DailyPlanCubit>().toggleSlotDone(
                           i,
@@ -200,6 +213,7 @@ class _PlanSlotRow extends StatelessWidget {
     required this.slot,
     required this.isActive,
     required this.emberColor,
+    required this.onDropTask,
     required this.onToggleDone,
     required this.onTap,
   });
@@ -208,6 +222,7 @@ class _PlanSlotRow extends StatelessWidget {
   final PlanSlotItem? slot;
   final bool isActive;
   final Color emberColor;
+  final ValueChanged<TaskEntity> onDropTask;
   final VoidCallback onToggleDone;
   final VoidCallback onTap;
 
@@ -216,11 +231,48 @@ class _PlanSlotRow extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final indexLabel = '0${slotIndex + 1}';
+    final radius = _rowRadius(slotIndex);
 
+    return DragTarget<TaskEntity>(
+      onAcceptWithDetails: (details) => onDropTask(details.data),
+      builder: (context, candidateData, rejectedData) {
+        final isHovered = candidateData.isNotEmpty;
+        return AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          curve: Curves.easeOut,
+          decoration: BoxDecoration(
+            borderRadius: radius,
+            color: isHovered
+                ? scheme.onSurface.withValues(alpha: 0.06)
+                : Colors.transparent,
+            border: isHovered
+                ? Border.all(
+                    color: emberColor.withValues(alpha: 0.8),
+                    width: 1.2,
+                  )
+                : Border.all(color: Colors.transparent, width: 1.2),
+          ),
+          child: _buildRowContent(
+            theme: theme,
+            scheme: scheme,
+            indexLabel: indexLabel,
+            radius: radius,
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildRowContent({
+    required ThemeData theme,
+    required ColorScheme scheme,
+    required String indexLabel,
+    required BorderRadius radius,
+  }) {
     if (slot == null) {
       return InkWell(
         onTap: onTap,
-        borderRadius: _rowRadius(slotIndex),
+        borderRadius: radius,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           child: Row(
@@ -261,7 +313,7 @@ class _PlanSlotRow extends StatelessWidget {
 
     return InkWell(
       onTap: onTap,
-      borderRadius: _rowRadius(slotIndex),
+      borderRadius: radius,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         child: Row(

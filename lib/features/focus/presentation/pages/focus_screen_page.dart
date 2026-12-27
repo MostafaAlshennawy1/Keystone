@@ -41,6 +41,8 @@ class FocusScreenPage extends StatefulWidget {
     this.onWakelockChanged,
     this.loadSavedTheme,
     this.saveTheme,
+    this.ambientLabel = 'OFF',
+    this.onCycleAmbient,
   });
 
   final String initialThemeId;
@@ -52,6 +54,8 @@ class FocusScreenPage extends StatefulWidget {
   final WakelockCallback? onWakelockChanged;
   final LoadSavedThemeCallback? loadSavedTheme;
   final SaveThemeCallback? saveTheme;
+  final String ambientLabel;
+  final VoidCallback? onCycleAmbient;
 
   @override
   State<FocusScreenPage> createState() => _FocusScreenPageState();
@@ -253,6 +257,8 @@ class _FocusScreenPageState extends State<FocusScreenPage> {
                             dimEnabled: dimActive,
                             hasGrainUnlock: _hasGrainUnlock,
                             grainEnabled: grainActive,
+                            ambientLabel: widget.ambientLabel,
+                            onCycleAmbient: widget.onCycleAmbient,
                             onToggleDim: () {
                               if (!_hasDimUnlock) {
                                 _showLockedHint(
@@ -343,6 +349,8 @@ class _TopContextBar extends StatelessWidget {
     required this.dimEnabled,
     required this.hasGrainUnlock,
     required this.grainEnabled,
+    required this.ambientLabel,
+    required this.onCycleAmbient,
     required this.onToggleDim,
     required this.onToggleGrain,
     required this.onClose,
@@ -354,6 +362,8 @@ class _TopContextBar extends StatelessWidget {
   final bool dimEnabled;
   final bool hasGrainUnlock;
   final bool grainEnabled;
+  final String ambientLabel;
+  final VoidCallback? onCycleAmbient;
   final VoidCallback onToggleDim;
   final VoidCallback onToggleGrain;
   final VoidCallback onClose;
@@ -389,16 +399,27 @@ class _TopContextBar extends StatelessWidget {
             ),
           ),
         ),
-        Text(
-          theme.displayName.toUpperCase(),
-          style: TextStyle(
-            color: theme.mutedColor.withValues(alpha: 0.75),
-            fontSize: 11,
-            fontWeight: FontWeight.w600,
-            letterSpacing: 1.4,
+        Expanded(
+          child: Text(
+            theme.displayName.toUpperCase(),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: theme.mutedColor.withValues(alpha: 0.75),
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 1.2,
+            ),
           ),
         ),
-        const Spacer(),
+        const SizedBox(width: 8),
+        _AmbientPill(
+          key: const Key('focus_ambient_toggle'),
+          label: ambientLabel,
+          theme: theme,
+          onTap: onCycleAmbient,
+        ),
+        const SizedBox(width: 6),
         _ModeToggleChip(
           key: const Key('focus_dim_toggle'),
           label: 'DIM',
@@ -416,7 +437,7 @@ class _TopContextBar extends StatelessWidget {
           theme: theme,
           onTap: onToggleGrain,
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: 8),
         Text(
           isBreak
               ? 'Break \u00B7 ${plannedMinutes}m'
@@ -428,7 +449,7 @@ class _TopContextBar extends StatelessWidget {
             letterSpacing: 0.6,
           ),
         ),
-        const SizedBox(width: 12),
+        const SizedBox(width: 8),
         Tooltip(
           message: 'Close focus',
           child: InkWell(
@@ -446,6 +467,64 @@ class _TopContextBar extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _AmbientPill extends StatelessWidget {
+  const _AmbientPill({
+    super.key,
+    required this.label,
+    required this.theme,
+    this.onTap,
+  });
+
+  final String label;
+  final FocusThemeSpec theme;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final normalized = label.trim().isEmpty ? 'OFF' : label.trim().toUpperCase();
+    final isActive = normalized != 'OFF';
+    final borderColor = isActive
+        ? theme.accentColor
+        : theme.mutedColor.withValues(alpha: 0.35);
+    final textColor = isActive ? theme.digitColor : theme.mutedColor;
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(
+          color: isActive
+              ? theme.accentColor.withValues(alpha: 0.16)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: borderColor, width: 1),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              isActive ? Icons.graphic_eq_rounded : Icons.volume_off_rounded,
+              size: 10,
+              color: textColor,
+            ),
+            const SizedBox(width: 3),
+            Text(
+              normalized,
+              style: TextStyle(
+                color: textColor,
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 0.8,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

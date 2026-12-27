@@ -10,6 +10,8 @@ import '../../../../core/services/backup_coordinator.dart';
 import '../../../../core/services/backup_file_io.dart';
 import '../../../../core/services/backup_v3_service.dart';
 import '../../../../core/services/notification_service.dart';
+import '../../../../core/sound/keystone_sound_service.dart';
+import '../../../../core/sound/keystone_sound_types.dart';
 import '../../../../core/theme/theme_cubit.dart';
 import '../../../auth/presentation/cubit/auth_cubit.dart';
 import '../../../auth/presentation/cubit/auth_state.dart';
@@ -41,9 +43,17 @@ class _SettingsRoutePageState extends State<SettingsRoutePage> {
   bool _quietEnabled = false;
   String _quietStart = '22:00';
   String _quietEnd = '07:00';
+  KeystoneSoundPack _soundPack = KeystoneSoundPack.glyphPulse;
+  KeystoneAmbient _ambient = KeystoneAmbient.off;
+  bool _taskAlertChimes = true;
 
   LocalDatabase? get _db =>
       sl.isRegistered<LocalDatabase>() ? sl<LocalDatabase>() : null;
+
+  KeystoneSoundService? get _sound =>
+      sl.isRegistered<KeystoneSoundService>()
+          ? sl<KeystoneSoundService>()
+          : null;
 
   @override
   void initState() {
@@ -61,6 +71,10 @@ class _SettingsRoutePageState extends State<SettingsRoutePage> {
     final quietRaw = await db.getSetting(SettingsPage.quietHoursEnabledKey);
     final qStart = await db.getSetting(SettingsPage.quietHoursStartKey);
     final qEnd = await db.getSetting(SettingsPage.quietHoursEndKey);
+    final sound = _sound;
+    if (sound != null) {
+      await sound.init();
+    }
     if (!mounted) return;
     setState(() {
       _weekStartDay = int.tryParse(weekStartRaw ?? '') ?? DateTime.monday;
@@ -70,6 +84,11 @@ class _SettingsRoutePageState extends State<SettingsRoutePage> {
       _quietEnabled = quietRaw == 'true';
       if (qStart != null && qStart.isNotEmpty) _quietStart = qStart;
       if (qEnd != null && qEnd.isNotEmpty) _quietEnd = qEnd;
+      if (sound != null) {
+        _soundPack = sound.pack;
+        _ambient = sound.ambient;
+        _taskAlertChimes = sound.taskAlertsEnabled;
+      }
     });
   }
 
@@ -283,6 +302,25 @@ class _SettingsRoutePageState extends State<SettingsRoutePage> {
       ),
       quietHoursRangeLabel: '$_quietStart – $_quietEnd',
       onPickQuietHours: _pickQuietHours,
+      soundPack: _soundPack,
+      onSoundPackChanged: (pack) async {
+        setState(() => _soundPack = pack);
+        await _sound?.setPack(pack);
+        if (pack != KeystoneSoundPack.silent) {
+          await _sound?.playCue(KeystoneCue.taskDone);
+        }
+      },
+      onPreviewSound: () => _sound?.playCue(KeystoneCue.reminderChime),
+      defaultAmbient: _ambient,
+      onDefaultAmbientChanged: (mode) async {
+        setState(() => _ambient = mode);
+        await _sound?.setAmbient(mode);
+      },
+      taskAlertChimesEnabled: _taskAlertChimes,
+      onTaskAlertChimesChanged: (enabled) async {
+        setState(() => _taskAlertChimes = enabled);
+        await _sound?.setTaskAlertsEnabled(enabled);
+      },
       onOpenOptionalModules: _openOptionalModules,
       onOpenFocusHistory: () => context.push(AppRoutes.focusHistory),
       onOpenBackupRestore: _openBackupRestore,

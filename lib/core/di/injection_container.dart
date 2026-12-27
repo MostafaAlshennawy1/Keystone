@@ -34,6 +34,7 @@ import '../services/backup_coordinator.dart';
 import '../services/backup_service.dart';
 import '../services/home_widget_service.dart';
 import '../services/notification_service.dart';
+import '../sound/keystone_sound_service.dart';
 import '../sync/companion_table_sync_service.dart';
 import '../sync/sync_service.dart';
 import '../sync/synced_row_engine.dart';
@@ -112,6 +113,9 @@ Future<void> initDependencies() async {
   sl.registerLazySingleton<NetworkInfo>(() => ConnectivityNetworkInfo());
   sl.registerLazySingleton<NotificationService>(
     () => NotificationService(localDatabase: sl<LocalDatabase>()),
+  );
+  sl.registerLazySingleton<KeystoneSoundService>(
+    () => KeystoneSoundService(localDatabase: sl<LocalDatabase>()),
   );
   sl.registerLazySingleton<HomeWidgetService>(
     () => HomeWidgetService(localDatabase: sl<LocalDatabase>()),

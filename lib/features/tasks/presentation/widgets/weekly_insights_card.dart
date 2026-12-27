@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../../../progress/presentation/widgets/weekly_focus_card_sheet.dart';
 import '../../domain/entities/task_entity.dart';
 
 /// Displays a flat, collapsible weekly review card matching the Keystone
@@ -14,6 +15,8 @@ class WeeklyInsightsCard extends StatefulWidget {
     this.dailyFocusMinutes = const <String, int>{},
     this.weeklyGoalHours = 35,
     this.weekStartDay = DateTime.monday,
+    this.streakDays = 0,
+    this.activeThemeName,
   });
 
   final List<TaskEntity> allTasks;
@@ -21,6 +24,8 @@ class WeeklyInsightsCard extends StatefulWidget {
   final Map<String, int> dailyFocusMinutes;
   final int weeklyGoalHours;
   final int weekStartDay;
+  final int streakDays;
+  final String? activeThemeName;
 
   @override
   State<WeeklyInsightsCard> createState() => _WeeklyInsightsCardState();
@@ -227,6 +232,41 @@ class _WeeklyInsightsCardState extends State<WeeklyInsightsCard> {
                         ],
                       ),
                     ),
+                    TextButton.icon(
+                      onPressed: () {
+                        WeeklyFocusCardSheet.show(
+                          context,
+                          weekLabel: 'Week $_weekNumber',
+                          totalMinutes: _totalMinutes,
+                          weeklyGoalMinutes: goalMinutes,
+                          streakDays: widget.streakDays,
+                          completedTasks: _totalTasks,
+                          activeThemeName: widget.activeThemeName,
+                        );
+                      },
+                      icon: Icon(
+                        Icons.ios_share_rounded,
+                        size: 14,
+                        color: mutedColor,
+                      ),
+                      label: Text(
+                        'Share Card',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          color: mutedColor,
+                        ),
+                      ),
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        minimumSize: const Size(0, 30),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
                     Text(
                       _expanded ? 'CLOSE' : 'OPEN',
                       style: TextStyle(
