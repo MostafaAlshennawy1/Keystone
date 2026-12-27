@@ -23,6 +23,7 @@ import '../../../tasks/presentation/cubit/tasks_state.dart';
 import '../../../tasks/presentation/widgets/backup_restore_sheet.dart';
 import '../../../tasks/presentation/widgets/sync_summary_sheet.dart';
 import '../../../unlocks/presentation/cubit/unlocks_cubit.dart';
+import '../../../unlocks/presentation/cubit/unlocks_state.dart';
 import '../widgets/optional_modules_sheet.dart';
 import 'settings_page.dart';
 
@@ -267,6 +268,16 @@ class _SettingsRoutePageState extends State<SettingsRoutePage> {
           ? (cubit.state as TasksLoaded).pendingCount
           : 0,
     );
+    final unlockedIds = context.select<UnlocksCubit, Set<String>>(
+      (cubit) => cubit.state is UnlocksLoaded
+          ? (cubit.state as UnlocksLoaded).activeUnlockIds
+          : const <String>{},
+    );
+    final effectiveSoundGate = SettingsPage.unlockIdForSoundPack(_soundPack);
+    final effectiveSoundPack =
+        effectiveSoundGate != null && !unlockedIds.contains(effectiveSoundGate)
+        ? KeystoneSoundPack.glyphPulse
+        : _soundPack;
 
     return SettingsPage(
       themeMode: themeMode,
@@ -302,7 +313,21 @@ class _SettingsRoutePageState extends State<SettingsRoutePage> {
       ),
       quietHoursRangeLabel: '$_quietStart – $_quietEnd',
       onPickQuietHours: _pickQuietHours,
-      soundPack: _soundPack,
+      soundPack: effectiveSoundPack,
+      unlockedIds: unlockedIds,
+      onLockedSoundPackTap: (pack) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text('${pack.displayName} is locked. Open Unlocks to get it.'),
+              action: SnackBarAction(
+                label: 'Unlocks',
+                onPressed: () => context.push(AppRoutes.unlocks),
+              ),
+            ),
+          );
+      },
       onSoundPackChanged: (pack) async {
         setState(() => _soundPack = pack);
         await _sound?.setPack(pack);

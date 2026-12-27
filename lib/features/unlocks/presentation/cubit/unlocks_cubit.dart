@@ -44,6 +44,15 @@ class UnlocksCubit extends Cubit<UnlocksState> {
     if (normalized.contains('theme.rental.eighties')) {
       normalized.add('theme.eighties');
     }
+    if (normalized.contains('theme.rental.arcade')) {
+      normalized.add('theme.arcade');
+    }
+    if (normalized.contains('theme.rental.dune')) {
+      normalized.add('theme.dune');
+    }
+    if (normalized.contains('theme.rental.candle')) {
+      normalized.add('theme.candle');
+    }
     return Set<String>.unmodifiable(normalized);
   }
 

@@ -66,6 +66,26 @@ class UnlockPreviewSheet extends StatelessWidget {
       case 'theme.eighties':
       case 'theme.rental.eighties':
         return 'Retro teal & crimson chromatic split Focus timer inspired by classic synth displays.';
+      case 'theme.citadel':
+        return 'Warm forge ember and dark stone backdrop built for disciplined focus blocks.';
+      case 'theme.terminal':
+        return 'Classic amber phosphor CRT display with crisp monospace contrast.';
+      case 'theme.rain':
+        return 'Calm blue-slate rainfall backdrop designed for quiet, steady focus.';
+      case 'theme.rental.arcade':
+        return 'Starry indigo cabinet aesthetic with bright magenta highlights.';
+      case 'theme.rental.dune':
+        return 'Sun-warmed desert gold horizon palette for long afternoon sessions.';
+      case 'theme.rental.candle':
+        return 'Soft amber candlelight tone for distraction-free night work.';
+      case 'sound.crystal':
+        return 'Glassy harmonic bell overtones with delicate decay for task & reminder cues.';
+      case 'sound.wood':
+        return 'Soft marimba-like wooden percussive taps for calm notifications.';
+      case 'sound.retro8bit':
+        return 'Square-wave chiptune blips and short arpeggios inspired by classic handhelds.';
+      case 'sound.analog':
+        return 'Mechanical detent snap paired with a warm analog bell chime.';
       case 'widget.streak':
         return 'Compact home-screen widget displaying your live streak count and weekly freeze protection.';
       case 'widget.ring':
@@ -246,6 +266,27 @@ class _PreviewCanvas extends StatelessWidget {
     }
     if (itemId == 'theme.eighties' || itemId == 'theme.rental.eighties') {
       return _focusThemePreview('eighties');
+    }
+    if (itemId == 'theme.citadel') {
+      return _focusThemePreview('citadel');
+    }
+    if (itemId == 'theme.terminal') {
+      return _focusThemePreview('terminal');
+    }
+    if (itemId == 'theme.rain') {
+      return _focusThemePreview('rain');
+    }
+    if (itemId == 'theme.rental.arcade') {
+      return _focusThemePreview('arcade');
+    }
+    if (itemId == 'theme.rental.dune') {
+      return _focusThemePreview('dune');
+    }
+    if (itemId == 'theme.rental.candle') {
+      return _focusThemePreview('candle');
+    }
+    if (itemId.startsWith('sound.')) {
+      return _soundPackPreview(itemId, cs, hairline);
     }
     if (itemId == 'widget.streak') {
       return _streakWidgetPreview(cs, hairline);
@@ -554,6 +595,59 @@ class _PreviewCanvas extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _soundPackPreview(String itemId, ColorScheme cs, Color hairline) {
+    final label = switch (itemId) {
+      'sound.crystal' => 'CRYSTAL PING · HARMONIC BELL',
+      'sound.wood' => 'WARM WOOD · MARIMBA TAP',
+      'sound.retro8bit' => 'RETRO 8-BIT · SQUARE CHIPTUNE',
+      'sound.analog' => 'ANALOG CLICK · MECHANICAL DETENT',
+      _ => 'SOUND PACK PREVIEW',
+    };
+    const heights = <double>[14, 28, 42, 22, 50, 34, 18, 44, 30, 16, 36, 20];
+    return Container(
+      height: 126,
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+      decoration: BoxDecoration(
+        color: const Color(0xFF0D0D0E),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: hairline),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              for (var i = 0; i < heights.length; i++) ...[
+                Container(
+                  width: 5,
+                  height: heights[i],
+                  decoration: BoxDecoration(
+                    color: i.isEven
+                        ? const Color(0xFFF2EFE9)
+                        : const Color(0xFF8E8C88),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+                if (i < heights.length - 1) const SizedBox(width: 6),
+              ],
+            ],
+          ),
+          const SizedBox(height: 14),
+          Text(
+            label,
+            style: const TextStyle(
+              color: Color(0xFF8E8C88),
+              fontSize: 10.5,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 1.2,
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -24,6 +24,8 @@ class SettingsPage extends StatelessWidget {
     this.soundPack,
     this.onSoundPackChanged,
     this.onPreviewSound,
+    this.unlockedIds = const <String>{},
+    this.onLockedSoundPackTap,
     this.defaultAmbient,
     this.onDefaultAmbientChanged,
     this.taskAlertChimesEnabled,
@@ -74,7 +76,25 @@ class SettingsPage extends StatelessWidget {
   final KeystoneSoundPack? soundPack;
   final ValueChanged<KeystoneSoundPack>? onSoundPackChanged;
   final VoidCallback? onPreviewSound;
+  final Set<String> unlockedIds;
+  final ValueChanged<KeystoneSoundPack>? onLockedSoundPackTap;
   final KeystoneAmbient? defaultAmbient;
+
+  static String? unlockIdForSoundPack(KeystoneSoundPack pack) {
+    switch (pack) {
+      case KeystoneSoundPack.glyphPulse:
+      case KeystoneSoundPack.silent:
+        return null;
+      case KeystoneSoundPack.crystalPing:
+        return 'sound.crystal';
+      case KeystoneSoundPack.warmWood:
+        return 'sound.wood';
+      case KeystoneSoundPack.retro8Bit:
+        return 'sound.retro8bit';
+      case KeystoneSoundPack.analogClick:
+        return 'sound.analog';
+    }
+  }
   final ValueChanged<KeystoneAmbient>? onDefaultAmbientChanged;
   final bool? taskAlertChimesEnabled;
   final ValueChanged<bool>? onTaskAlertChimesChanged;
@@ -412,29 +432,55 @@ class SettingsPage extends StatelessWidget {
                           runSpacing: 8,
                           children: [
                             for (final pack in KeystoneSoundPack.values)
-                              ChoiceChip(
-                                key: ValueKey('settings.sound.pack.${pack.name}'),
-                                label: Text(pack.displayName),
-                                selected: pack == soundPack,
-                                onSelected: onSoundPackChanged == null
-                                    ? null
-                                    : (_) => onSoundPackChanged!(pack),
-                                showCheckmark: false,
-                                selectedColor: p.ember,
-                                backgroundColor: p.elevated,
-                                side: BorderSide(
-                                  color: pack == soundPack
-                                      ? p.ember
-                                      : p.hairline,
-                                ),
-                                labelStyle: TextStyle(
-                                  color: pack == soundPack ? p.onEmber : p.ink,
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
+                              Builder(
+                                builder: (context) {
+                                  final gate = unlockIdForSoundPack(pack);
+                                  final isLocked =
+                                      gate != null &&
+                                      !unlockedIds.contains(gate);
+                                  final selected = pack == soundPack;
+                                  return ChoiceChip(
+                                    key: ValueKey(
+                                      'settings.sound.pack.${pack.name}',
+                                    ),
+                                    avatar: isLocked
+                                        ? Icon(
+                                            Icons.lock_outline_rounded,
+                                            size: 14,
+                                            color: p.muted,
+                                          )
+                                        : null,
+                                    label: Text(pack.displayName),
+                                    selected: selected && !isLocked,
+                                    onSelected: isLocked
+                                        ? (onLockedSoundPackTap == null
+                                              ? null
+                                              : (_) =>
+                                                    onLockedSoundPackTap!(pack))
+                                        : (onSoundPackChanged == null
+                                              ? null
+                                              : (_) =>
+                                                    onSoundPackChanged!(pack)),
+                                    showCheckmark: false,
+                                    selectedColor: p.ember,
+                                    backgroundColor: p.elevated,
+                                    side: BorderSide(
+                                      color: selected && !isLocked
+                                          ? p.ember
+                                          : p.hairline,
+                                    ),
+                                    labelStyle: TextStyle(
+                                      color: selected && !isLocked
+                                          ? p.onEmber
+                                          : (isLocked ? p.muted : p.ink),
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                  );
+                                },
                               ),
                           ],
                         ),

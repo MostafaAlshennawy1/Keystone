@@ -87,6 +87,7 @@ class ThemeRegistry {
     digitColor: Color(0xFFF3E5CE),
     accentColor: Color(0xFFD97724),
     mutedColor: Color(0xFF8A7B6D),
+    unlockId: 'theme.citadel',
   );
 
   static const FocusThemeSpec hollow = FocusThemeSpec(
@@ -114,6 +115,7 @@ class ThemeRegistry {
     digitColor: Color(0xFFFCECD2),
     accentColor: Color(0xFFE9A23B),
     mutedColor: Color(0xFFA6876C),
+    unlockId: 'theme.dune',
   );
 
   // --- Retro (4) ---
@@ -124,6 +126,7 @@ class ThemeRegistry {
     digitColor: Color(0xFFFFB000),
     accentColor: Color(0xFFFFB000),
     mutedColor: Color(0xFF8C6200),
+    unlockId: 'theme.terminal',
   );
 
   static const FocusThemeSpec arcade = FocusThemeSpec(
@@ -133,6 +136,7 @@ class ThemeRegistry {
     digitColor: Color(0xFFFFF5D6),
     accentColor: Color(0xFFFF4FD8),
     mutedColor: Color(0xFF7E76A8),
+    unlockId: 'theme.arcade',
   );
 
   static const FocusThemeSpec handheld = FocusThemeSpec(
@@ -161,6 +165,7 @@ class ThemeRegistry {
     digitColor: Color(0xFFE4ECF2),
     accentColor: Color(0xFF7CAAD1),
     mutedColor: Color(0xFF697D8E),
+    unlockId: 'theme.rain',
   );
 
   static const FocusThemeSpec zen = FocusThemeSpec(
@@ -188,6 +193,7 @@ class ThemeRegistry {
     digitColor: Color(0xFFF4E8D6),
     accentColor: Color(0xFFE29E4A),
     mutedColor: Color(0xFF877664),
+    unlockId: 'theme.candle',
   );
 
   static const List<FocusThemeSpec> _themes = [
