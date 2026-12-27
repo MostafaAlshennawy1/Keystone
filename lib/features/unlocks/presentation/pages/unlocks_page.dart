@@ -96,9 +96,13 @@ class UnlocksPage extends StatelessWidget {
           child: Divider(height: 1, thickness: 1, color: hairlineColor),
         ),
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
-        children: [
+      body: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 780),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 40),
+            children: [
           _PointsSummaryCard(
             availablePoints: availablePoints,
             lifetimePoints: lifetimePoints,
@@ -154,6 +158,8 @@ class UnlocksPage extends StatelessWidget {
             ],
           ),
         ],
+      ),
+        ),
       ),
     );
   }

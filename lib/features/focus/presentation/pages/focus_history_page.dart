@@ -181,9 +181,13 @@ class _FocusHistoryPageState extends State<FocusHistoryPage> {
     final weekRemMinutes = (weekMinutes % 60).toString().padLeft(2, '0');
     final sessionLabel = weekCount == 1 ? 'session' : 'sessions';
 
-    return ListView(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-      children: [
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 780),
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 40),
+          children: [
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           decoration: BoxDecoration(
@@ -246,6 +250,8 @@ class _FocusHistoryPageState extends State<FocusHistoryPage> {
           ),
         ],
       ],
+    ),
+      ),
     );
   }
 

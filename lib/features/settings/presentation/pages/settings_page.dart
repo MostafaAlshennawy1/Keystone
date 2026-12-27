@@ -248,10 +248,18 @@ class SettingsPage extends StatelessWidget {
             letterSpacing: -0.3,
           ),
         ),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Divider(height: 1, thickness: 1, color: p.hairline),
+        ),
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-        children: [
+      body: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 780),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 40),
+            children: [
           _SectionLabel(label: 'APPEARANCE', palette: p),
           _SettingsCard(
             palette: p,
@@ -648,6 +656,8 @@ class SettingsPage extends StatelessWidget {
             ]),
           ),
         ],
+      ),
+        ),
       ),
     );
   }

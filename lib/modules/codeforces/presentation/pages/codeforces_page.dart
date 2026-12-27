@@ -153,9 +153,13 @@ class _CodeforcesPageState extends State<CodeforcesPage> {
           child: Divider(height: 1, thickness: 1, color: borderColor),
         ),
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
+      body: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 780),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 40),
+            children: [
           if (_webDisabled) ...[
             Container(
               key: const Key('cf_web_disabled_banner'),
@@ -225,6 +229,8 @@ class _CodeforcesPageState extends State<CodeforcesPage> {
           else
             ..._contests.map((contest) => _ContestCard(contest: contest)),
         ],
+      ),
+        ),
       ),
     );
   }
