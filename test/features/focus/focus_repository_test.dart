@@ -50,15 +50,15 @@ void main() {
     expect(all.first.taskId, 't-1');
   });
 
-  test('reconcileExpiredSessions closes overdue block at plannedEndAt', () async {
+  test('reconcileExpiredSessions abandons overdue block at plannedEndAt without granting full credit', () async {
     final started = (await repo.startSession(plannedMinutes: 50)).value!;
     clock.advance(const Duration(minutes: 65));
 
     final reconciled = (await repo.reconcileExpiredSessions()).value!;
     expect(reconciled, hasLength(1));
     expect(reconciled.first.id, started.id);
-    expect(reconciled.first.status, FocusSession.statusCompleted);
-    expect(reconciled.first.actualMinutes, 50);
+    expect(reconciled.first.status, FocusSession.statusAbandoned);
+    expect(reconciled.first.actualMinutes, 0);
     expect(reconciled.first.endedAt, started.plannedEndAt);
   });
 

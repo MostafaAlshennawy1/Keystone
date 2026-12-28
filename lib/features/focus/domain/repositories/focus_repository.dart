@@ -19,6 +19,10 @@ abstract class FocusRepository {
     required int actualMinutes,
   });
 
+  Future<({Failure? failure, FocusSession? value})> pauseSession(String id);
+
+  Future<({Failure? failure, FocusSession? value})> resumeSession(String id);
+
   Future<({Failure? failure, FocusSession? value})> getRunningSession();
 
   Future<({Failure? failure, List<FocusSession>? value})> getSessionsForDay(

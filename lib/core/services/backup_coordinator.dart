@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:sqflite/sqflite.dart';
 
 import '../../features/tasks/data/models/task_model.dart';
@@ -26,6 +28,7 @@ class BackupRestoreResult {
     required this.unlocks,
     required this.cfProblems,
     required this.cfSubmissions,
+    this.appSettings = 0,
   });
 
   final int tasks;
@@ -37,6 +40,7 @@ class BackupRestoreResult {
   final int unlocks;
   final int cfProblems;
   final int cfSubmissions;
+  final int appSettings;
 
   int get totalRestored =>
       tasks +
@@ -47,7 +51,8 @@ class BackupRestoreResult {
       streakFreezes +
       unlocks +
       cfProblems +
-      cfSubmissions;
+      cfSubmissions +
+      appSettings;
 }
 
 class _CompanionTableSpec {
@@ -157,7 +162,7 @@ class BackupCoordinator {
     final cfProblems = await _readCompanionRows(db, _cfProblemsSpec);
     final cfSubmissions = await _readCompanionRows(db, _cfSubmissionsSpec);
 
-    return _backupV3Service.exportV3(
+    final baseJson = _backupV3Service.exportV3(
       tasks: tasks,
       focusSessions: focusSessions,
       proofEvents: proofEvents,
@@ -169,6 +174,17 @@ class BackupCoordinator {
       cfSubmissions: cfSubmissions,
       exportedAt: exportedAt,
     );
+
+    final settingsRows = await db.query(LocalDatabase.settingsTable);
+    final exportableSettings = <Map<String, dynamic>>[
+      for (final row in settingsRows)
+        if (row['key'] is String && !_isExcludedSettingKey(row['key'] as String))
+          {'key': row['key'] as String, 'value': row['value']?.toString() ?? ''},
+    ];
+
+    final payload = jsonDecode(baseJson) as Map<String, dynamic>;
+    payload['app_settings'] = exportableSettings;
+    return const JsonEncoder.withIndent('  ').convert(payload);
   }
 
   /// Atomically restores a v2/v3 backup JSON payload into SQLite.
@@ -181,6 +197,10 @@ class BackupCoordinator {
     required ImportMode mode,
   }) async {
     final payload = _backupV3Service.parse(rawJson);
+    final decodedRoot = jsonDecode(rawJson.trim());
+    final rawSettings = decodedRoot is Map<String, dynamic>
+        ? decodedRoot['app_settings']
+        : null;
     final db = await _localDatabase.database;
 
     return db.transaction((txn) async {
@@ -234,6 +254,11 @@ class BackupCoordinator {
         payload.cfSubmissions,
         mode,
       );
+      final appSettingsCount = await _restoreAppSettings(
+        txn,
+        rawSettings,
+        mode,
+      );
 
       return BackupRestoreResult(
         tasks: tasksCount,
@@ -245,8 +270,71 @@ class BackupCoordinator {
         unlocks: unlocksCount,
         cfProblems: cfProblemsCount,
         cfSubmissions: cfSubmissionsCount,
+        appSettings: appSettingsCount,
       );
     });
+  }
+
+  static bool _isExcludedSettingKey(String key) {
+    final lower = key.toLowerCase();
+    return lower.startsWith('sync.cursor.') ||
+        lower == 'sync.last_summary' ||
+        lower == 'last_sync_at' ||
+        lower.contains('token') ||
+        lower.contains('secret') ||
+        lower.contains('password') ||
+        lower.contains('auth') ||
+        lower.contains('credential') ||
+        lower.contains('api_key');
+  }
+
+  Future<int> _restoreAppSettings(
+    Transaction txn,
+    dynamic rawSettings,
+    ImportMode mode,
+  ) async {
+    final entries = <Map<String, String>>[];
+    if (rawSettings is List) {
+      for (final item in rawSettings) {
+        if (item is Map) {
+          final key = item['key']?.toString();
+          final value = item['value']?.toString();
+          if (key != null && value != null && !_isExcludedSettingKey(key)) {
+            entries.add({'key': key, 'value': value});
+          }
+        }
+      }
+    } else if (rawSettings is Map) {
+      rawSettings.forEach((k, v) {
+        final key = k.toString();
+        if (v != null && !_isExcludedSettingKey(key)) {
+          entries.add({'key': key, 'value': v.toString()});
+        }
+      });
+    }
+
+    if (mode == ImportMode.replace && rawSettings != null) {
+      final existing = await txn.query(LocalDatabase.settingsTable);
+      for (final row in existing) {
+        final key = row['key'] as String?;
+        if (key != null && !_isExcludedSettingKey(key)) {
+          await txn.delete(
+            LocalDatabase.settingsTable,
+            where: 'key = ?',
+            whereArgs: [key],
+          );
+        }
+      }
+    }
+
+    for (final entry in entries) {
+      await txn.insert(
+        LocalDatabase.settingsTable,
+        entry,
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
+    return entries.length;
   }
 
   Future<List<Map<String, dynamic>>> _readCompanionRows(

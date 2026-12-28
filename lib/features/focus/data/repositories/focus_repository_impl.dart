@@ -1,3 +1,4 @@
+import 'package:sqflite/sqflite.dart' show DatabaseException, DatabaseExecutor;
 import 'package:uuid/uuid.dart';
 
 import '../../../../core/database/local_database.dart';
@@ -40,16 +41,50 @@ class FocusRepositoryImpl implements FocusRepository {
     }
 
     try {
-      final reconciled = await reconcileExpiredSessions();
-      if (reconciled.failure != null) {
-        return (failure: reconciled.failure, value: null);
-      }
+      final db = await _database.database;
+      return await db.transaction((txn) async {
+        await _reconcileExpiredInExecutor(txn);
 
-      final running = await getRunningSession();
-      if (running.failure != null) {
-        return (failure: running.failure, value: null);
-      }
-      if (running.value != null) {
+        final runningRows = await txn.query(
+          LocalDatabase.focusSessionsTable,
+          where: 'status = ? AND is_deleted = 0',
+          whereArgs: const [FocusSession.statusRunning],
+          limit: 1,
+        );
+        if (runningRows.isNotEmpty) {
+          return (
+            failure: const CacheFailure(
+              message: 'A focus session is already running.',
+            ),
+            value: null,
+          );
+        }
+
+        final nowUtc = _clock.now().toUtc();
+        final session = FocusSession(
+          id: _uuid.v4(),
+          taskId: taskId,
+          startedAt: nowUtc,
+          plannedMinutes: plannedMinutes,
+          actualMinutes: 0,
+          status: FocusSession.statusRunning,
+          kind: kind,
+          pausedAt: null,
+          pausedSeconds: 0,
+          updatedAt: nowUtc,
+          isSynced: false,
+          isDeleted: false,
+        );
+
+        await _syncEngine.upsertBatchInTransaction(
+          txn,
+          SyncedTable.focusSessions,
+          [session.toRow()],
+        );
+        return (failure: null, value: session);
+      });
+    } on DatabaseException catch (e) {
+      if (e.isUniqueConstraintError()) {
         return (
           failure: const CacheFailure(
             message: 'A focus session is already running.',
@@ -57,23 +92,10 @@ class FocusRepositoryImpl implements FocusRepository {
           value: null,
         );
       }
-
-      final nowUtc = _clock.now().toUtc();
-      final session = FocusSession(
-        id: _uuid.v4(),
-        taskId: taskId,
-        startedAt: nowUtc,
-        plannedMinutes: plannedMinutes,
-        actualMinutes: 0,
-        status: FocusSession.statusRunning,
-        kind: kind,
-        updatedAt: nowUtc,
-        isSynced: false,
-        isDeleted: false,
+      return (
+        failure: CacheFailure(message: 'Failed to start focus session: $e'),
+        value: null,
       );
-
-      await _syncEngine.upsertRow(SyncedTable.focusSessions, session.toRow());
-      return (failure: null, value: session);
     } catch (e) {
       return (
         failure: CacheFailure(message: 'Failed to start focus session: $e'),
@@ -97,9 +119,7 @@ class FocusRepositoryImpl implements FocusRepository {
       }
 
       final nowUtc = _clock.now().toUtc();
-      final elapsedMinutes = nowUtc
-          .difference(existing.startedAt.toUtc())
-          .inMinutes;
+      final elapsedMinutes = existing.elapsedFocused(nowUtc).inMinutes;
       final resolvedActual = (actualMinutes ?? elapsedMinutes) < 0
           ? 0
           : (actualMinutes ?? elapsedMinutes);
@@ -158,6 +178,80 @@ class FocusRepositoryImpl implements FocusRepository {
   }
 
   @override
+  Future<({Failure? failure, FocusSession? value})> pauseSession(
+    String id,
+  ) async {
+    try {
+      final existing = await _findSessionById(id);
+      if (existing == null || !existing.isRunning) {
+        return (
+          failure: CacheFailure(
+            message: 'Running focus session "$id" not found.',
+          ),
+          value: null,
+        );
+      }
+      if (existing.isPaused) return (failure: null, value: existing);
+
+      final nowUtc = _clock.now().toUtc();
+      final elapsedMins = existing
+          .elapsedFocused(nowUtc)
+          .inMinutes
+          .clamp(0, existing.plannedMinutes);
+      final updated = existing.copyWith(
+        pausedAt: nowUtc,
+        actualMinutes: elapsedMins,
+        updatedAt: nowUtc,
+        isSynced: false,
+      );
+      await _syncEngine.upsertRow(SyncedTable.focusSessions, updated.toRow());
+      return (failure: null, value: updated);
+    } catch (e) {
+      return (
+        failure: CacheFailure(message: 'Failed to pause focus session: $e'),
+        value: null,
+      );
+    }
+  }
+
+  @override
+  Future<({Failure? failure, FocusSession? value})> resumeSession(
+    String id,
+  ) async {
+    try {
+      final existing = await _findSessionById(id);
+      if (existing == null || !existing.isRunning) {
+        return (
+          failure: CacheFailure(
+            message: 'Running focus session "$id" not found.',
+          ),
+          value: null,
+        );
+      }
+      if (!existing.isPaused) return (failure: null, value: existing);
+
+      final nowUtc = _clock.now().toUtc();
+      final deltaSeconds = nowUtc
+          .difference(existing.pausedAt!.toUtc())
+          .inSeconds;
+      final addedSeconds = deltaSeconds > 0 ? deltaSeconds : 0;
+      final updated = existing.copyWith(
+        pausedAt: null,
+        pausedSeconds: existing.pausedSeconds + addedSeconds,
+        updatedAt: nowUtc,
+        isSynced: false,
+      );
+      await _syncEngine.upsertRow(SyncedTable.focusSessions, updated.toRow());
+      return (failure: null, value: updated);
+    } catch (e) {
+      return (
+        failure: CacheFailure(message: 'Failed to resume focus session: $e'),
+        value: null,
+      );
+    }
+  }
+
+  @override
   Future<({Failure? failure, FocusSession? value})> getRunningSession() async {
     try {
       final db = await _database.database;
@@ -193,7 +287,9 @@ class FocusRepositoryImpl implements FocusRepository {
       final db = await _database.database;
       final List<Map<String, Object?>> rows = await db.query(
         LocalDatabase.focusSessionsTable,
-        where: 'is_deleted = 0 AND started_at >= ? AND started_at < ?',
+        // Item 29: credit overnight sessions to the day they ended.
+        where:
+            'is_deleted = 0 AND COALESCE(ended_at, started_at) >= ? AND COALESCE(ended_at, started_at) < ?',
         whereArgs: [startUtcIso, endUtcIso],
         orderBy: 'started_at ASC',
       );
@@ -237,36 +333,7 @@ class FocusRepositoryImpl implements FocusRepository {
   reconcileExpiredSessions() async {
     try {
       final db = await _database.database;
-      final List<Map<String, Object?>> rows = await db.query(
-        LocalDatabase.focusSessionsTable,
-        where: 'status = ? AND is_deleted = 0',
-        whereArgs: const [FocusSession.statusRunning],
-      );
-
-      final nowUtc = _clock.now().toUtc();
-      final reconciled = <FocusSession>[];
-      final rowsToUpsert = <Map<String, Object?>>[];
-
-      for (final row in rows) {
-        final session = FocusSession.fromRow(row);
-        final plannedEndUtc = session.plannedEndAt;
-        if (!nowUtc.isBefore(plannedEndUtc)) {
-          final completed = session.copyWith(
-            status: FocusSession.statusCompleted,
-            actualMinutes: session.plannedMinutes,
-            endedAt: plannedEndUtc,
-            updatedAt: nowUtc,
-            isSynced: false,
-          );
-          reconciled.add(completed);
-          rowsToUpsert.add(completed.toRow());
-        }
-      }
-
-      if (rowsToUpsert.isNotEmpty) {
-        await _syncEngine.upsertBatch(SyncedTable.focusSessions, rowsToUpsert);
-      }
-
+      final reconciled = await _reconcileExpiredInExecutor(db);
       return (failure: null, value: reconciled);
     } catch (e) {
       return (
@@ -276,6 +343,56 @@ class FocusRepositoryImpl implements FocusRepository {
         value: null,
       );
     }
+  }
+
+  Future<List<FocusSession>> _reconcileExpiredInExecutor(
+    DatabaseExecutor executor,
+  ) async {
+    final List<Map<String, Object?>> rows = await executor.query(
+      LocalDatabase.focusSessionsTable,
+      where: 'status = ? AND is_deleted = 0',
+      whereArgs: const [FocusSession.statusRunning],
+    );
+
+    final nowUtc = _clock.now().toUtc();
+    final reconciled = <FocusSession>[];
+    final rowsToUpsert = <Map<String, Object?>>[];
+
+    for (final row in rows) {
+      final session = FocusSession.fromRow(row);
+      // Item 10: a paused block never expires or completes itself.
+      if (session.isPaused) continue;
+
+      final plannedEndUtc = session.plannedEndAt;
+      if (!nowUtc.isBefore(plannedEndUtc)) {
+        // Item 10: an unpaused block whose planned end passed while the app
+        // was closed ends as abandoned with the actual minutes focused before
+        // it was abandoned (not full planned minutes).
+        final actualMinutes = session.actualMinutes.clamp(
+          0,
+          session.plannedMinutes,
+        );
+        final abandoned = session.copyWith(
+          status: FocusSession.statusAbandoned,
+          actualMinutes: actualMinutes,
+          endedAt: plannedEndUtc,
+          updatedAt: nowUtc,
+          isSynced: false,
+        );
+        reconciled.add(abandoned);
+        rowsToUpsert.add(abandoned.toRow());
+      }
+    }
+
+    if (rowsToUpsert.isNotEmpty) {
+      await _syncEngine.upsertBatchInTransaction(
+        executor,
+        SyncedTable.focusSessions,
+        rowsToUpsert,
+      );
+    }
+
+    return reconciled;
   }
 
   Future<FocusSession?> _findSessionById(String id) async {

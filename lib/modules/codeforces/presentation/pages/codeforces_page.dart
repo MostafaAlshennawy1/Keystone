@@ -1,6 +1,11 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:sqflite/sqflite.dart' show ConflictAlgorithm;
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../../core/database/local_database.dart';
+import '../../../../core/di/injection_container.dart';
 import '../../codeforces_api.dart';
 import '../../domain/codeforces_analytics.dart';
 
@@ -12,6 +17,7 @@ class CodeforcesPage extends StatefulWidget {
     super.key,
     this.defaultHandle = defaultCodeforcesHandle,
     this.api,
+    this.localDatabase,
     this.initialSubmissions,
     this.initialUpsolveQueue,
     this.initialWeakTags,
@@ -20,9 +26,11 @@ class CodeforcesPage extends StatefulWidget {
   });
 
   static const String defaultCodeforcesHandle = '';
+  static const String handleSettingKey = 'codeforces_handle';
 
   final String defaultHandle;
   final CodeforcesApi? api;
+  final LocalDatabase? localDatabase;
   final List<CfSubmissionRecord>? initialSubmissions;
   final List<UpsolveItem>? initialUpsolveQueue;
   final List<TagMasteryItem>? initialWeakTags;
@@ -42,9 +50,18 @@ class _CodeforcesPageState extends State<CodeforcesPage> {
   late List<CfContestDto> _contests;
 
   bool _isLoading = false;
+  late bool _hasLoadedUpsolves;
+  late bool _hasLoadedTags;
+  late bool _hasLoadedContests;
   String? _errorMessage;
 
   bool get _webDisabled => widget.isWebOverride ?? false;
+
+  LocalDatabase? get _resolvedDb {
+    if (widget.localDatabase != null) return widget.localDatabase;
+    if (sl.isRegistered<LocalDatabase>()) return sl<LocalDatabase>();
+    return null;
+  }
 
   @override
   void initState() {
@@ -52,6 +69,12 @@ class _CodeforcesPageState extends State<CodeforcesPage> {
     _handleController = TextEditingController(text: widget.defaultHandle);
 
     final preloadedSubmissions = widget.initialSubmissions;
+    _hasLoadedUpsolves =
+        preloadedSubmissions != null || widget.initialUpsolveQueue != null;
+    _hasLoadedTags =
+        preloadedSubmissions != null || widget.initialWeakTags != null;
+    _hasLoadedContests = widget.initialContests != null;
+
     _upsolveQueue = widget.initialUpsolveQueue ??
         (preloadedSubmissions != null
             ? CodeforcesAnalytics.deriveUpsolveQueue(preloadedSubmissions)
@@ -61,6 +84,202 @@ class _CodeforcesPageState extends State<CodeforcesPage> {
             ? CodeforcesAnalytics.deriveTagMastery(preloadedSubmissions)
             : const <TagMasteryItem>[]);
     _contests = widget.initialContests ?? const <CfContestDto>[];
+
+    if (widget.defaultHandle.isEmpty) {
+      _loadSavedHandle();
+    } else {
+      _loadCachedData();
+    }
+  }
+
+  Future<void> _loadSavedHandle() async {
+    final db = _resolvedDb;
+    if (db == null) return;
+    try {
+      final saved = await db.getSetting(CodeforcesPage.handleSettingKey);
+      if (!mounted || saved == null || saved.trim().isEmpty) return;
+      if (_handleController.text.isNotEmpty) return;
+      _handleController.text = saved.trim();
+      await _loadCachedData();
+    } catch (_) {
+      // Safe no-op if the database closes while the screen is disposing.
+    }
+  }
+
+  Future<void> _loadCachedData() async {
+    final shouldLoadUpsolves =
+        widget.initialSubmissions == null && widget.initialUpsolveQueue == null;
+    final shouldLoadTags =
+        widget.initialSubmissions == null && widget.initialWeakTags == null;
+    if (!shouldLoadUpsolves && !shouldLoadTags) return;
+    if (_handleController.text.trim().isEmpty) return;
+
+    final localDb = _resolvedDb;
+    if (localDb == null) return;
+
+    final List<Map<String, Object?>> problemRows;
+    final List<Map<String, Object?>> submissionRows;
+    try {
+      final db = await localDb.database;
+      problemRows = await db.query(LocalDatabase.cfProblemsTable);
+      submissionRows = await db.query(
+        LocalDatabase.cfSubmissionsTable,
+        orderBy: 'submitted_at DESC',
+      );
+    } catch (_) {
+      return;
+    }
+
+    if (!mounted) return;
+    if (problemRows.isEmpty && submissionRows.isEmpty) return;
+
+    final problemByKey = <String, Map<String, Object?>>{
+      for (final row in problemRows)
+        if (row['problem_key'] is String &&
+            (row['problem_key'] as String).isNotEmpty)
+          row['problem_key'] as String: row,
+    };
+
+    final records = <CfSubmissionRecord>[];
+    for (final row in submissionRows) {
+      final id = row['id'];
+      final problemKey = row['problem_key'] as String?;
+      final verdict = row['verdict'] as String?;
+      final rawSubmittedAt = row['submitted_at'] as String?;
+      if (id is! int ||
+          problemKey == null ||
+          problemKey.isEmpty ||
+          verdict == null ||
+          rawSubmittedAt == null) {
+        continue;
+      }
+      final submittedAt = DateTime.tryParse(rawSubmittedAt)?.toUtc();
+      if (submittedAt == null) continue;
+
+      final problemRow = problemByKey[problemKey];
+      final rating =
+          (row['rating'] as int?) ?? (problemRow?['rating'] as int?);
+      final rawTags = _decodeTags(row['tags']);
+      final tags = rawTags.isNotEmpty
+          ? rawTags
+          : _decodeTags(problemRow?['tags']);
+
+      records.add(
+        CfSubmissionRecord(
+          id: id,
+          problemKey: problemKey,
+          verdict: verdict,
+          submittedAt: submittedAt,
+          rating: rating,
+          tags: tags,
+        ),
+      );
+    }
+
+    setState(() {
+      if (shouldLoadUpsolves && !_hasLoadedUpsolves) {
+        _hasLoadedUpsolves = true;
+        _upsolveQueue = CodeforcesAnalytics.deriveUpsolveQueue(records);
+      }
+      if (shouldLoadTags && !_hasLoadedTags) {
+        _hasLoadedTags = true;
+        _weakTags = CodeforcesAnalytics.deriveTagMastery(records);
+      }
+    });
+  }
+
+  List<String> _decodeTags(Object? raw) {
+    if (raw is! String || raw.isEmpty) return const <String>[];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is List<Object?>) {
+        return decoded.whereType<String>().toList(growable: false);
+      }
+    } catch (_) {}
+    return const <String>[];
+  }
+
+  Future<void> _persistSubmissions(
+    LocalDatabase localDb,
+    List<CfSubmissionDto> submissions,
+  ) async {
+    if (submissions.isEmpty) return;
+
+    final db = await localDb.database;
+    final nowIso = DateTime.now().toUtc().toIso8601String();
+
+    final problemsByKey =
+        <String, ({String name, int? rating, List<String> tags})>{};
+    for (final sub in submissions) {
+      if (sub.problemKey.isEmpty) continue;
+      final existing = problemsByKey[sub.problemKey];
+      final name = sub.problemName.isNotEmpty
+          ? sub.problemName
+          : (existing?.name ?? sub.problemKey);
+      final rating = sub.rating ?? existing?.rating;
+      final tags = sub.tags.isNotEmpty
+          ? sub.tags
+          : (existing?.tags ?? const <String>[]);
+      problemsByKey[sub.problemKey] = (
+        name: name,
+        rating: rating,
+        tags: tags,
+      );
+    }
+
+    await db.transaction((txn) async {
+      final batch = txn.batch();
+      for (final entry in problemsByKey.entries) {
+        batch.insert(
+          LocalDatabase.cfProblemsTable,
+          {
+            'problem_key': entry.key,
+            'name': entry.value.name,
+            'rating': entry.value.rating,
+            'tags': jsonEncode(entry.value.tags),
+            'updated_at': nowIso,
+          },
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+
+      for (final sub in submissions) {
+        final submittedIso = sub.submittedAt.toUtc().toIso8601String();
+        final tagsJson = jsonEncode(sub.tags);
+        batch.insert(
+          LocalDatabase.cfSubmissionsTable,
+          {
+            'id': sub.id,
+            'problem_key': sub.problemKey,
+            'verdict': sub.verdict,
+            'submitted_at': submittedIso,
+            'rating': sub.rating,
+            'tags': tagsJson,
+            'updated_at': nowIso,
+          },
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+
+        if (sub.verdict == 'OK') {
+          batch.insert(
+            LocalDatabase.proofEventsTable,
+            {
+              'id': 'cf-solve-${sub.id}',
+              'kind': 'solve',
+              'problem_key': sub.problemKey,
+              'rating': sub.rating,
+              'tags': tagsJson,
+              'occurred_at': submittedIso,
+              'is_synced': 0,
+              'is_deleted': 0,
+              'updated_at': nowIso,
+            },
+            conflictAlgorithm: ConflictAlgorithm.ignore,
+          );
+        }
+      }
+      await batch.commit(noResult: true);
+    });
   }
 
   @override
@@ -85,9 +304,16 @@ class _CodeforcesPageState extends State<CodeforcesPage> {
       _errorMessage = null;
     });
 
+    final db = _resolvedDb;
+    await db?.setSetting(CodeforcesPage.handleSettingKey, handle);
+
     final client = widget.api ?? CodeforcesApi();
     final statusResult = await client.fetchUserStatus(handle: handle);
     final contestResult = await client.fetchContestList();
+
+    if (statusResult.error == null && db != null) {
+      await _persistSubmissions(db, statusResult.data);
+    }
 
     if (!mounted) return;
 
@@ -117,10 +343,13 @@ class _CodeforcesPageState extends State<CodeforcesPage> {
       _isLoading = false;
       _errorMessage = statusResult.error ?? contestResult.error;
       if (statusResult.error == null) {
+        _hasLoadedUpsolves = true;
+        _hasLoadedTags = true;
         _upsolveQueue = CodeforcesAnalytics.deriveUpsolveQueue(records);
         _weakTags = CodeforcesAnalytics.deriveTagMastery(records);
       }
       if (contestResult.error == null) {
+        _hasLoadedContests = true;
         _contests = upcoming;
       }
     });
@@ -205,7 +434,11 @@ class _CodeforcesPageState extends State<CodeforcesPage> {
           ),
           const SizedBox(height: 10),
           if (_upsolveQueue.isEmpty)
-            const _EmptyCard(message: 'No pending upsolves yet.')
+            _EmptyCard(
+              message: _hasLoadedUpsolves
+                  ? 'No pending upsolves.'
+                  : 'Not loaded yet. Enter a handle and tap Sync.',
+            )
           else
             ..._upsolveQueue.map((item) => _UpsolveCard(item: item)),
           const SizedBox(height: 24),
@@ -215,7 +448,11 @@ class _CodeforcesPageState extends State<CodeforcesPage> {
           ),
           const SizedBox(height: 10),
           if (_weakTags.isEmpty)
-            const _EmptyCard(message: 'Not enough tag data yet.')
+            _EmptyCard(
+              message: _hasLoadedTags
+                  ? 'Not enough tag data yet.'
+                  : 'Not loaded yet. Enter a handle and tap Sync.',
+            )
           else
             ..._weakTags.map((tag) => _WeakTagCard(item: tag)),
           const SizedBox(height: 24),
@@ -225,7 +462,11 @@ class _CodeforcesPageState extends State<CodeforcesPage> {
           ),
           const SizedBox(height: 10),
           if (_contests.isEmpty)
-            const _EmptyCard(message: 'No upcoming contests loaded.')
+            _EmptyCard(
+              message: _hasLoadedContests
+                  ? 'No upcoming contests.'
+                  : 'Not loaded yet. Tap Sync to load upcoming contests.',
+            )
           else
             ..._contests.map((contest) => _ContestCard(contest: contest)),
         ],
@@ -524,9 +765,14 @@ class _ContestCard extends StatelessWidget {
     final hours = contest.durationSeconds ~/ 3600;
     final mins = (contest.durationSeconds % 3600) ~/ 60;
     final durationLabel = mins > 0 ? '${hours}h ${mins}m' : '${hours}h';
-    final startLabel = contest.startTime == null
+    final startLocal = contest.startTime?.toLocal();
+    final startLabel = startLocal == null
         ? 'TBA'
-        : '${contest.startTime!.toUtc().toIso8601String().substring(0, 16)} UTC';
+        : '${startLocal.year.toString().padLeft(4, '0')}-'
+              '${startLocal.month.toString().padLeft(2, '0')}-'
+              '${startLocal.day.toString().padLeft(2, '0')} '
+              '${startLocal.hour.toString().padLeft(2, '0')}:'
+              '${startLocal.minute.toString().padLeft(2, '0')}';
 
     return Container(
       margin: const EdgeInsets.only(bottom: 10),

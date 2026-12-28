@@ -1,0 +1,984 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Keystone — ملخص الإصلاحات</title>
+  <style>
+    :root {
+      --bg: #f6f3ee;
+      --surface: #ffffff;
+      --surface-alt: #ece8e0;
+      --ink: #171614;
+      --muted: #646058;
+      --border: #ddd6c8;
+      --accent: #c85524;
+      --accent-soft: #faeae2;
+      --ok: #1f7a4d;
+      --ok-soft: #e3f4eb;
+      --warn: #a05c00;
+      --warn-soft: #fbf0da;
+      --info: #1d5d8f;
+      --info-soft: #e3eef7;
+      --shadow: 0 10px 30px rgba(23, 22, 20, 0.06);
+      --radius: 18px;
+    }
+
+    [data-theme="dark"] {
+      --bg: #0f0f11;
+      --surface: #18181b;
+      --surface-alt: #222226;
+      --ink: #f3f0ea;
+      --muted: #9b9891;
+      --border: #2c2c32;
+      --accent: #e87a46;
+      --accent-soft: rgba(232, 122, 70, 0.14);
+      --ok: #4cc284;
+      --ok-soft: rgba(76, 194, 132, 0.14);
+      --warn: #e9a948;
+      --warn-soft: rgba(233, 169, 72, 0.14);
+      --info: #6cb3eb;
+      --info-soft: rgba(108, 179, 235, 0.14);
+      --shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: "Segoe UI", Tahoma, "Noto Sans Arabic", Arial, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.65;
+      transition: background 0.25s ease, color 0.25s ease;
+    }
+
+    .container {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 28px 20px 64px;
+    }
+
+    /* Header / Hero */
+    .hero {
+      background: linear-gradient(135deg, var(--surface) 0%, var(--surface-alt) 100%);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 28px 30px;
+      box-shadow: var(--shadow);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .hero-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 800;
+      font-size: 14px;
+      letter-spacing: 0.4px;
+      color: var(--accent);
+      background: var(--accent-soft);
+      padding: 6px 14px;
+      border-radius: 999px;
+    }
+
+    .brand-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--accent);
+    }
+
+    .toolbar {
+      display: flex;
+      gap: 8px;
+    }
+
+    .icon-btn {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink);
+      border-radius: 12px;
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.15s ease;
+    }
+
+    .icon-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    h1 {
+      margin: 0 0 8px;
+      font-size: clamp(24px, 3.5vw, 34px);
+      line-height: 1.3;
+    }
+
+    .subtitle {
+      margin: 0;
+      color: var(--muted);
+      font-size: 15px;
+      max-width: 720px;
+    }
+
+    /* Stats strip */
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 14px;
+      margin-top: 22px;
+    }
+
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px 18px;
+    }
+
+    .stat-value {
+      font-size: 26px;
+      font-weight: 800;
+      line-height: 1.2;
+    }
+
+    .stat-value.ok { color: var(--ok); }
+    .stat-value.accent { color: var(--accent); }
+    .stat-value.info { color: var(--info); }
+
+    .stat-label {
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    /* Controls */
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin: 26px 0 18px;
+    }
+
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .tab {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      padding: 8px 15px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.15s ease;
+    }
+
+    .tab:hover {
+      border-color: var(--accent);
+      color: var(--ink);
+    }
+
+    .tab.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .search {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink);
+      border-radius: 999px;
+      padding: 9px 16px;
+      font-size: 13px;
+      min-width: 220px;
+      outline: none;
+    }
+
+    .search:focus {
+      border-color: var(--accent);
+    }
+
+    /* Section */
+    .section {
+      margin-top: 28px;
+    }
+
+    .section-head {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .section-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+      font-size: 17px;
+      background: var(--accent-soft);
+    }
+
+    .section h2 {
+      margin: 0;
+      font-size: 20px;
+    }
+
+    .section-count {
+      margin-right: auto;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      background: var(--surface-alt);
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+
+    /* Cards grid */
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 14px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      transition: transform 0.15s ease, border-color 0.15s ease;
+    }
+
+    .card:hover {
+      transform: translateY(-2px);
+      border-color: var(--accent);
+    }
+
+    .card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .card-title {
+      font-weight: 700;
+      font-size: 15.5px;
+      margin: 0;
+    }
+
+    .pill {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .pill.ok { background: var(--ok-soft); color: var(--ok); }
+    .pill.accent { background: var(--accent-soft); color: var(--accent); }
+    .pill.info { background: var(--info-soft); color: var(--info); }
+
+    .row {
+      font-size: 13.5px;
+      margin: 0;
+      color: var(--muted);
+    }
+
+    .row strong {
+      color: var(--ink);
+    }
+
+    /* Manual Checklist */
+    .manual-box {
+      background: var(--surface);
+      border: 2px solid var(--accent);
+      border-radius: 22px;
+      padding: 22px 24px;
+      box-shadow: var(--shadow);
+    }
+
+    .manual-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+
+    .progress-wrap {
+      flex: 1;
+      min-width: 180px;
+      max-width: 280px;
+    }
+
+    .progress-bar {
+      height: 10px;
+      border-radius: 999px;
+      background: var(--surface-alt);
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--ok);
+      transition: width 0.25s ease;
+    }
+
+    .progress-text {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 5px;
+      text-align: left;
+    }
+
+    .check-list {
+      display: grid;
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    .check-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 12px 14px;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      cursor: pointer;
+      transition: 0.15s ease;
+    }
+
+    .check-item:hover {
+      border-color: var(--accent);
+    }
+
+    .check-item.done {
+      background: var(--ok-soft);
+      border-color: var(--ok);
+    }
+
+    .check-item input {
+      width: 19px;
+      height: 19px;
+      margin-top: 3px;
+      accent-color: var(--ok);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .check-title {
+      font-weight: 700;
+      font-size: 14.5px;
+      display: block;
+    }
+
+    .check-item.done .check-title {
+      text-decoration: line-through;
+      opacity: 0.78;
+    }
+
+    .check-desc {
+      font-size: 13px;
+      color: var(--muted);
+      display: block;
+      margin-top: 2px;
+    }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      background: var(--surface-alt);
+      padding: 2px 6px;
+      border-radius: 6px;
+      direction: ltr;
+      display: inline-block;
+    }
+
+    .note-box {
+      margin-top: 18px;
+      padding: 14px 16px;
+      border-radius: 14px;
+      background: var(--warn-soft);
+      color: var(--warn);
+      font-size: 13.5px;
+      border: 1px solid rgba(160, 92, 0, 0.25);
+    }
+
+    .footer {
+      margin-top: 36px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .hidden { display: none !important; }
+
+    @media print {
+      .toolbar, .controls, .search { display: none !important; }
+      body { background: #fff; color: #000; }
+      .hero, .card, .manual-box { box-shadow: none; break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="hero">
+      <div class="hero-top">
+        <div class="brand">
+          <span class="brand-dot"></span>
+          <span>KEYSTONE · ملخص الإصلاحات المبسّط</span>
+        </div>
+        <div class="toolbar">
+          <button class="icon-btn" id="themeBtn" onclick="toggleTheme()">🌙 الوضع الليلي</button>
+          <button class="icon-btn" onclick="window.print()">🖨️ طباعة / PDF</button>
+        </div>
+      </div>
+      <h1>كل اللي اتصلّح في التطبيق — ببساطة</h1>
+      <p class="subtitle">
+        نسخة سهلة ومرتّبة تشرح كل مشكلة واتحلت إزاي في سطر أو سطرين، مع قائمة خطوات يدوية تفاعلية تقدر تعلّم عليها وإنت بتنفّذها.
+      </p>
+
+      <div class="stats">
+        <div class="stat-card">
+          <div class="stat-value ok">267 / 267</div>
+          <div class="stat-label">اختبارات المشروع كلها ناجحة</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value accent">4 ملفات SQL</div>
+          <div class="stat-label">مفحوصة مع نيون وجاهزة للتشغيل</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value info">فحص مزدوج</div>
+          <div class="stat-label">مدقق مستقل + إعادة فحص نيون</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value">0 أخطاء</div>
+          <div class="stat-label">تعديلات محلية جاهزة للمراجعة والرفع</div>
+        </div>
+      </div>
+    </header>
+
+    <div class="controls">
+      <div class="tabs" id="tabs">
+        <button class="tab active" data-filter="all">الكل</button>
+        <button class="tab" data-filter="security">الأمان والحساب</button>
+        <button class="tab" data-filter="sync">المزامنة والبيانات</button>
+        <button class="tab" data-filter="focus">التركيز والنقاط</button>
+        <button class="tab" data-filter="ux">الاستخدام والأداء</button>
+        <button class="tab" data-filter="manual">خطواتك اليدوية</button>
+      </div>
+      <input class="search" id="searchInput" type="search" placeholder="ابحث عن مشكلة (مثل: خروج، نقاط، باسورد)..." />
+    </div>
+
+    <!-- Section 1: Security & Account -->
+    <section class="section" data-section="security">
+      <div class="section-head">
+        <div class="section-icon">🛡️</div>
+        <h2>الأمان والحساب</h2>
+        <span class="section-count">7 إصلاحات</span>
+      </div>
+      <div class="grid">
+        <article class="card" data-tags="خروج signout بيانات محلية">
+          <div class="card-top">
+            <h3 class="card-title">تسجيل الخروج الآمن</h3>
+            <span class="pill ok">اتحل ✓</span>
+          </div>
+          <p class="row"><strong>المشكلة:</strong> كان بيمسح بياناتك المحلية قبل ما يرفعها، وبيطلعلك حوارين تأكيد في الإعدادات.</p>
+          <p class="row"><strong>الحل:</strong> بيرفع الأول وبيطلع حوار واحد بس، ولو في حاجة مرفعتش بيسمّيها وبيسيب بياناتك محفوظة على الجهاز.</p>
+        </article>
+
+        <article class="card" data-tags="حذف حساب delete account">
+          <div class="card-top">
+            <h3 class="card-title">حذف الحساب الحقيقي</h3>
+            <span class="pill ok">اتحل ✓</span>
+          </div>
+          <p class="row"><strong>المشكلة:</strong> كان بينادي دالة مش موجودة وبيمسح الملفات المحلية بس ويقولك تم الحذف.</p>
+          <p class="row"><strong>الحل:</strong> بيمسح الحساب وصفوفه فعلًا من السيرفر، ولو فشل مبيمسحش حاجة وبيمنع حالة تسجيل دخول زائفة.</p>
+        </article>
+
+        <article class="card" data-tags="نت اوفلاين توكن">
+          <div class="card-top">
+            <h3 class="card-title">عدم الخروج عند انقطاع النت</h3>
+            <span class="pill ok">اتحل ✓</span>
+          </div>
+          <p class="row"><strong>المشكلة:</strong> لو النت قطع بعد انتهاء التوكن كان بيرميك على شاشة الدخول.</p>
+          <p class="row"><strong>الحل:</strong> مش بيطلعك من حسابك إلا لو السيرفر رفض التوكن صراحةً.</p>
+        </article>
+
+        <article class="card" data-tags="ساعة قديمة lww server">
+          <div class="card-top">
+            <h3 class="card-title">حماية من التعديلات القديمة</h3>
+            <span class="pill ok">اتحل ✓</span>
+          </div>
+          <p class="row"><strong>المشكلة:</strong> جهاز ساعته متأخرة كان ممكن يدوس على بيانات أحدث في السيرفر.</p>
+          <p class="row"><strong>الحل:</strong> ضفنا حماية زمنية على السيرفر بتحفظ النسخة الأحدث دايمًا حتى بين الويب والأندرويد.</p>
+        </article>
+
+        <article class="card" data-tags="باسورد استعادة recovery">
+          <div class="card-top">
+            <h3 class="card-title">شاشة استعادة الباسورد</h3>
+            <span class="pill ok">اتحل ✓</span>
+          </div>
+          <p class="row"><strong>المشكلة:</strong> رابط تغيير الباسورد كان بيدخلك التطبيق من غير ما يطلب باسورد جديد.</p>
+          <p class="row"><strong>الحل:</strong> بقى يفتح شاشة تغيير الباسورد إجباري ويبعت توكن الجلسة صح للسيرفر.</p>
+        </article>
+
+        <article class="card" data-tags="روابط deep link">
+          <div class="card-top">
+            <h3 class="card-title">تأمين الروابط (Deep Links)</h3>
+            <span class="pill ok">اتحل ✓</span>
+          </div>
+          <p class="row"><strong>المشكلة:</strong> التطبيق كان بيقبل روابط قديمة وتوكنز داخل الـ URL.</p>
+          <p class="row"><strong>الحل:</strong> مش بيقبل غير <code>keystone://auth/callback</code> والتوكن في الـ <code>#fragment</code> بس.</p>
+        </article>
+
+        <article class="card" data-tags="ويب csp logout token">
+          <div class="card-top">
+            <h3 class="card-title">إلغاء التوكن وحماية الويب</h3>
+            <span class="pill ok">اتحل ✓</span>
+          </div>
+          <p class="row"><strong>المشكلة:</strong> تسجيل الخروج مكانش بيلغي التوكن على السيرفر، والويب مكانش فيه سياسة أمان.</p>
+          <p class="row"><strong>الحل:</strong> الخروج بقى يبعت إلغاء للسيرفر، وضفنا سياسة <code>CSP</code> نضيفة في صفحة الويب.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- Section 2: Sync & Data -->
+    <section class="section" data-section="sync">
+      <div class="section-head">
+        <div class="section-icon">🔄</div>
+        <h2>المزامنة وحفظ البيانات</h2>
+        <span class="section-count">8 إصلاحات</span>
+      </div>
+      <div class="grid">
+        <article class="card" data-tags="حذف مهمة tombstone">
+          <div class="card-top">
+            <h3 class="card-title">وصول الحذف للجهاز التاني</h3>
+            <span class="pill ok">اتحل ✓</span>
+          </div>
+          <p class="row"><strong>المشكلة:</strong> المهمة المحذوفة مكانتش بتوصل لباقي الأجهزة وممكن ترجع تاني.</p>
+          <p class="row"><strong>الحل:</strong> الحذف بيتزامن كـ tombstone محمي بحماية سيرفر تمنع رجوع المهمة أو تغيير بياناتها القديمة.</p>
+        </article>
+
+        <article class="card" data-tags="سحب مهام pagination">
+          <div class="card-top">
+            <h3 class="card-title">عدم سقوط مهام في أول سحب</h3>
+            <span class="pill ok">اتحل ✓</span>
+          </div>
+          <p class="row"><strong>المشكلة:</strong> السحب مكانش مقسّم دفعات فكان بيفوّت أي مهام زيادة عن حد السيرفر.</p>
+          <p class="row"><strong>الحل:</strong> بقى يسحب على دفعات منتظمة (<code>limit/offset</code>) لحد ما ياخد كل المهام.</p>
+        </article>
+
+        <article class="card" data-tags="رفع تعديل version">
+          <div class="card-top">
+            <h3 class="card-title">عدم ضياع تعديل وقت الرفع</h3>
+            <span class="pill ok">اتحل ✓</span>
+          </div>
+          <p class="row"><strong>المشكلة:</strong> لو عدلت صف وإحنا بنرفعه كان بيتعلّم إنه اترفع وتعديلك الجديد يضيع.</p>
+          <p class="row"><strong>الحل:</strong> مبيتعلّمش "اترفع" غير لو النسخة المحلية لسه مطابقة للي اتبعت للسيرفر.</p>
+        </article>
+
+        <article class="card" data-tags="داتابيز تحديث schema">
+          <div class="card-top">
+            <h3 class="card-title">حماية تحديث الداتابيز والأعمدة</h3>
+            <span class="pill ok">اتحل ✓</span>
+          </div>
+          <p class="row"><strong>المشكلة:</strong> أي عمود جديد على السيرفر أو إعادة فتح ترحيل كانت بتوقف المزامنة.</p>
+          <p class="row"><strong>الحل:</strong> ترحيلات آمنة تتكرر من غير خطأ، وتجاهل تلقائي لأي عمود مجهول عند السحب.</p>
+        </article>
+
+        <article class="card" data-tags="أخطاء بانر sync">
+          <div class="card-top">
+            <h3 class="card-title">رسائل واضحة وتخطي الصفوف البايظة</h3>
+            <span class="pill ok">اتحل ✓</span>
+          </div>
+          <p class="row"><strong>المشكلة:</strong> الصفوف الناقصة كانت بتظهر فاضية، والأخطاء كانت بتطلع كأكواد تقنية.</p>
+          <p class="row"><strong>الحل:</strong> بيتخطى الصفوف البايظة وبيعرض رسائل مفهومة، ومبيعدش المحاولة في الأخطاء الدائمة.</p>
+        </article>
+
+        <article class="card" data-tags="widget ويدجت">
+          <div class="card-top">
+            <h3 class="card-title">عزل الـ Widget لكل حساب</h3>
+            <span class="pill ok">اتحل ✓</span>
+          </div>
+          <p class="row"><strong>المشكلة:</strong> الـ Widget كان ممكن يعرض مهام الحساب القديم بعد تسجيل الخروج.</p>
+          <p class="row"><strong>الحل:</strong> بيمسح الحساب القديم فور الخروج ومش بيخمّن أي ملف تاني، ومجهّز بـ busy timeout.</p>
+        </article>
+
+        <article class="card" data-tags="نسخ احتياطي backup">
+          <div class="card-top">
+            <h3 class="card-title">تضمين الإعدادات في الـ Backup</h3>
+            <span class="pill ok">اتحل ✓</span>
+          </div>
+          <p class="row"><strong>المشكلة:</strong> النسخ الاحتياطي مكانش بيحفظ إعدادات التطبيق.</p>
+          <p class="row"><strong>الحل:</strong> بقى يحفظ ويرجّع الإعدادات (مع استبعاد الأسرار والتوكنز ومفاتيح المزامنة).</p>
+        </article>
+
+        <article class="card" data-tags="خطة جلسة حذف مهمة">
+          <div class="card-top">
+            <h3 class="card-title">تنظيف الخطة والجلسات بعد الحذف</h3>
+            <span class="pill ok">اتحل ✓</span>
+          </div>
+          <p class="row"><strong>المشكلة:</strong> لما تمسح مهمة كانت بتفضل معلّقة في الخطة اليومية وفي الجلسات.</p>
+          <p class="row"><strong>الحل:</strong> بيفضّيها من الخطة وبيشيل اسمها من الجلسات مع الاحتفاظ بالدقائق المسجّلة.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- Section 3: Focus, Points & Stats -->
+    <section class="section" data-section="focus">
+      <div class="section-head">
+        <div class="section-icon">🎯</div>
+        <h2>التركيز والنقاط والإحصائيات</h2>
+        <span class="section-count">7 إصلاحات</span>
+      </div>
+      <div class="grid">
+        <article class="card" data-tags="تركيز pause 80">
+          <div class="card-top">
+            <h3 class="card-title">حساب حقيقي لجلسة التركيز</h3>
+            <span class="pill ok">اتحل ✓</span>
+          </div>
+          <p class="row"><strong>المشكلة:</strong> الـ Pause كان بيضيع بعد القفل، وأي جلسة فاتت كانت بتتحسب كاملة.</p>
+          <p class="row"><strong>الحل:</strong> حفظ الـ Pause في الداتابيز، وشرط 80% للاكتمال، مع زر يوضح <code>Finish</code> أو <code>End early</code> وتأكيد قبل الإنهاء.</p>
+        </article>
+
+        <article class="card" data-tags="جلستين double tap">
+          <div class="card-top">
+            <h3 class="card-title">منع جلستين تركيز سوا</h3>
+            <span class="pill ok">اتحل ✓</span>
+          </div>
+          <p class="row"><strong>المشكلة:</strong> ضغطتين ورا بعض كانوا ممكن يفتحوا جلستين مع بعض.</p>
+          <p class="row"><strong>الحل:</strong> قفل صريح جوه SQLite يضمن إن مفيش غير جلسة واحدة شغالة على الجهاز.</p>
+        </article>
+
+        <article class="card" data-tags="إحصائيات daily stats">
+          <div class="card-top">
+            <h3 class="card-title">إحصائيات ذكية بدون رفع زيادة</h3>
+            <span class="pill ok">اتحل ✓</span>
+          </div>
+          <p class="row"><strong>المشكلة:</strong> كان بيمسح جدول الإحصائيات ويرفعه كله تاني كل مرة.</p>
+          <p class="row"><strong>الحل:</strong> بيحدّث الأيام المتغيّرة فقط، مجمّعة في دفعة واحدة، ومحدودة بآخر 365 يوم.</p>
+        </article>
+
+        <article class="card" data-tags="تاريخ مهمة منتصف الليل">
+          <div class="card-top">
+            <h3 class="card-title">توقيت صحيح للمهمة والجلسة</h3>
+            <span class="pill ok">اتحل ✓</span>
+          </div>
+          <p class="row"><strong>المشكلة:</strong> تعديل مهمة قديمة كان بينقل نقطتها لليوم، وجلسات الليل بتضيع.</p>
+          <p class="row"><strong>الحل:</strong> المهمة بتتحسب من وقت إنجازها بس، والجلسة بتتحسب على اليوم اللي انتهت فيه.</p>
+        </article>
+
+        <article class="card" data-tags="rating خصم">
+          <div class="card-top">
+            <h3 class="card-title">سقف لخصم الأيام الفائتة</h3>
+            <span class="pill ok">اتحل ✓</span>
+          </div>
+          <p class="row"><strong>المشكلة:</strong> غياب أسبوعين كان بيخصم من التقييم بلا سقف.</p>
+          <p class="row"><strong>الحل:</strong> أقصى خصم لأي فترة غياب متواصلة بقى 15 نقطة فقط.</p>
+        </article>
+
+        <article class="card" data-tags="نقاط إيجار شراء مكافآت">
+          <div class="card-top">
+            <h3 class="card-title">دفتر نقاط حقيقي وجوائز دائمة</h3>
+            <span class="pill ok">اتحل ✓</span>
+          </div>
+          <p class="row"><strong>المشكلة:</strong> الإيجار المتكرر أو الترقية لـ Own كان بيرجّع تكلفة القديم، والهبوط بيشيل جوائز.</p>
+          <p class="row"><strong>الحل:</strong> كل صرف في صف مستقل مع منع الضغط المزدوج، والجوائز اللي كسبتها بتفضل معاك للأبد.</p>
+        </article>
+
+        <article class="card" data-tags="contest مسابقة تحديث">
+          <div class="card-top">
+            <h3 class="card-title">زر Contest وأرقام حية</h3>
+            <span class="pill ok">اتحل ✓</span>
+          </div>
+          <p class="row"><strong>المشكلة:</strong> مكانش في زر تبدأ بيه مسابقة، وأرقام الرئيسية مبتتحدثش فورًا.</p>
+          <p class="row"><strong>الحل:</strong> ضفنا زر <code>Contest</code> في الرئيسية، وتحديث تلقائي للنقاط والـ streak بعد كل مهمة أو جلسة.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- Section 4: UX & Performance -->
+    <section class="section" data-section="ux">
+      <div class="section-head">
+        <div class="section-icon">✨</div>
+        <h2>الاستخدام والتذكيرات والأداء</h2>
+        <span class="section-count">9 إصلاحات</span>
+      </div>
+      <div class="grid">
+        <article class="card" data-tags="تأكيد شراء rent own">
+          <div class="card-top">
+            <h3 class="card-title">تأكيد الشراء والمساحات</h3>
+            <span class="pill ok">اتحل ✓</span>
+          </div>
+          <p class="row"><strong>المشكلة:</strong> ضغطة غلط على <code>Rent</code> أو <code>Own</code> (أو من المعاينة) بتصرف النقط فورًا.</p>
+          <p class="row"><strong>الحل:</strong> حوار تأكيد بالاسم والسعر، وأزرار أكبر وأبعد عن بعض، وتوضيح النقط الناقصة.</p>
+        </article>
+
+        <article class="card" data-tags="نموذج مهمة subtask">
+          <div class="card-top">
+            <h3 class="card-title">حماية نموذج إضافة المهمة</h3>
+            <span class="pill ok">اتحل ✓</span>
+          </div>
+          <p class="row"><strong>المشكلة:</strong> السحب بالغلط كان بيضيّع شغلك، والـ subtask المكتوب بيتنسى.</p>
+          <p class="row"><strong>الحل:</strong> زر إغلاق وتأكيد قبل مسح التعديلات، وحفظ تلقائي للـ subtask، وحدود طول، وتحذير تاريخ ماضي.</p>
+        </article>
+
+        <article class="card" data-tags="تكرار recurrence dst tags">
+          <div class="card-top">
+            <h3 class="card-title">تكرار سليم ونسخ الـ Tags</h3>
+            <span class="pill ok">اتحل ✓</span>
+          </div>
+          <p class="row"><strong>المشكلة:</strong> المهام المتكررة كانت بتتولد في الماضي أو تتكرر، والـ tags بتضيع.</p>
+          <p class="row"><strong>الحل:</strong> بتبدأ من النهاردة بالتوقيت المحلي بدون انزياح صيفي/شتوي، والـ tags بتتحفظ وتظهر وتتنسخ.</p>
+        </article>
+
+        <article class="card" data-tags="تذكير notification quiet">
+          <div class="card-top">
+            <h3 class="card-title">تذكيرات صادقة وUndo</h3>
+            <span class="pill ok">اتحل ✓</span>
+          </div>
+          <p class="row"><strong>المشكلة:</strong> التذكيرات مبتتلغيش بعد القفل أو عند إطفائها، واليوم الكامل بيرن بالليل.</p>
+          <p class="row"><strong>الحل:</strong> إلغاء فوري، توقيت 09:00 للتواريخ بدون ساعة، منع تساوي Quiet Hours، وتوضيح إن الويب بدون تذكيرات.</p>
+        </article>
+
+        <article class="card" data-tags="خطة plan">
+          <div class="card-top">
+            <h3 class="card-title">خطة يومية واضحة وسلسة</h3>
+            <span class="pill ok">اتحل ✓</span>
+          </div>
+          <p class="row"><strong>المشكلة:</strong> الخطة الفاضية طريق مسدود، ومربّع الصح بيتفصل عن المهمة.</p>
+          <p class="row"><strong>الحل:</strong> زر إنشاء أول مهمة من الخطة، عنوان <code>X of 3 filled</code>، ومصدر واحد للحالة.</p>
+        </article>
+
+        <article class="card" data-tags="codeforces cf">
+          <div class="card-top">
+            <h3 class="card-title">تحسين Codeforces وأوفلاين</h3>
+            <span class="pill ok">اتحل ✓</span>
+          </div>
+          <p class="row"><strong>المشكلة:</strong> الأوقات بتوقيت UTC، والـ handle مش بيتحفظ، والبيانات مبتتحفظش.</p>
+          <p class="row"><strong>الحل:</strong> توقيت محلي، حفظ الـ handle، وحفظ المسائل والحلول المقبولة للعرض أوفلاين.</p>
+        </article>
+
+        <article class="card" data-tags="onboarding">
+          <div class="card-top">
+            <h3 class="card-title">بداية واضحة وبدون تداخل</h3>
+            <span class="pill ok">اتحل ✓</span>
+          </div>
+          <p class="row"><strong>المشكلة:</strong> شاشات البداية مكانتش بتشرح المهام وفيها قص في النص.</p>
+          <p class="row"><strong>الحل:</strong> شرح واضح للمهام وإزاي تضيف أول مهمة، وإصلاح الـ overflow تمامًا.</p>
+        </article>
+
+        <article class="card" data-tags="صوت قفل مدد">
+          <div class="card-top">
+            <h3 class="card-title">إيضاح الصوت وأقفال المدد</h3>
+            <span class="pill ok">اتحل ✓</span>
+          </div>
+          <p class="row"><strong>المشكلة:</strong> المدة المخصصة كانت بتفتح مدد مقفولة، والصوت يبان خاص بالمهمة.</p>
+          <p class="row"><strong>الحل:</strong> المدة المخصصة بتحترم الأقفال، وتوضيح إن صوت التنبيه عام لكل التطبيق، وإخفاء زر Sign In وإنت داخل.</p>
+        </article>
+
+        <article class="card" data-tags="أداء سرعة تنضيف">
+          <div class="card-top">
+            <h3 class="card-title">سرعة أعلى وتنضيف الكود</h3>
+            <span class="pill ok">اتحل ✓</span>
+          </div>
+          <p class="row"><strong>المشكلة:</strong> رفع المهام بطيء، وشاشة التركيز بتتحدث كلها كل ثانية، وكود ميت كتير.</p>
+          <p class="row"><strong>الحل:</strong> رفع 16 مهمة سوا، عزل تحديث العداد، وحذف ملفات غير مستخدمة (الطقوس، المساعد، المنبّه الميت، `_PlanSection`).</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- Section 5: Manual Steps -->
+    <section class="section" data-section="manual">
+      <div class="manual-box">
+        <div class="manual-head">
+          <div>
+            <h2 style="margin:0;">✅ خطواتك اليدوية بالترتيب</h2>
+            <p class="row" style="margin-top:4px;">اضغط على كل خطوة لما تخلّصها — علاماتك بتتحفظ تلقائيًا في المتصفح.</p>
+          </div>
+          <div class="progress-wrap">
+            <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+            <div class="progress-text" id="progressText">0 / 7 مكتمل</div>
+          </div>
+        </div>
+
+        <div class="check-list" id="checklist">
+          <label class="check-item" data-id="m1">
+            <input type="checkbox" />
+            <div>
+              <span class="check-title">1. تشغيل ملف حذف الحساب في Supabase</span>
+              <span class="check-desc">شغّل <code>supabase/migrations/0006_delete_user_account.sql</code> في SQL Editor.</span>
+            </div>
+          </label>
+          <label class="check-item" data-id="m2">
+            <input type="checkbox" />
+            <div>
+              <span class="check-title">2. تشغيل ملف حماية الحذف (Tombstones)</span>
+              <span class="check-desc">شغّل <code>supabase/migrations/0007_task_tombstone_protection.sql</code> في SQL Editor.</span>
+            </div>
+          </label>
+          <label class="check-item" data-id="m3">
+            <input type="checkbox" />
+            <div>
+              <span class="check-title">3. تشغيل ملف أعمدة الـ Pause للتركيز</span>
+              <span class="check-desc">شغّل <code>supabase/migrations/0008_focus_session_pause.sql</code> في SQL Editor.</span>
+            </div>
+          </label>
+          <label class="check-item" data-id="m4">
+            <input type="checkbox" />
+            <div>
+              <span class="check-title">4. تشغيل ملف حماية السيرفر من التعديل القديم</span>
+              <span class="check-desc">شغّل <code>supabase/migrations/0009_server_lww_protection.sql</code> في SQL Editor.</span>
+            </div>
+          </label>
+          <label class="check-item" data-id="m5">
+            <input type="checkbox" />
+            <div>
+              <span class="check-title">5. تأكيد الإيميل أو قفل التسجيل المفتوح</span>
+              <span class="check-desc">من Supabase Dashboard → Authentication → Providers → Email → فعّل Confirm email.</span>
+            </div>
+          </label>
+          <label class="check-item" data-id="m6">
+            <input type="checkbox" />
+            <div>
+              <span class="check-title">6. تجربة سريعة على موبايلك</span>
+              <span class="check-desc">جرّب خروج أوفلاين، حذف حساب تجريبي، حذف مهمة بين جهازين، Pause وإعادة الفتح، وتكبير الخط لـ <code>1.5x</code>.</span>
+            </div>
+          </label>
+          <label class="check-item" data-id="m7">
+            <input type="checkbox" />
+            <div>
+              <span class="check-title">7. مراجعة ورفع التعديلات على GitHub</span>
+              <span class="check-desc">كل التعديلات لسه محلية على جهازك — لما تخلص التجربة اعمل <code>commit</code> و<code>push</code>.</span>
+            </div>
+          </label>
+        </div>
+
+        <div class="note-box">
+          <strong>معلومة صغيرة:</strong> التقرير التقني الكامل لسه محفوظ في <code>docs/keystone_fix_report.md</code> لو احتجته في أي وقت، ونسخة النص العادي في <code>docs/keystone_fixes_simple.md</code>.
+        </div>
+      </div>
+    </section>
+
+    <footer class="footer">
+      Keystone · تقرير مبسّط مصمّم للمراجعة السريعة · تم التحقق بـ 267/267 اختبار ناجح + فحص نيون المزدوج
+    </footer>
+  </div>
+
+  <script>
+    // Theme toggle with persistence
+    const root = document.documentElement;
+    const themeBtn = document.getElementById('themeBtn');
+    const savedTheme = localStorage.getItem('ks_report_theme');
+    if (savedTheme === 'dark' || savedTheme === 'light') {
+      root.setAttribute('data-theme', savedTheme);
+      themeBtn.textContent = savedTheme === 'dark' ? '☀️ الوضع الفاتح' : '🌙 الوضع الليلي';
+    }
+    function toggleTheme() {
+      const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      root.setAttribute('data-theme', next);
+      localStorage.setItem('ks_report_theme', next);
+      themeBtn.textContent = next === 'dark' ? '☀️ الوضع الفاتح' : '🌙 الوضع الليلي';
+    }
+
+    // Filter tabs & search
+    const tabs = document.querySelectorAll('.tab');
+    const sections = document.querySelectorAll('[data-section]');
+    const searchInput = document.getElementById('searchInput');
+    let activeFilter = 'all';
+
+    function applyFilters() {
+      const q = searchInput.value.trim().toLowerCase();
+      sections.forEach(sec => {
+        const type = sec.getAttribute('data-section');
+        const matchesTab = activeFilter === 'all' || activeFilter === type;
+        if (!matchesTab) {
+          sec.classList.add('hidden');
+          return;
+        }
+        sec.classList.remove('hidden');
+        if (type === 'manual') return;
+
+        const cards = sec.querySelectorAll('.card');
+        let visibleCount = 0;
+        cards.forEach(card => {
+          const text = (card.innerText + ' ' + (card.dataset.tags || '')).toLowerCase();
+          const show = !q || text.includes(q);
+          card.classList.toggle('hidden', !show);
+          if (show) visibleCount++;
+        });
+        if (q && visibleCount === 0) {
+          sec.classList.add('hidden');
+        }
+      });
+    }
+
+    tabs.forEach(tab => {
+      tab.addEventListener('click', () => {
+        tabs.forEach(t => t.classList.remove('active'));
+        tab.classList.add('active');
+        activeFilter = tab.dataset.filter;
+        applyFilters();
+      });
+    });
+    searchInput.addEventListener('input', applyFilters);
+
+    // Interactive checklist with persistence
+    const items = document.querySelectorAll('.check-item');
+    const fill = document.getElementById('progressFill');
+    const progText = document.getElementById('progressText');
+
+    function updateProgress() {
+      const total = items.length;
+      const done = Array.from(items).filter(el => el.querySelector('input').checked).length;
+      fill.style.width = `${Math.round((done / total) * 100)}%`;
+      progText.textContent = `${done} / ${total} مكتمل`;
+    }
+
+    items.forEach(item => {
+      const id = item.dataset.id;
+      const cb = item.querySelector('input');
+      const isDone = localStorage.getItem('ks_chk_' + id) === '1';
+      cb.checked = isDone;
+      item.classList.toggle('done', isDone);
+      cb.addEventListener('change', () => {
+        item.classList.toggle('done', cb.checked);
+        localStorage.setItem('ks_chk_' + id, cb.checked ? '1' : '0');
+        updateProgress();
+      });
+    });
+    updateProgress();
+  </script>
+</body>
+</html>

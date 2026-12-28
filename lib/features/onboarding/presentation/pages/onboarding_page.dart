@@ -21,7 +21,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
       eyebrow: '01 / 03',
       title: 'Focus Blocks',
       description:
-          'Commit to uninterrupted work intervals with zero noise. '
+          'Turn your tasks into uninterrupted focus intervals with zero noise. '
           'Every completed block counts toward your daily momentum.',
       icon: Icons.timer_outlined,
       detail: '50 min focus · 10 min reset',
@@ -30,16 +30,16 @@ class _OnboardingPageState extends State<OnboardingPage> {
       eyebrow: '02 / 03',
       title: '3-Slot Daily Plan',
       description:
-          'Cap each day at three decisive priorities. Unfinished work '
-          'carries forward automatically without overwriting locked slots.',
+          'Cap each day at three priority tasks. Unfinished tasks '
+          'carry forward automatically without overwriting locked slots.',
       icon: Icons.view_agenda_outlined,
-      detail: 'Max 3 slots · Locked manual picks',
+      detail: 'Tap + on Today to add your first task',
     ),
     _OnboardingSlide(
       eyebrow: '03 / 03',
       title: 'Streak & Weekly Review',
       description:
-          'Track consistent execution across weeks, protect hard-earned '
+          'Complete your tasks consistently across weeks, protect hard-earned '
           'streaks with weekly freezes, and review real output.',
       icon: Icons.local_fire_department_outlined,
       detail: 'Daily stats · Weekly freeze protection',
@@ -249,10 +249,13 @@ class _OnboardingCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: border),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
+      child: Center(
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            children: [
           Container(
             width: 56,
             height: 56,
@@ -312,6 +315,8 @@ class _OnboardingCard extends StatelessWidget {
           ),
         ],
       ),
+    ),
+  ),
     );
   }
 }

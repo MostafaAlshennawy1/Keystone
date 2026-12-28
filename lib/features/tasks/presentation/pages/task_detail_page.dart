@@ -1,8 +1,13 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../../../core/database/local_database.dart';
+import '../../../../core/di/injection_container.dart';
 import '../../../../core/routing/app_router.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/liquid_glass.dart';
@@ -28,12 +33,30 @@ class TaskDetailPage extends StatefulWidget {
 
 class _TaskDetailPageState extends State<TaskDetailPage> {
   TaskEntity? _task;
+  List<String> _tags = const [];
   bool _isLoading = true;
 
   @override
   void initState() {
     super.initState();
     _loadTask();
+  }
+
+  Future<void> _loadTags(String taskId) async {
+    if (!sl.isRegistered<LocalDatabase>()) return;
+    try {
+      final raw = await sl<LocalDatabase>().getSetting('task.tags.$taskId');
+      if (raw == null || raw.isEmpty) {
+        if (mounted) setState(() => _tags = const []);
+        return;
+      }
+      final decoded = jsonDecode(raw);
+      if (decoded is List && mounted) {
+        setState(() {
+          _tags = decoded.whereType<String>().toList(growable: false);
+        });
+      }
+    } catch (_) {}
   }
 
   Future<void> _loadTask() async {
@@ -43,6 +66,9 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
       _task = fetched;
       _isLoading = false;
     });
+    if (fetched != null) {
+      await _loadTags(fetched.id);
+    }
   }
 
   Future<void> _confirmAndDeleteTask(TaskEntity task) async {
@@ -73,7 +99,9 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
 
     if (confirmed != true || !mounted) return;
 
-    final deleted = await context.read<TasksCubit>().deleteTask(task.id);
+    final cubit = context.read<TasksCubit>();
+    final messenger = ScaffoldMessenger.of(context);
+    final deleted = await cubit.deleteTask(task.id);
     if (!mounted || !deleted) return;
 
     if (context.canPop()) {
@@ -81,6 +109,21 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
     } else {
       context.go(AppRoutes.home);
     }
+
+    // Item 47: offer the same Undo action when deleting from the detail page.
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text('Deleted "${task.title}"'),
+          action: SnackBarAction(
+            label: 'Undo',
+            onPressed: () {
+              cubit.restoreTask(task);
+            },
+          ),
+        ),
+      );
   }
 
   void _syncFromState(TasksLoaded state) {
@@ -104,6 +147,9 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
         _task = matched;
         _isLoading = false;
       });
+      if (matched != null) {
+        unawaited(_loadTags(matched.id));
+      }
     }
   }
 
@@ -184,6 +230,7 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
                           ? _TaskNotFoundView(onBackHome: _goBack)
                           : _TaskDetailContent(
                               task: task,
+                              tags: _tags,
                               onToggleComplete: () => context
                                   .read<TasksCubit>()
                                   .toggleComplete(task.id),
@@ -207,6 +254,7 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
 class _TaskDetailContent extends StatelessWidget {
   const _TaskDetailContent({
     required this.task,
+    this.tags = const [],
     required this.onToggleComplete,
     required this.onEdit,
   });
@@ -215,6 +263,7 @@ class _TaskDetailContent extends StatelessWidget {
   static final DateFormat _dateTimeFormat = DateFormat.yMMMd().add_Hm();
 
   final TaskEntity task;
+  final List<String> tags;
   final VoidCallback onToggleComplete;
   final VoidCallback onEdit;
 
@@ -330,6 +379,36 @@ class _TaskDetailContent extends StatelessWidget {
                           ),
                       ],
                     ),
+                    if (tags.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          for (final tag in tags)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: colorScheme.surfaceContainerHighest,
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: colorScheme.outlineVariant,
+                                ),
+                              ),
+                              child: Text(
+                                tag,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: colorScheme.onSurfaceVariant,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
                     const SizedBox(height: 16),
                     Text(
                       'Description',

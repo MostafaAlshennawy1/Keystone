@@ -155,9 +155,15 @@ abstract final class ProgressRules {
     }
 
     final sortedKeys = byDay.keys.toList()..sort();
-    final startDate = _parseDay(sortedKeys.first);
+    final earliestActivity = _parseDay(sortedKeys.first);
     final latestActivityDate = _parseDay(sortedKeys.last);
     final todayDate = _parseDay(today);
+    // Item 52: bound the calendar loop to at most 365 days before today so a
+    // single old imported record cannot multiply daily_stats rows forever.
+    final minStartDate = todayDate.subtract(const Duration(days: 365));
+    final startDate = earliestActivity.isBefore(minStartDate)
+        ? minStartDate
+        : earliestActivity;
     final endDate = latestActivityDate.isAfter(todayDate)
         ? latestActivityDate
         : todayDate;
@@ -166,6 +172,7 @@ abstract final class ProgressRules {
     final computedDays = <DailyStatsRecord>[];
     var rating = initialRating;
     var totalPoints = 0;
+    var uninterruptedDecay = 0;
 
     for (
       var cursor = startDate;
@@ -201,13 +208,20 @@ abstract final class ProgressRules {
 
       if (isWorkDay) {
         rating += 2;
+        uninterruptedDecay = 0;
       } else if (isPastDay) {
         final weekKey = isoWeekKey(cursor);
         if (!usedFreezeWeeks.contains(weekKey)) {
           usedFreezeWeeks.add(weekKey);
           froze = true;
+          // Item 27: a frozen day costs nothing and does not end the run.
         } else {
-          rating -= 5;
+          // Item 27: cap uninterrupted missed-day decay at 15 points total.
+          const maxUninterruptedDecay = 15;
+          final remaining = maxUninterruptedDecay - uninterruptedDecay;
+          final applied = remaining < 5 ? (remaining > 0 ? remaining : 0) : 5;
+          rating -= applied;
+          uninterruptedDecay += applied;
         }
       }
 

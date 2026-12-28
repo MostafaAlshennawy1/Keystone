@@ -16,6 +16,7 @@ import '../../../unlocks/presentation/cubit/unlocks_state.dart';
 import '../../domain/entities/task_entity.dart';
 import '../../domain/task_due_time.dart';
 import '../cubit/tasks_cubit.dart';
+import '../cubit/tasks_state.dart';
 import 'subtask_editor_list.dart';
 
 /// Liquid Glass modal bottom sheet for creating a new task or editing an
@@ -58,6 +59,8 @@ class _TaskFormBottomSheetState extends State<TaskFormBottomSheet> {
   static String _taskTagsKey(String taskId) => 'task.tags.$taskId';
 
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+  final GlobalKey<SubtaskEditorListState> _subtaskEditorKey =
+      GlobalKey<SubtaskEditorListState>();
   late final TextEditingController _titleController;
   late final TextEditingController _descriptionController;
   late TaskPriority _priority;
@@ -69,6 +72,10 @@ class _TaskFormBottomSheetState extends State<TaskFormBottomSheet> {
   late List<SubTask> _subtasks;
   List<String> _availableTags = [];
   Set<String> _selectedTags = {};
+  Set<String> _initialSelectedTags = {};
+  bool _isDirty = false;
+  bool _allowPop = false;
+  bool _isConfirmingDiscard = false;
   bool _isSubmitting = false;
   String? _errorMessage;
 
@@ -76,6 +83,17 @@ class _TaskFormBottomSheetState extends State<TaskFormBottomSheet> {
   bool get _hasCustomReminder =>
       _reminderMinutes != null &&
       !_presetReminderValues.contains(_reminderMinutes);
+  bool get _isDueDateInPast {
+    final due = _dueDate?.toLocal();
+    if (due == null) return false;
+    final now = DateTime.now();
+    if (_hasTime) {
+      return due.isBefore(now);
+    }
+    final today = DateTime(now.year, now.month, now.day);
+    final dueDay = DateTime(due.year, due.month, due.day);
+    return dueDay.isBefore(today);
+  }
   LocalDatabase? get _localDb =>
       sl.isRegistered<LocalDatabase>() ? sl<LocalDatabase>() : null;
 
@@ -87,6 +105,8 @@ class _TaskFormBottomSheetState extends State<TaskFormBottomSheet> {
     _descriptionController = TextEditingController(
       text: initial?.description ?? '',
     );
+    _titleController.addListener(_syncDirtyFlag);
+    _descriptionController.addListener(_syncDirtyFlag);
     _priority = initial?.priority ?? TaskPriority.medium;
     _category = initial?.category ?? TaskCategory.general;
     _recurrence = initial?.recurrence ?? TaskRecurrence.none;
@@ -95,6 +115,122 @@ class _TaskFormBottomSheetState extends State<TaskFormBottomSheet> {
     _reminderMinutes = initial?.reminderMinutes;
     _subtasks = List<SubTask>.from(initial?.subtasks ?? const []);
     _loadTags();
+  }
+
+  bool _subtasksEqual(List<SubTask> a, List<SubTask> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i].id != b[i].id ||
+          a[i].title != b[i].title ||
+          a[i].isCompleted != b[i].isCompleted) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  bool _setsEqual(Set<String> a, Set<String> b) {
+    return a.length == b.length && a.containsAll(b);
+  }
+
+  bool get _hasUnsavedChanges {
+    final initial = widget.initialTask;
+    final titleChanged =
+        _titleController.text.trim() != (initial?.title ?? '').trim();
+    final descChanged =
+        _descriptionController.text.trim() !=
+        (initial?.description ?? '').trim();
+    final priorityChanged =
+        _priority != (initial?.priority ?? TaskPriority.medium);
+    final categoryChanged =
+        _category != (initial?.category ?? TaskCategory.general);
+    final recurrenceChanged =
+        _recurrence != (initial?.recurrence ?? TaskRecurrence.none);
+    final dueChanged =
+        _dueDate?.millisecondsSinceEpoch !=
+        initial?.dueDate?.toLocal().millisecondsSinceEpoch;
+    final reminderChanged = _reminderMinutes != initial?.reminderMinutes;
+    final subtasksChanged = !_subtasksEqual(
+      _subtasks,
+      initial?.subtasks ?? const [],
+    );
+    final tagsChanged = !_setsEqual(_selectedTags, _initialSelectedTags);
+    final pendingSubtask =
+        _subtaskEditorKey.currentState?.hasPendingText ?? false;
+    return titleChanged ||
+        descChanged ||
+        priorityChanged ||
+        categoryChanged ||
+        recurrenceChanged ||
+        dueChanged ||
+        reminderChanged ||
+        subtasksChanged ||
+        tagsChanged ||
+        pendingSubtask;
+  }
+
+  void _syncDirtyFlag() {
+    final dirty = _hasUnsavedChanges;
+    if (dirty != _isDirty && mounted) {
+      setState(() => _isDirty = dirty);
+    }
+  }
+
+  Future<bool> _confirmDiscard() async {
+    if (_isConfirmingDiscard) return false;
+    _isConfirmingDiscard = true;
+    try {
+      final result = await showDialog<bool>(
+        context: context,
+        builder: (dialogCtx) {
+          final isDark = Theme.of(dialogCtx).brightness == Brightness.dark;
+          return AlertDialog(
+            backgroundColor: isDark
+                ? const Color(0xFF141416)
+                : const Color(0xFFFFFFFF),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+              side: BorderSide(
+                color: isDark
+                    ? const Color(0xFF26262A)
+                    : const Color(0xFFE2DDD3),
+              ),
+            ),
+            title: const Text('Discard changes?'),
+            content: const Text(
+              'You have unsaved changes. Are you sure you want to close?',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogCtx).pop(false),
+                child: const Text('Keep editing'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(dialogCtx).pop(true),
+                child: const Text('Discard'),
+              ),
+            ],
+          );
+        },
+      );
+      return result ?? false;
+    } finally {
+      _isConfirmingDiscard = false;
+    }
+  }
+
+  Future<void> _handleClose() async {
+    if (_isSubmitting) return;
+    if (!_hasUnsavedChanges) {
+      _allowPop = true;
+      Navigator.of(context).pop();
+      return;
+    }
+    final discard = await _confirmDiscard();
+    if (discard && mounted) {
+      _allowPop = true;
+      Navigator.of(context).pop();
+    }
   }
 
   Future<void> _loadTags() async {
@@ -116,6 +252,7 @@ class _TaskFormBottomSheetState extends State<TaskFormBottomSheet> {
       setState(() {
         _availableTags = loadedTags;
         _selectedTags = selected.toSet();
+        _initialSelectedTags = selected.toSet();
       });
     } catch (_) {
       // Keep in-memory tags if local DB is unavailable (e.g., widget tests).
@@ -208,6 +345,8 @@ class _TaskFormBottomSheetState extends State<TaskFormBottomSheet> {
 
   @override
   void dispose() {
+    _titleController.removeListener(_syncDirtyFlag);
+    _descriptionController.removeListener(_syncDirtyFlag);
     _titleController.dispose();
     _descriptionController.dispose();
     super.dispose();
@@ -310,6 +449,10 @@ class _TaskFormBottomSheetState extends State<TaskFormBottomSheet> {
       return;
     }
 
+    final committedSubtasks =
+        _subtaskEditorKey.currentState?.commitPendingAdd() ?? _subtasks;
+    _subtasks = committedSubtasks;
+
     setState(() {
       _isSubmitting = true;
       _errorMessage = null;
@@ -324,6 +467,9 @@ class _TaskFormBottomSheetState extends State<TaskFormBottomSheet> {
 
     try {
       final bool success;
+      final beforeIds = initial == null && cubit.state is TasksLoaded
+          ? (cubit.state as TasksLoaded).allTasks.map((t) => t.id).toSet()
+          : const <String>{};
       if (initial == null) {
         success = await cubit.createTask(
           title: title,
@@ -357,8 +503,17 @@ class _TaskFormBottomSheetState extends State<TaskFormBottomSheet> {
       if (success) {
         if (initial != null) {
           await _persistTaskTags(initial.id);
+        } else if (_selectedTags.isNotEmpty && cubit.state is TasksLoaded) {
+          // Item 42: persist tags on newly created tasks too (not only edits).
+          final createdTasks = (cubit.state as TasksLoaded).allTasks
+              .where((t) => !beforeIds.contains(t.id) && t.title == title)
+              .toList();
+          if (createdTasks.isNotEmpty) {
+            await _persistTaskTags(createdTasks.last.id);
+          }
         }
         if (!mounted) return;
+        _allowPop = true;
         Navigator.of(context).pop();
       } else {
         setState(() {
@@ -381,7 +536,17 @@ class _TaskFormBottomSheetState extends State<TaskFormBottomSheet> {
     final isDark = theme.brightness == Brightness.dark;
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
 
-    return ClipRRect(
+    return PopScope(
+      canPop: _allowPop || (!_isDirty && !_hasUnsavedChanges),
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        final discard = await _confirmDiscard();
+        if (discard && context.mounted) {
+          _allowPop = true;
+          Navigator.of(context).pop();
+        }
+      },
+      child: ClipRRect(
       borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
       child: DecoratedBox(
         decoration: BoxDecoration(
@@ -417,11 +582,22 @@ class _TaskFormBottomSheetState extends State<TaskFormBottomSheet> {
                       ),
                     ),
                     const SizedBox(height: 14),
-                    Text(
-                      _isEditing ? 'Edit Task' : 'New Task',
-                      style: theme.textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _isEditing ? 'Edit Task' : 'New Task',
+                            style: theme.textTheme.titleLarge?.copyWith(
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Close',
+                          onPressed: _handleClose,
+                          icon: const Icon(Icons.close_rounded),
+                        ),
+                      ],
                     ),
                     if (_errorMessage != null) ...[
                       const SizedBox(height: 12),
@@ -457,6 +633,7 @@ class _TaskFormBottomSheetState extends State<TaskFormBottomSheet> {
                     const SizedBox(height: 16),
                     TextFormField(
                       controller: _titleController,
+                      maxLength: 200,
                       textInputAction: TextInputAction.next,
                       autofocus: !_isEditing,
                       decoration: const InputDecoration(
@@ -473,6 +650,7 @@ class _TaskFormBottomSheetState extends State<TaskFormBottomSheet> {
                     const SizedBox(height: 12),
                     TextFormField(
                       controller: _descriptionController,
+                      maxLength: 2000,
                       minLines: 2,
                       maxLines: 4,
                       textInputAction: TextInputAction.newline,
@@ -708,6 +886,32 @@ class _TaskFormBottomSheetState extends State<TaskFormBottomSheet> {
                         ],
                       ],
                     ),
+                    if (_isDueDateInPast) ...[
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.warning_amber_rounded,
+                            size: 15,
+                            color: isDark
+                                ? const Color(0xFFE5A93C)
+                                : const Color(0xFFB45309),
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              'This due date is in the past.',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: isDark
+                                    ? const Color(0xFFE5A93C)
+                                    : const Color(0xFFB45309),
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                     const SizedBox(height: 16),
                     Text(
                       'Repeat',
@@ -811,6 +1015,7 @@ class _TaskFormBottomSheetState extends State<TaskFormBottomSheet> {
                       const SizedBox(height: 16),
                     ],
                     SubtaskEditorList(
+                      key: _subtaskEditorKey,
                       subtasks: _subtasks,
                       headerLabel: 'Subtasks',
                       onChanged: (updated) {
@@ -832,6 +1037,7 @@ class _TaskFormBottomSheetState extends State<TaskFormBottomSheet> {
             ),
           ),
         ),
+      ),
     );
   }
 }
@@ -923,7 +1129,7 @@ class _AlarmSoundRowState extends State<_AlarmSoundRow> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Alarm Sound',
+                    'Alarm Sound (app-wide)',
                     style: theme.textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w700,
                       color: cs.onSurface,
@@ -1009,7 +1215,7 @@ class _AlarmSoundRowState extends State<_AlarmSoundRow> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Alarm sound · ${_sound.pack.displayName}',
+                    'Alarm sound (app-wide) · ${_sound.pack.displayName}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.labelMedium?.copyWith(

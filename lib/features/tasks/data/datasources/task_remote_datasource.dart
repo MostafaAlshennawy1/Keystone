@@ -27,21 +27,43 @@ class TaskRemoteDataSourceImpl implements TaskRemoteDataSource {
   Future<List<TaskModel>> fetchTasks({DateTime? updatedSince}) => _guard(
     () async {
       if (ApiConstants.useSupabase) {
-        final response = await _dio.get<List<dynamic>>(
-          ApiConstants.supabaseTasksEndpoint,
-          queryParameters: {
-            'select': '*',
-            'is_deleted': 'eq.false',
-            'order': 'updated_at.desc',
-            if (updatedSince != null)
-              'updated_at': 'gte.${updatedSince.toUtc().toIso8601String()}',
-          },
-        );
-        final raw = response.data ?? const [];
-        return raw
-            .whereType<Map<dynamic, dynamic>>()
-            .map((item) => TaskModel.fromJson(Map<String, dynamic>.from(item)))
-            .toList();
+        const pageSize = 500;
+        final all = <TaskModel>[];
+        var offset = 0;
+        while (true) {
+          final response = await _dio.get<List<dynamic>>(
+            ApiConstants.supabaseTasksEndpoint,
+            queryParameters: {
+              'select': '*',
+              'order': 'updated_at.asc,id.asc',
+              'limit': pageSize,
+              'offset': offset,
+              if (updatedSince != null)
+                'updated_at': 'gte.${updatedSince.toUtc().toIso8601String()}',
+            },
+          );
+          final raw = response.data ?? const [];
+          for (final item in raw.whereType<Map<dynamic, dynamic>>()) {
+            final map = Map<String, dynamic>.from(item);
+            // Item 22: skip malformed rows instead of turning them into blank tasks.
+            final id = map['id'];
+            final title = map['title'];
+            if (id is! String ||
+                id.trim().isEmpty ||
+                title is! String ||
+                title.trim().isEmpty) {
+              continue;
+            }
+            try {
+              all.add(TaskModel.fromJson(map));
+            } catch (_) {
+              continue;
+            }
+          }
+          if (raw.length < pageSize) break;
+          offset += pageSize;
+        }
+        return all;
       }
 
       final response = await _dio.get<Map<String, dynamic>>(

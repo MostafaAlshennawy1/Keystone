@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../../../../core/sound/keystone_sound_types.dart';
@@ -111,53 +112,9 @@ class SettingsPage extends StatelessWidget {
   final VoidCallback? onDeleteAccount;
 
   Future<void> _handleSignOut(BuildContext context, _SettingsPalette p) async {
-    final callback = onSignOut;
-    if (callback == null) return;
-
-    if (pendingSyncCount <= 0) {
-      callback();
-      return;
-    }
-
-    final noun = pendingSyncCount == 1 ? 'change' : 'changes';
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: p.surface,
-        elevation: 0,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: p.hairline),
-        ),
-        title: Text(
-          'Unsynced Changes',
-          style: TextStyle(color: p.ink, fontWeight: FontWeight.w700),
-        ),
-        content: Text(
-          'You have $pendingSyncCount unsynced $noun that may be lost if you sign out now. Sign out anyway?',
-          style: TextStyle(color: p.muted, height: 1.4),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text('Cancel', style: TextStyle(color: p.muted)),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            style: FilledButton.styleFrom(
-              backgroundColor: p.ember,
-              foregroundColor: p.onEmber,
-              elevation: 0,
-            ),
-            child: const Text('Sign Out Anyway'),
-          ),
-        ],
-      ),
-    );
-
-    if (confirmed == true) {
-      callback();
-    }
+    // Item 1: delegate straight to the shared single-confirmation flow
+    // (confirmAndSignOut) so Settings never shows two dialogs back-to-back.
+    onSignOut?.call();
   }
 
   Future<void> _handleDeleteAccount(
@@ -377,6 +334,18 @@ class SettingsPage extends StatelessWidget {
               ),
             ],
           ),
+          if (kIsWeb)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+              child: Text(
+                'Local reminders are unavailable on web.',
+                style: TextStyle(
+                  color: p.muted,
+                  fontSize: 12,
+                  height: 1.3,
+                ),
+              ),
+            ),
           if (hasSoundSection) ...[
             const SizedBox(height: 20),
             _SectionLabel(label: 'SOUND & ALERTS', palette: p),

@@ -50,11 +50,15 @@ class KeystoneWidgetProvider : AppWidgetProvider() {
         }
 
         fun saveActiveDatabase(context: Context, databaseName: String?) {
-            if (databaseName.isNullOrEmpty()) return
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .edit()
-                .putString(KEY_DATABASE_NAME, databaseName)
-                .apply()
+            val editor = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+            if (databaseName.isNullOrEmpty()) {
+                // Item 24: clear stored database name on sign-out so the widget
+                // never displays another account's tasks.
+                editor.remove(KEY_DATABASE_NAME)
+            } else {
+                editor.putString(KEY_DATABASE_NAME, databaseName)
+            }
+            editor.apply()
         }
 
         private fun updateWidget(
@@ -83,7 +87,10 @@ class KeystoneWidgetProvider : AppWidgetProvider() {
 
         private fun loadSummary(context: Context): Pair<String, String> {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            val dbName = prefs.getString(KEY_DATABASE_NAME, null) ?: DEFAULT_DATABASE_NAME
+            // Item 24: when no account is active, show empty state instead of
+            // falling back to another account's database file.
+            val dbName = prefs.getString(KEY_DATABASE_NAME, null)
+                ?: return "Keystone" to "Sign in to view your tasks"
             val file = findDatabaseFile(context, dbName)
                 ?: return "Keystone" to "Open Keystone to load your tasks"
 
@@ -95,6 +102,8 @@ class KeystoneWidgetProvider : AppWidgetProvider() {
                 db = SQLiteDatabase.openDatabase(
                     file.absolutePath, null, SQLiteDatabase.OPEN_READWRITE
                 )
+                // Item 55: match app busy timeout to avoid empty fallback during writes.
+                db.rawQuery("PRAGMA busy_timeout = 5000", null).use { it.moveToFirst() }
 
                 var openCount = 0
                 db.rawQuery(
@@ -145,21 +154,8 @@ class KeystoneWidgetProvider : AppWidgetProvider() {
                 File(appDir, "databases/$dbName"),
                 File(appDir, "app_flutter/$dbName")
             )
-            candidates.firstOrNull { it.exists() }?.let { return it }
-
-            // Fallback: newest Keystone database in the usual locations
-            // (covers a per-user database we were not told about).
-            val dirs = listOf(
-                File(appDir, "databases"),
-                File(appDir, "app_flutter")
-            )
-            return dirs.asSequence()
-                .flatMap { dir -> dir.listFiles()?.asSequence() ?: emptySequence() }
-                .filter {
-                    (it.name.startsWith("keystone") || it.name.startsWith("syncpulse")) &&
-                        it.name.endsWith(".db")
-                }
-                .maxByOrNull { it.lastModified() }
+            // Item 24: never guess or pick the newest DB file from another account.
+            return candidates.firstOrNull { it.exists() }
         }
     }
 }

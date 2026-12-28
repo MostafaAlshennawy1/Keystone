@@ -1,3 +1,5 @@
+import 'package:sqflite/sqflite.dart' show ConflictAlgorithm;
+
 import '../../../core/database/local_database.dart';
 import '../../../core/time/clock.dart';
 import '../domain/progress_rules.dart';
@@ -30,30 +32,33 @@ class DailyStatsCalculator {
         buckets.putIfAbsent(day, _MutableDayBucket.new);
 
     // 1. Completed, non-deleted tasks.
+    // Item 18: credit completion strictly from completed_at; never fall back
+    // to updated_at (editing an old completed task must not move its day).
     final taskRows = await db.query(
       LocalDatabase.tasksTable,
-      columns: const ['completed_at', 'updated_at'],
-      where: 'is_deleted = 0 AND is_completed = 1',
+      columns: const ['completed_at'],
+      where: 'is_deleted = 0 AND is_completed = 1 AND completed_at IS NOT NULL',
     );
     for (final row in taskRows) {
-      final rawTimestamp =
-          (row['completed_at'] as String?) ?? (row['updated_at'] as String?);
+      final rawTimestamp = row['completed_at'] as String?;
       if (rawTimestamp == null || rawTimestamp.isEmpty) continue;
       final parsed = DateTime.tryParse(rawTimestamp);
       if (parsed == null) continue;
       bucketFor(_formatLocalDay(parsed)).tasksDone++;
     }
 
-    // 2. Non-deleted focus sessions.
+    // 2. Non-deleted focus sessions (credited to ended_at day, falling back
+    // to started_at only while still running — Item 29).
     final sessionRows = await db.query(
       LocalDatabase.focusSessionsTable,
-      columns: const ['started_at', 'actual_minutes', 'status', 'kind'],
+      columns: const ['started_at', 'ended_at', 'actual_minutes', 'status', 'kind'],
       where: 'is_deleted = 0',
     );
     for (final row in sessionRows) {
-      final rawStartedAt = row['started_at'] as String?;
-      if (rawStartedAt == null || rawStartedAt.isEmpty) continue;
-      final parsed = DateTime.tryParse(rawStartedAt);
+      final rawTimestamp =
+          (row['ended_at'] as String?) ?? (row['started_at'] as String?);
+      if (rawTimestamp == null || rawTimestamp.isEmpty) continue;
+      final parsed = DateTime.tryParse(rawTimestamp);
       if (parsed == null) continue;
 
       final bucket = bucketFor(_formatLocalDay(parsed));
@@ -123,20 +128,89 @@ class DailyStatsCalculator {
       preusedFreezeWeeks: preusedFreezeWeeks,
     );
 
+    // Diff-only persistence (Items 12 & 51): never wipe daily_stats or bump
+    // computed_at on unchanged days so no unnecessary uploads happen.
+    final computedDays = <String>{};
     await db.transaction((txn) async {
-      await txn.delete(LocalDatabase.dailyStatsTable);
+      final existingRows = await txn.query(LocalDatabase.dailyStatsTable);
+      final existingByDay = {
+        for (final row in existingRows)
+          if (row['day'] is String) row['day'] as String: row,
+      };
+
+      // Item 56: batch all changed inserts into one commit to minimize web
+      // service-worker/IndexedDB crossings.
+      final batch = txn.batch();
+      var hasWrites = false;
+
       for (final record in summary.days) {
-        await txn.insert(LocalDatabase.dailyStatsTable, {
-          'day': record.day,
-          'focus_minutes': record.focusMinutes,
-          'solves': record.solves,
-          'tasks_done': record.tasksDone,
-          'points': record.points,
-          'rating': record.rating,
-          'is_work_day': record.isWorkDay ? 1 : 0,
-          'froze': record.froze ? 1 : 0,
-          'computed_at': computedAt,
-        });
+        computedDays.add(record.day);
+        final isWorkDay = record.isWorkDay ? 1 : 0;
+        final froze = record.froze ? 1 : 0;
+        final existing = existingByDay[record.day];
+        if (existing != null &&
+            existing['focus_minutes'] == record.focusMinutes &&
+            existing['solves'] == record.solves &&
+            existing['tasks_done'] == record.tasksDone &&
+            existing['points'] == record.points &&
+            existing['rating'] == record.rating &&
+            existing['is_work_day'] == isWorkDay &&
+            existing['froze'] == froze) {
+          continue;
+        }
+
+        hasWrites = true;
+        batch.insert(
+          LocalDatabase.dailyStatsTable,
+          {
+            'day': record.day,
+            'focus_minutes': record.focusMinutes,
+            'solves': record.solves,
+            'tasks_done': record.tasksDone,
+            'points': record.points,
+            'rating': record.rating,
+            'is_work_day': isWorkDay,
+            'froze': froze,
+            'computed_at': computedAt,
+          },
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+
+      // Zero out dropped days (instead of deleting) so LWW propagates the
+      // change and another device's stale row cannot resurrect it.
+      for (final entry in existingByDay.entries) {
+        if (computedDays.contains(entry.key)) continue;
+        final prev = entry.value;
+        final alreadyZero =
+            (prev['focus_minutes'] ?? 0) == 0 &&
+            (prev['solves'] ?? 0) == 0 &&
+            (prev['tasks_done'] ?? 0) == 0 &&
+            (prev['points'] ?? 0) == 0 &&
+            (prev['is_work_day'] ?? 0) == 0 &&
+            (prev['froze'] ?? 0) == 0;
+        if (alreadyZero) continue;
+
+        hasWrites = true;
+        batch.insert(
+          LocalDatabase.dailyStatsTable,
+          {
+            'day': entry.key,
+            'focus_minutes': 0,
+            'solves': 0,
+            'tasks_done': 0,
+            'points': 0,
+            'rating': prev['rating'] ?? 800,
+            'is_work_day': 0,
+            'froze': 0,
+            'computed_at': computedAt,
+          },
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+
+      if (hasWrites) {
+        await batch.commit(noResult: true);
       }
     });
 

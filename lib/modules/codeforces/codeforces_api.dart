@@ -8,12 +8,14 @@ class CfSubmissionDto {
     required this.problemKey,
     required this.verdict,
     required this.submittedAt,
+    this.problemName = '',
     this.rating,
     this.tags = const <String>[],
   });
 
   final int id;
   final String problemKey;
+  final String problemName;
   final String verdict;
   final DateTime submittedAt;
   final int? rating;
@@ -30,6 +32,7 @@ class CfSubmissionDto {
     return CfSubmissionDto(
       id: (json['id'] as num).toInt(),
       problemKey: problemKey,
+      problemName: problem['name'] as String? ?? '',
       verdict: json['verdict'] as String? ?? 'UNKNOWN',
       submittedAt: DateTime.fromMillisecondsSinceEpoch(
         createdSeconds * 1000,

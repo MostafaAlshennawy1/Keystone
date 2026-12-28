@@ -113,16 +113,41 @@ class TaskLocalDataSourceImpl implements TaskLocalDataSource {
   Future<void> markSoftDeleted(String id, DateTime updatedAt) =>
       _guard(() async {
         final db = await _localDatabase.database;
-        await db.update(
-          LocalDatabase.tasksTable,
-          {
-            'is_deleted': 1,
-            'is_synced': 0,
-            'updated_at': TaskModel.normalizeUtcIso(updatedAt),
-          },
-          where: 'id = ?',
-          whereArgs: [id],
-        );
+        final utcIso = TaskModel.normalizeUtcIso(updatedAt);
+        await db.transaction((txn) async {
+          await txn.update(
+            LocalDatabase.tasksTable,
+            {
+              'is_deleted': 1,
+              'is_synced': 0,
+              'updated_at': utcIso,
+            },
+            where: 'id = ?',
+            whereArgs: [id],
+          );
+          // Item 19: clear any plan slots referencing the deleted task and
+          // detach focus sessions while keeping their logged minutes.
+          await txn.update(
+            LocalDatabase.dailyPlanTable,
+            {
+              'is_deleted': 1,
+              'is_synced': 0,
+              'updated_at': utcIso,
+            },
+            where: 'task_id = ? AND is_deleted = 0',
+            whereArgs: [id],
+          );
+          await txn.update(
+            LocalDatabase.focusSessionsTable,
+            {
+              'task_id': null,
+              'is_synced': 0,
+              'updated_at': utcIso,
+            },
+            where: 'task_id = ?',
+            whereArgs: [id],
+          );
+        });
       });
 
   @override
@@ -274,14 +299,23 @@ class TaskLocalDataSourceImpl implements TaskLocalDataSource {
                 is_completed = excluded.is_completed,
                 is_synced = 1,
                 is_deleted = excluded.is_deleted,
-                updated_at = excluded.updated_at,
+                updated_at = CASE
+                  WHEN excluded.is_deleted = 1 AND excluded.updated_at < ${LocalDatabase.tasksTable}.updated_at
+                    THEN ${LocalDatabase.tasksTable}.updated_at
+                  ELSE excluded.updated_at
+                END,
                 category = excluded.category,
                 recurrence = excluded.recurrence,
                 subtasks_json = excluded.subtasks_json,
                 reminder_minutes = excluded.reminder_minutes,
                 completed_at = excluded.completed_at
-              WHERE ${LocalDatabase.tasksTable}.is_synced = 1
-                AND excluded.updated_at > ${LocalDatabase.tasksTable}.updated_at''',
+              WHERE (excluded.is_deleted = 1 AND ${LocalDatabase.tasksTable}.is_deleted = 0)
+                 OR (
+                   ${LocalDatabase.tasksTable}.is_deleted = 0
+                   AND excluded.is_deleted = 0
+                   AND ${LocalDatabase.tasksTable}.is_synced = 1
+                   AND excluded.updated_at > ${LocalDatabase.tasksTable}.updated_at
+                 )''',
               <Object?>[
                 remote.id,
                 remote.title,

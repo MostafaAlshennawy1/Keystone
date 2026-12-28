@@ -161,9 +161,18 @@ void main() {
       expect(await cubit.ownItem(norseRental), isTrue);
 
       final records = await repository.getRecords();
-      final record = records.firstWhere((r) => r.id == norseRental.id);
-      expect(record.expiresAt, isNull);
-      expect(record.costPoints, UnlocksPage.defaultOwnCost(norseRental));
+      final itemRecords = records
+          .where((r) => r.id.split('@').first == norseRental.id)
+          .toList();
+      // Item 16: rental and own purchases are separate immutable ledger entries
+      // so upgrading never refunds the earlier rental charge.
+      expect(itemRecords, hasLength(2));
+      final ownRecord = itemRecords.firstWhere((r) => r.expiresAt == null);
+      expect(ownRecord.costPoints, UnlocksPage.defaultOwnCost(norseRental));
+      expect(
+        itemRecords.fold<int>(0, (sum, r) => sum + r.costPoints),
+        norseRental.costPoints + UnlocksPage.defaultOwnCost(norseRental),
+      );
 
       final loaded = cubit.state as UnlocksLoaded;
       expect(loaded.permanentlyOwnedIds, contains(norseRental.id));

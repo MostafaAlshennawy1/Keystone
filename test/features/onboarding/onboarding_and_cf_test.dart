@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -221,5 +223,209 @@ void main() {
       expect(find.text('1/5 (20%)'), findsOneWidget);
       expect(find.text('Codeforces Round 999 (Div. 2)'), findsOneWidget);
     });
+
+    testWidgets(
+      'sync persists cf_problems, cf_submissions, and deduplicated proof_events',
+      (tester) async {
+        final localDb = LocalDatabase(
+          databaseFactoryOverride: databaseFactoryFfi,
+          databasePathOverride: inMemoryDatabasePath,
+        );
+        addTearDown(localDb.close);
+
+        final fakeApi = _FakeCodeforcesApi(
+          submissions: [
+            CfSubmissionDto(
+              id: 101,
+              problemKey: '2000A',
+              problemName: 'Alpha',
+              verdict: 'OK',
+              submittedAt: DateTime.utc(2026, 12, 20, 12, 0),
+              rating: 800,
+              tags: const ['greedy'],
+            ),
+            CfSubmissionDto(
+              id: 102,
+              problemKey: '2000B',
+              problemName: 'Beta',
+              verdict: 'WRONG_ANSWER',
+              submittedAt: DateTime.utc(2026, 12, 21, 12, 0),
+              rating: 1200,
+              tags: const ['dp'],
+            ),
+          ],
+        );
+
+        final db = (await tester.runAsync(() => localDb.database))!;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: CodeforcesPage(
+              defaultHandle: 'tourist',
+              api: fakeApi,
+              localDatabase: localDb,
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await tester.pump();
+
+        await tester.tap(find.byKey(const Key('cf_sync_button')));
+        await tester.pump();
+        for (var i = 0; i < 30; i++) {
+          final count = (await tester.runAsync(
+            () => db.query(LocalDatabase.cfProblemsTable),
+          ))!.length;
+          if (count == 2) break;
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 50)),
+          );
+          await tester.pump();
+        }
+        await tester.pump();
+
+        final problems = await tester.runAsync(
+          () => db.query(
+            LocalDatabase.cfProblemsTable,
+            orderBy: 'problem_key ASC',
+          ),
+        );
+        expect(problems!, hasLength(2));
+        expect(problems[0]['problem_key'], '2000A');
+        expect(problems[0]['name'], 'Alpha');
+        expect(problems[0]['rating'], 800);
+        expect(jsonDecode(problems[0]['tags'] as String), ['greedy']);
+
+        final submissions = await tester.runAsync(
+          () => db.query(
+            LocalDatabase.cfSubmissionsTable,
+            orderBy: 'id ASC',
+          ),
+        );
+        expect(submissions!, hasLength(2));
+        expect(submissions[0]['id'], 101);
+        expect(submissions[0]['verdict'], 'OK');
+        expect(submissions[1]['id'], 102);
+        expect(submissions[1]['verdict'], 'WRONG_ANSWER');
+
+        final proofs = await tester.runAsync(
+          () => db.query(LocalDatabase.proofEventsTable),
+        );
+        expect(proofs!, hasLength(1));
+        expect(proofs.first['id'], 'cf-solve-101');
+        expect(proofs.first['kind'], 'solve');
+        expect(proofs.first['problem_key'], '2000A');
+        expect(proofs.first['rating'], 800);
+        expect(jsonDecode(proofs.first['tags'] as String), ['greedy']);
+        expect(proofs.first['occurred_at'], '2026-12-20T12:00:00.000Z');
+        expect(proofs.first['is_synced'], 0);
+        expect(proofs.first['is_deleted'], 0);
+
+        // Simulate prior sync and verify repeated sync ignores existing solve.
+        await tester.runAsync(
+          () => db.update(
+            LocalDatabase.proofEventsTable,
+            {'is_synced': 1},
+            where: 'id = ?',
+            whereArgs: ['cf-solve-101'],
+          ),
+        );
+
+        await tester.tap(find.byKey(const Key('cf_sync_button')));
+        await tester.pump();
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 200)),
+        );
+        await tester.pump();
+
+        final proofsAfterResync = await tester.runAsync(
+          () => db.query(LocalDatabase.proofEventsTable),
+        );
+        expect(proofsAfterResync!, hasLength(1));
+        expect(proofsAfterResync.first['is_synced'], 1);
+      },
+    );
+
+    testWidgets('loads cached cf_problems and cf_submissions offline on init', (
+      tester,
+    ) async {
+      final localDb = LocalDatabase(
+        databaseFactoryOverride: databaseFactoryFfi,
+        databasePathOverride: inMemoryDatabasePath,
+      );
+      addTearDown(localDb.close);
+
+      await tester.runAsync(() async {
+        await localDb.setSetting(
+          CodeforcesPage.handleSettingKey,
+          'offline_user',
+        );
+        final db = await localDb.database;
+        await db.insert(LocalDatabase.cfProblemsTable, {
+          'problem_key': '2010C',
+          'name': 'Cached Problem',
+          'rating': 1400,
+          'tags': jsonEncode(['graphs']),
+          'updated_at': '2026-12-22T10:00:00.000Z',
+        });
+        await db.insert(LocalDatabase.cfSubmissionsTable, {
+          'id': 201,
+          'problem_key': '2010C',
+          'verdict': 'WRONG_ANSWER',
+          'submitted_at': '2026-12-22T09:00:00.000Z',
+          'rating': null,
+          'tags': '[]',
+          'updated_at': '2026-12-22T10:00:00.000Z',
+        });
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: CodeforcesPage(
+            localDatabase: localDb,
+          ),
+        ),
+      );
+      for (var i = 0; i < 30; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await tester.pump();
+        if (find.text('2010C').evaluate().isNotEmpty) break;
+      }
+
+      expect(find.text('2010C'), findsOneWidget);
+      expect(find.text('1400'), findsOneWidget);
+      expect(find.text('graphs'), findsOneWidget);
+      expect(find.text('Not enough tag data yet.'), findsOneWidget);
+      expect(
+        find.text('Not loaded yet. Enter a handle and tap Sync.'),
+        findsNothing,
+      );
+    });
   });
+}
+
+class _FakeCodeforcesApi extends CodeforcesApi {
+  _FakeCodeforcesApi({required this.submissions});
+
+  final List<CfSubmissionDto> submissions;
+
+  @override
+  Future<({String? error, List<CfSubmissionDto> data})> fetchUserStatus({
+    required String handle,
+    int from = 1,
+    int count = 200,
+  }) async {
+    return (error: null, data: submissions);
+  }
+
+  @override
+  Future<({String? error, List<CfContestDto> data})> fetchContestList({
+    bool gym = false,
+  }) async {
+    return (error: null, data: const <CfContestDto>[]);
+  }
 }

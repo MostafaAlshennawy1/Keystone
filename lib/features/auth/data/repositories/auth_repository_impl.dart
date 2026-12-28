@@ -17,11 +17,15 @@ class AuthRepositoryImpl implements AuthRepository {
     required Dio dio,
     required AuthLocalDataSource localDataSource,
     Future<void> Function(String? email)? onUserChanged,
+    Future<SignOutSyncReport> Function()? onPushBeforeLogout,
     Future<void> Function()? onBeforeLogout,
+    Future<void> Function()? onDeleteLocalData,
   }) : _dio = dio,
        _local = localDataSource,
        _onUserChanged = onUserChanged,
-       _onBeforeLogout = onBeforeLogout;
+       _onPushBeforeLogout = onPushBeforeLogout,
+       _onBeforeLogout = onBeforeLogout,
+       _onDeleteLocalData = onDeleteLocalData;
 
   /// Used when a token exists but no email was persisted (legacy sessions).
   static const String fallbackEmail = 'user@keystone.local';
@@ -29,7 +33,9 @@ class AuthRepositoryImpl implements AuthRepository {
   final Dio _dio;
   final AuthLocalDataSource _local;
   final Future<void> Function(String? email)? _onUserChanged;
+  final Future<SignOutSyncReport> Function()? _onPushBeforeLogout;
   final Future<void> Function()? _onBeforeLogout;
+  final Future<void> Function()? _onDeleteLocalData;
 
   @override
   Future<({Failure? failure, String? email})> login({
@@ -277,20 +283,76 @@ class AuthRepositoryImpl implements AuthRepository {
   }
 
   @override
+  Future<Failure?> updatePassword(String newPassword) async {
+    try {
+      // AuthInterceptor skips attaching Authorization on /auth/* paths, so
+      // attach the recovery session's Bearer token explicitly for GoTrue.
+      final token = await _local.getAccessToken();
+      if (token == null || token.isEmpty) {
+        return const ServerFailure(
+          message: 'Password reset session expired. Request a new reset link.',
+        );
+      }
+      await _dio.put<dynamic>(
+        '/auth/v1/user',
+        data: {'password': newPassword},
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
+      );
+      return null;
+    } on DioException catch (e) {
+      return _mapDioException(e);
+    } on CacheException catch (e) {
+      return CacheFailure(message: e.message);
+    } catch (e) {
+      return ServerFailure(message: 'Failed to update password: $e');
+    }
+  }
+
+  @override
+  Future<SignOutSyncReport> prepareSignOut() async {
+    final push = _onPushBeforeLogout;
+    if (push == null) return const SignOutSyncReport();
+    try {
+      return await push();
+    } catch (e) {
+      return SignOutSyncReport(pushError: e.toString());
+    }
+  }
+
+  @override
   Future<Failure?> deleteAccount() async {
     if (!ApiConstants.useMockRemote) {
       try {
-        await _dio.post<dynamic>('/rest/v1/rpc/delete_my_account');
+        await _dio.post<dynamic>('/rest/v1/rpc/delete_user_account');
       } on DioException catch (e) {
-        // Gracefully proceed if the delete RPC isn't deployed yet.
-        if (e.response?.statusCode != 404) {
-          return _mapDioException(e);
-        }
+        // Never swallow 404 or any other failure: if the RPC is missing or
+        // fails, report the error and delete nothing locally.
+        return _mapDioException(e);
       } on CacheException catch (e) {
         return CacheFailure(message: e.message);
+      } catch (e) {
+        return ServerFailure(message: 'Failed to delete account: $e');
       }
     }
-    return logout();
+
+    // Remote deletion succeeded: now remove local DB files, tokens, and session.
+    Failure? firstFailure;
+
+    Future<void> runStep(Future<void> Function() step) async {
+      try {
+        await step();
+      } on CacheException catch (e) {
+        firstFailure ??= CacheFailure(message: e.message);
+      } catch (e) {
+        firstFailure ??= CacheFailure(message: e.toString());
+      }
+    }
+
+    await runStep(() async => _onBeforeLogout?.call());
+    await runStep(() async => _onDeleteLocalData?.call());
+    await runStep(_local.clearAll);
+    await runStep(() async => _onUserChanged?.call(null));
+    return firstFailure;
   }
 
   @override
@@ -307,6 +369,28 @@ class AuthRepositoryImpl implements AuthRepository {
       }
     }
 
+    // Item 8: best-effort server-side session revocation before clearing
+    // local tokens so a copied refresh token cannot keep working.
+    if (!ApiConstants.useMockRemote && ApiConstants.useSupabase) {
+      try {
+        final token = await _local.getAccessToken();
+        if (token != null && token.isNotEmpty) {
+          await _dio.post<dynamic>(
+            '/auth/v1/logout',
+            options: Options(
+              headers: {'Authorization': 'Bearer $token'},
+              validateStatus: (s) => s != null && s < 500,
+            ),
+          );
+        }
+      } catch (_) {
+        // Offline or server unavailable: still complete local sign-out.
+      }
+    }
+
+    // Keep the per-user SQLite file intact so signing back in restores any
+    // unsynced local work. Only stop background hooks, clear tokens, and
+    // detach the active DB handle.
     await runStep(() async => _onBeforeLogout?.call());
     await runStep(_local.clearAll);
     await runStep(() async => _onUserChanged?.call(null));

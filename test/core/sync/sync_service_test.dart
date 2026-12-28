@@ -82,7 +82,7 @@ void main() {
     });
 
     test(
-      'push phase upserts active pending tasks and deletes soft-deleted pending tasks',
+      'push phase upserts both active and soft-deleted (tombstone) pending tasks',
       () async {
         final activePending = makeTask(
           id: 'active-1',
@@ -102,18 +102,16 @@ void main() {
         when(
           () => mockRemote.upsertTask(activePending),
         ).thenAnswer((_) async => activePending.copyWith(isSynced: true));
+        when(
+          () => mockRemote.upsertTask(deletedPending),
+        ).thenAnswer((_) async => deletedPending.copyWith(isSynced: true));
         when(() => mockLocal.markAsSyncedBatch(any())).thenAnswer((_) async {});
-        when(() => mockRemote.deleteTask('deleted-1')).thenAnswer((_) async {});
-        when(() => mockLocal.hardDeleteTasks(any())).thenAnswer((_) async {});
         when(
           () => mockRemote.fetchTasks(updatedSince: any(named: 'updatedSince')),
         ).thenAnswer((_) async => []);
         when(
           () => mockLocal.reconcileRemoteTasks(any()),
         ).thenAnswer((_) async {});
-        when(
-          () => mockLocal.getSyncedActiveTaskIds(),
-        ).thenAnswer((_) async => []);
 
         final result = await syncService.syncAll();
 
@@ -122,16 +120,15 @@ void main() {
         expect(result.failedCount, 0);
 
         verify(() => mockRemote.upsertTask(activePending)).called(1);
+        verify(() => mockRemote.upsertTask(deletedPending)).called(1);
+        verifyNever(() => mockRemote.deleteTask(any()));
+        verifyNever(() => mockLocal.hardDeleteTasks(any()));
         expect(
           verify(() => mockLocal.markAsSyncedBatch(captureAny())).captured,
           [
-            {'active-1': baseDate},
+            {'active-1': baseDate, 'deleted-1': baseDate},
           ],
         );
-        verify(() => mockRemote.deleteTask('deleted-1')).called(1);
-        expect(verify(() => mockLocal.hardDeleteTasks(captureAny())).captured, [
-          {'deleted-1': baseDate},
-        ]);
       },
     );
 
@@ -167,8 +164,8 @@ void main() {
         expect(result.skipped, isFalse);
         expect(result.failedCount, 1);
         expect(result.pushedCount, 1);
-        expect(result.errorMessage, contains('500 Server Error'));
-        expect(syncService.lastErrorMessage, contains('500 Server Error'));
+        expect(result.errorMessage, isNot(contains('Exception')));
+        expect(syncService.lastErrorMessage, result.errorMessage);
 
         verify(() => mockRemote.upsertTask(failingTask)).called(1);
         verify(() => mockRemote.upsertTask(succeedingTask)).called(1);
@@ -185,11 +182,11 @@ void main() {
     );
 
     test(
-      'pull phase reconciles remote tasks, hard-deletes missing synced local IDs, and emits status/completion events',
+      'pull phase reconciles remote tasks including tombstones and emits status/completion events',
       () async {
         final remoteTasks = [
           makeTask(id: 'r-1', isSynced: true),
-          makeTask(id: 'r-2', isSynced: true),
+          makeTask(id: 'r-2', isSynced: true, isDeleted: true),
         ];
 
         when(() => mockNetworkInfo.isConnected).thenAnswer((_) async => true);
@@ -200,13 +197,6 @@ void main() {
         when(
           () => mockLocal.reconcileRemoteTasks(remoteTasks),
         ).thenAnswer((_) async {});
-        when(
-          () => mockLocal.getSyncedActiveTaskIds(),
-        ).thenAnswer((_) async => ['r-1', 'deleted-remotely']);
-        when(
-          () => mockLocal.getSyncedActiveTaskVersions(['deleted-remotely']),
-        ).thenAnswer((_) async => {'deleted-remotely': baseDate});
-        when(() => mockLocal.hardDeleteTasks(any())).thenAnswer((_) async {});
 
         final statuses = <SyncStatus>[];
         var completedEvents = 0;
@@ -227,10 +217,7 @@ void main() {
           () => mockRemote.fetchTasks(updatedSince: any(named: 'updatedSince')),
         ).called(1);
         verify(() => mockLocal.reconcileRemoteTasks(remoteTasks)).called(1);
-        verify(() => mockLocal.getSyncedActiveTaskIds()).called(1);
-        expect(verify(() => mockLocal.hardDeleteTasks(captureAny())).captured, [
-          {'deleted-remotely': baseDate},
-        ]);
+        verifyNever(() => mockLocal.hardDeleteTasks(any()));
 
         expect(statuses, [SyncStatus.syncing, SyncStatus.idle]);
         expect(completedEvents, 1);
@@ -326,7 +313,7 @@ void main() {
         expect(result.failedCount, 1);
         expect(
           result.errorMessage,
-          'Sync failed (403): [42501] permission denied for table tasks',
+          'Sync was denied by the server. Please sign in again.',
         );
         expect(syncService.lastErrorMessage, result.errorMessage);
         expect(statuses, [SyncStatus.syncing, SyncStatus.error]);

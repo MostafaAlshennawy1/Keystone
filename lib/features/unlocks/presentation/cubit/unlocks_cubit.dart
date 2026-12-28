@@ -28,6 +28,7 @@ class UnlocksCubit extends Cubit<UnlocksState> {
   final DailyStatsCalculator _statsCalculator;
   final Clock _clock;
   void Function()? _onLocalMutation;
+  bool _purchaseInFlight = false;
 
   /// Sets or clears the callback invoked after local unlock mutations.
   void setOnLocalMutation(void Function()? cb) {
@@ -66,31 +67,43 @@ class UnlocksCubit extends Cubit<UnlocksState> {
   /// Purchases a timed rental for [item] if [UnlocksLoaded.availablePoints]
   /// covers [UnlockItem.costPoints].
   Future<bool> rentItem(UnlockItem item) async {
-    final current = await _ensureLoaded();
-    if (current == null) return false;
+    if (_purchaseInFlight) return false;
+    _purchaseInFlight = true;
+    try {
+      final current = await _ensureLoaded();
+      if (current == null) return false;
+      if (current.permanentlyOwnedIds.contains(item.id)) return false;
 
-    if (current.availablePoints < item.costPoints) {
-      emit(
-        current.copyWith(
-          feedbackMessage: 'Not enough points to rent ${item.title}.',
-        ),
+      if (current.availablePoints < item.costPoints) {
+        emit(
+          current.copyWith(
+            feedbackMessage: 'Not enough points to rent ${item.title}.',
+          ),
+        );
+        return false;
+      }
+
+      final now = _clock.now().toUtc();
+      final existingRecords = await _unlocksRepository.getRecords();
+      final hasExistingRow = existingRecords.any((r) => r.id == item.id);
+      final recordId = hasExistingRow
+          ? '${item.id}@${now.microsecondsSinceEpoch}'
+          : item.id;
+      final record = UnlockRecord(
+        id: recordId,
+        kind: UnlockItem.kindShop,
+        costPoints: item.costPoints,
+        unlockedAt: now,
+        expiresAt: now.add(Duration(days: item.rentalDays ?? 7)),
       );
-      return false;
+
+      await _unlocksRepository.grantUnlock(record);
+      await _reload(feedbackMessage: 'Rented ${item.title}.');
+      _onLocalMutation?.call();
+      return true;
+    } finally {
+      _purchaseInFlight = false;
     }
-
-    final now = _clock.now().toUtc();
-    final record = UnlockRecord(
-      id: item.id,
-      kind: UnlockItem.kindShop,
-      costPoints: item.costPoints,
-      unlockedAt: now,
-      expiresAt: now.add(Duration(days: item.rentalDays ?? 7)),
-    );
-
-    await _unlocksRepository.grantUnlock(record);
-    await _reload(feedbackMessage: 'Rented ${item.title}.');
-    _onLocalMutation?.call();
-    return true;
   }
 
   /// Permanently unlocks [item] using [UnlocksPage.defaultOwnCost].
@@ -99,32 +112,46 @@ class UnlocksCubit extends Cubit<UnlocksState> {
   /// previously rented item replaces that row with `expiresAt: null` and
   /// `costPoints: ownCost` via LWW upsert.
   Future<bool> ownItem(UnlockItem item) async {
-    final current = await _ensureLoaded();
-    if (current == null) return false;
+    if (_purchaseInFlight) return false;
+    _purchaseInFlight = true;
+    try {
+      final current = await _ensureLoaded();
+      if (current == null) return false;
+      if (current.permanentlyOwnedIds.contains(item.id)) return false;
 
-    final ownCost = UnlocksPage.defaultOwnCost(item);
-    if (current.availablePoints < ownCost) {
-      emit(
-        current.copyWith(
-          feedbackMessage: 'Not enough points to own ${item.title}.',
-        ),
+      final ownCost = UnlocksPage.defaultOwnCost(item);
+      if (current.availablePoints < ownCost) {
+        emit(
+          current.copyWith(
+            feedbackMessage: 'Not enough points to own ${item.title}.',
+          ),
+        );
+        return false;
+      }
+
+      final now = _clock.now().toUtc();
+      final existingRecords = await _unlocksRepository.getRecords();
+      final hasBaseRow = existingRecords.any((r) => r.id == item.id);
+      // Item 16: preserve prior rental charge rows instead of overwriting them
+      // with the Own purchase (which would silently refund the rental).
+      final recordId = hasBaseRow
+          ? '${item.id}@${now.microsecondsSinceEpoch}'
+          : item.id;
+      final record = UnlockRecord(
+        id: recordId,
+        kind: UnlockItem.kindShop,
+        costPoints: ownCost,
+        unlockedAt: now,
+        expiresAt: null,
       );
-      return false;
+
+      await _unlocksRepository.grantUnlock(record);
+      await _reload(feedbackMessage: 'Owned ${item.title}.');
+      _onLocalMutation?.call();
+      return true;
+    } finally {
+      _purchaseInFlight = false;
     }
-
-    final now = _clock.now().toUtc();
-    final record = UnlockRecord(
-      id: item.id,
-      kind: UnlockItem.kindShop,
-      costPoints: ownCost,
-      unlockedAt: now,
-      expiresAt: null,
-    );
-
-    await _unlocksRepository.grantUnlock(record);
-    await _reload(feedbackMessage: 'Owned ${item.title}.');
-    _onLocalMutation?.call();
-    return true;
   }
 
   /// Clears any transient [UnlocksLoaded.feedbackMessage].
@@ -166,24 +193,51 @@ class UnlocksCubit extends Cubit<UnlocksState> {
       final rawActiveIds = <String>{};
       final permanentlyOwnedIds = <String>{};
       final rentalExpiries = <String, DateTime>{};
+      final existingIds = <String>{for (final record in records) record.id};
 
+      var persistedNewTier = false;
       for (final item in UnlockEvaluator.catalogue) {
         if (item.kind == UnlockItem.kindTier &&
             item.requiredRating != null &&
             summary.currentRating >= item.requiredRating!) {
           rawActiveIds.add(item.id);
+          if (!existingIds.contains(item.id)) {
+            await _unlocksRepository.grantUnlock(
+              UnlockRecord(
+                id: item.id,
+                kind: UnlockItem.kindTier,
+                costPoints: 0,
+                unlockedAt: now,
+                expiresAt: null,
+              ),
+            );
+            existingIds.add(item.id);
+            persistedNewTier = true;
+          }
         }
+      }
+      if (persistedNewTier) {
+        _onLocalMutation?.call();
       }
 
       for (final record in records) {
+        final baseId = record.id.split('@').first;
         if (record.expiresAt == null) {
-          permanentlyOwnedIds.add(record.id);
-          rawActiveIds.add(record.id);
+          rawActiveIds.add(baseId);
+          if (record.kind != UnlockItem.kindTier) {
+            permanentlyOwnedIds.add(baseId);
+          }
         } else if (record.isActiveAt(now)) {
-          rawActiveIds.add(record.id);
-          rentalExpiries[record.id] = record.expiresAt!.toUtc();
+          rawActiveIds.add(baseId);
+          final expiry = record.expiresAt!.toUtc();
+          final existing = rentalExpiries[baseId];
+          if (existing == null || expiry.isAfter(existing)) {
+            rentalExpiries[baseId] = expiry;
+          }
         }
       }
+      // Once permanently owned, never surface a stale rental expiry badge.
+      rentalExpiries.removeWhere((id, _) => permanentlyOwnedIds.contains(id));
 
       emit(
         UnlocksLoaded(

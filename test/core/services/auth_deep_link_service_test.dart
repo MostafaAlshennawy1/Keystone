@@ -10,20 +10,43 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('parseAuthRedirect', () {
-    test('parses success tokens from the URL fragment', () {
+    test('parses success tokens from the URL fragment on keystone://auth/callback', () {
       final redirect = parseAuthRedirect(
-        'syncpulse://auth/callback#access_token=acc123&refresh_token=ref456&type=signup',
+        'keystone://auth/callback#access_token=acc123&refresh_token=ref456&type=signup',
       );
 
       expect(redirect.isSuccess, isTrue);
       expect(redirect.accessToken, 'acc123');
       expect(redirect.refreshToken, 'ref456');
+      expect(redirect.type, 'signup');
       expect(redirect.errorMessage, isNull);
+    });
+
+    test('ignores legacy syncpulse:// scheme and query-string tokens', () {
+      final legacy = parseAuthRedirect(
+        'syncpulse://auth/callback#access_token=acc123&refresh_token=ref456',
+      );
+      expect(legacy.ignored, isTrue);
+      expect(legacy.isSuccess, isFalse);
+
+      final queryTokens = parseAuthRedirect(
+        'keystone://auth/callback?access_token=evil&refresh_token=evil',
+      );
+      expect(queryTokens.ignored, isTrue);
+      expect(queryTokens.isSuccess, isFalse);
+    });
+
+    test('marks recovery links distinctly', () {
+      final recovery = parseAuthRedirect(
+        'keystone://auth/callback#access_token=acc&refresh_token=ref&type=recovery',
+      );
+      expect(recovery.isSuccess, isTrue);
+      expect(recovery.isRecovery, isTrue);
     });
 
     test('maps otp_expired to a friendly resend message', () {
       final redirect = parseAuthRedirect(
-        'syncpulse://auth/callback#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired',
+        'keystone://auth/callback#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired',
       );
 
       expect(redirect.isSuccess, isFalse);
@@ -33,7 +56,7 @@ void main() {
 
     test('falls back to error_description for other errors', () {
       final redirect = parseAuthRedirect(
-        'syncpulse://auth/callback#error=access_denied&error_description=Something+went+wrong',
+        'keystone://auth/callback#error=access_denied&error_description=Something+went+wrong',
       );
 
       expect(redirect.errorMessage, contains('Something went wrong'));
@@ -72,7 +95,7 @@ void main() {
 
     test('cold-start success link completes sign-in via AuthCubit', () async {
       initialLink =
-          'syncpulse://auth/callback#access_token=acc&refresh_token=ref';
+          'keystone://auth/callback#access_token=acc&refresh_token=ref';
 
       await service.handleInitialLink();
 
@@ -89,7 +112,7 @@ void main() {
       'cold-start expired link is stashed for display after first frame',
       () async {
         initialLink =
-            'syncpulse://auth/callback#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired';
+            'keystone://auth/callback#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired';
 
         await service.handleInitialLink();
 
@@ -114,7 +137,7 @@ void main() {
         const StandardMethodCodec().encodeMethodCall(
           const MethodCall(
             'onAuthLink',
-            'syncpulse://auth/callback#error=access_denied&error_code=otp_expired',
+            'keystone://auth/callback#error=access_denied&error_code=otp_expired',
           ),
         ),
         (_) {},

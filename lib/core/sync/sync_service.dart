@@ -81,7 +81,7 @@ class SyncService {
   static const Duration _syncDebounce = Duration(milliseconds: 1500);
 
   /// Max concurrent push requests; bounds latency without unbounded fan-out.
-  static const int _maxConcurrentPushes = 4;
+  static const int _maxConcurrentPushes = 16;
 
   /// Emits whenever a sync cycle completes successfully.
   Stream<SyncCompletionEvent> get onSyncCompleted => _syncController.stream;
@@ -207,11 +207,11 @@ class SyncService {
 
       // Push Phase: process pending rows in bounded-concurrency chunks so one
       // failure does not block remaining queued mutations, then persist the
-      // local bookkeeping in single batch writes instead of one per row.
+      // Push Phase: process pending rows (including tombstones) in
+      // bounded-concurrency chunks, then mark synced in one batch.
       final pendingTasks = await _localDataSource.getPendingSyncTasks();
       if (_isStale(epoch)) return const SyncResult(skipped: true);
       final syncedTaskVersions = <String, DateTime>{};
-      final deletedTaskVersions = <String, DateTime>{};
       String? firstPushError;
       var authAborted = false;
       for (
@@ -222,19 +222,18 @@ class SyncService {
         final end = start + _maxConcurrentPushes > pendingTasks.length
             ? pendingTasks.length
             : start + _maxConcurrentPushes;
+        final chunkSynced = <String, DateTime>{};
         await Future.wait([
           for (final task in pendingTasks.sublist(start, end))
             () async {
               final versionKey = _versionKey(task);
               if (_permanentlyFailedVersions.contains(versionKey)) return;
               try {
-                if (task.isDeleted) {
-                  await _remoteDataSource.deleteTask(task.id);
-                  deletedTaskVersions[task.id] = task.updatedAt;
-                } else {
-                  await _remoteDataSource.upsertTask(task);
-                  syncedTaskVersions[task.id] = task.updatedAt;
-                }
+                // Both live rows and tombstones (is_deleted = true) upsert so
+                // deletions propagate to all devices and never vanish silently.
+                await _remoteDataSource.upsertTask(task);
+                chunkSynced[task.id] = task.updatedAt;
+                syncedTaskVersions[task.id] = task.updatedAt;
               } on UnauthorizedException catch (e) {
                 authAborted = true;
                 failedCount++;
@@ -245,10 +244,13 @@ class SyncService {
                   authAborted = true;
                   failedCount++;
                   firstPushError ??= _formatError(e);
-                } else if (task.isDeleted && code == 404) {
-                  // Already gone remotely; finish the local delete.
-                  deletedTaskVersions[task.id] = task.updatedAt;
-                } else if (code == 400 || code == 422) {
+                } else if (code == 400 ||
+                    code == 403 ||
+                    code == 404 ||
+                    code == 409 ||
+                    code == 422) {
+                  // Item 23: park non-retryable client/auth/conflict errors so
+                  // the sync banner does not loop forever.
                   _permanentlyFailedVersions.add(versionKey);
                   failedCount++;
                   firstPushError ??= _formatError(e);
@@ -263,16 +265,15 @@ class SyncService {
               }
             }(),
         ]);
+        // Item 50: mark each batch synced immediately so an interruption never
+        // repeats work already accepted by the server.
+        if (chunkSynced.isNotEmpty) {
+          await _localDataSource.markAsSyncedBatch(chunkSynced);
+        }
         if (authAborted) break;
       }
       if (_isStale(epoch)) return const SyncResult(skipped: true);
-      pushedCount = syncedTaskVersions.length + deletedTaskVersions.length;
-      if (syncedTaskVersions.isNotEmpty) {
-        await _localDataSource.markAsSyncedBatch(syncedTaskVersions);
-      }
-      if (deletedTaskVersions.isNotEmpty) {
-        await _localDataSource.hardDeleteTasks(deletedTaskVersions);
-      }
+      pushedCount = syncedTaskVersions.length;
 
       if (authAborted) {
         _lastErrorMessage = firstPushError ?? 'Authentication expired.';
@@ -301,24 +302,7 @@ class SyncService {
       if (_isStale(epoch)) return const SyncResult(skipped: true);
       await _localDataSource.reconcileRemoteTasks(remoteTasks);
       pulledCount = remoteTasks.length;
-
-      if (since == null) {
-        // Remote Deletion Reconciliation (full snapshots only): remove synced
-        // active local rows absent from the remote snapshot, in one batch.
-        final remoteIds = remoteTasks.map((t) => t.id).toSet();
-        final localSyncedActiveIds = await _localDataSource
-            .getSyncedActiveTaskIds();
-        final missingIds = [
-          for (final localId in localSyncedActiveIds)
-            if (!remoteIds.contains(localId)) localId,
-        ];
-        if (missingIds.isNotEmpty) {
-          final localVersions = await _localDataSource
-              .getSyncedActiveTaskVersions(missingIds);
-          await _localDataSource.hardDeleteTasks(localVersions);
-          deletedLocallyCount = missingIds.length;
-        }
-      }
+      deletedLocallyCount = remoteTasks.where((t) => t.isDeleted).length;
 
       if (remoteTasks.isNotEmpty) {
         var newest = remoteTasks.first.updatedAt;
@@ -364,19 +348,31 @@ class SyncService {
 
   String _formatError(Object error) {
     if (error is UnauthorizedException) {
-      return error.message;
+      return 'Your session expired. Please sign in again.';
     }
     if (error is ServerException) {
       final code = error.statusCode;
+      if (code == 403) {
+        return 'Sync was denied by the server. Please sign in again.';
+      }
+      if (code == 409) {
+        return 'A sync conflict occurred. Changes will stay on this device.';
+      }
+      if (code == 404) {
+        return 'An item was missing on the server and was skipped.';
+      }
+      if (code == 400 || code == 422) {
+        return 'Some changes could not be accepted by the server.';
+      }
       return code != null
-          ? 'Sync failed ($code): ${error.message}'
-          : 'Sync failed: ${error.message}';
+          ? 'Server unavailable (error $code). Will retry automatically.'
+          : 'Could not reach the server. Will retry automatically.';
     }
     if (error is CacheException) {
-      return 'Local storage error: ${error.message}';
+      return 'Could not save changes on this device.';
     }
-    final text = error.toString().replaceFirst(RegExp(r'^Exception:\s*'), '');
-    return 'Sync failed: $text';
+    // Item 23: never expose raw exception text or stack traces to users.
+    return 'Sync paused due to a connection issue. Will retry automatically.';
   }
 
   void _emitStatus(SyncStatus status) {
@@ -393,6 +389,24 @@ class SyncService {
 
   static String _versionKey(TaskEntity task) =>
       '${task.id}|${task.updatedAt.toUtc().toIso8601String()}';
+
+  /// Pushes pending tasks and returns how many tasks remain unsynced.
+  Future<({int remainingTasks, String? error})>
+  pushAllAndCountRemaining() async {
+    final inFlight = _activeSyncFuture;
+    if (inFlight != null) {
+      try {
+        await inFlight;
+      } catch (_) {}
+    }
+    final result = await syncAll();
+    final remaining = (await _localDataSource.getPendingSyncTasks()).length;
+    String? error = result.errorMessage;
+    if (error == null && result.skipped && remaining > 0) {
+      error = 'Unable to sync while offline.';
+    }
+    return (remainingTasks: remaining, error: error);
+  }
 
   /// Cancels connectivity listeners and closes stream controllers.
   Future<void> dispose() async {

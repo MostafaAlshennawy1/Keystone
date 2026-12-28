@@ -149,7 +149,7 @@ void main() {
     expect(quiet, isTrue);
   });
 
-  testWidgets('shows unsynced warning dialog on sign out when pending > 0', (
+  testWidgets('delegates sign out directly to single-confirmation callback', (
     tester,
   ) async {
     var signedOut = false;
@@ -171,22 +171,8 @@ void main() {
     await tester.tap(find.text('Sign Out'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Unsynced Changes'), findsOneWidget);
-    expect(
-      find.text(
-        'You have 3 unsynced changes that may be lost if you sign out now. Sign out anyway?',
-      ),
-      findsOneWidget,
-    );
-
-    await tester.tap(find.text('Cancel'));
-    await tester.pumpAndSettle();
-    expect(signedOut, isFalse);
-
-    await tester.tap(find.text('Sign Out'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Sign Out Anyway'));
-    await tester.pumpAndSettle();
+    // Item 1: no duplicate first dialog inside SettingsPage.
+    expect(find.text('Unsynced Changes'), findsNothing);
     expect(signedOut, isTrue);
   });
 

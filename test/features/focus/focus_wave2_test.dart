@@ -49,6 +49,41 @@ class _FakeFocusRepository implements FocusRepository {
       (failure: null, value: List<FocusSession>.from(sessions));
 
   @override
+  Future<({Failure? failure, FocusSession? value})> pauseSession(
+    String id,
+  ) async {
+    final now = DateTime.utc(2026, 12, 24, 10, 0);
+    return (
+      failure: null,
+      value: FocusSession(
+        id: id,
+        startedAt: now,
+        plannedMinutes: 50,
+        status: FocusSession.statusRunning,
+        pausedAt: now,
+        updatedAt: now,
+      ),
+    );
+  }
+
+  @override
+  Future<({Failure? failure, FocusSession? value})> resumeSession(
+    String id,
+  ) async {
+    final now = DateTime.utc(2026, 12, 24, 10, 0);
+    return (
+      failure: null,
+      value: FocusSession(
+        id: id,
+        startedAt: now,
+        plannedMinutes: 50,
+        status: FocusSession.statusRunning,
+        updatedAt: now,
+      ),
+    );
+  }
+
+  @override
   Future<({Failure? failure, FocusSession? value})> getRunningSession() async =>
       (failure: null, value: null);
 
@@ -117,7 +152,7 @@ void main() {
 
       // Advance 10 minutes into the block -> 40m remaining.
       clock.advance(const Duration(minutes: 10));
-      cubit.pauseBlock();
+      await cubit.pauseBlock();
 
       final paused = cubit.state as FocusRunning;
       expect(paused.isPaused, isTrue);
@@ -131,7 +166,7 @@ void main() {
       expect((cubit.state as FocusRunning).remainingDuration, const Duration(minutes: 40));
 
       // Resume -> still 40m remaining because paused time was offset.
-      cubit.resumeBlock();
+      await cubit.resumeBlock();
       final resumed = cubit.state as FocusRunning;
       expect(resumed.isPaused, isFalse);
       expect(resumed.pausedRemaining, isNull);

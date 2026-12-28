@@ -23,10 +23,10 @@ class SubtaskEditorList extends StatefulWidget {
   final String headerLabel;
 
   @override
-  State<SubtaskEditorList> createState() => _SubtaskEditorListState();
+  State<SubtaskEditorList> createState() => SubtaskEditorListState();
 }
 
-class _SubtaskEditorListState extends State<SubtaskEditorList> {
+class SubtaskEditorListState extends State<SubtaskEditorList> {
   static const Uuid _uuid = Uuid();
 
   String? _editingId;
@@ -35,6 +35,26 @@ class _SubtaskEditorListState extends State<SubtaskEditorList> {
   final TextEditingController _addController = TextEditingController();
   bool _isAdding = false;
   final FocusNode _addFocusNode = FocusNode();
+
+  /// Whether the "Add subtask" input has uncommitted non-whitespace text.
+  bool get hasPendingText => _isAdding && _addController.text.trim().isNotEmpty;
+
+  /// Commits any uncommitted text in the "Add subtask" field and returns the
+  /// updated subtask list (or [widget.subtasks] if nothing was pending).
+  List<SubTask> commitPendingAdd() {
+    if (!_isAdding) return widget.subtasks;
+    final text = _addController.text.trim();
+    if (text.isEmpty) {
+      setState(() => _isAdding = false);
+      return widget.subtasks;
+    }
+    final added = SubTask(id: _uuid.v4(), title: text);
+    final next = [...widget.subtasks, added];
+    _addController.clear();
+    setState(() => _isAdding = false);
+    widget.onChanged(next);
+    return next;
+  }
 
   @override
   void dispose() {

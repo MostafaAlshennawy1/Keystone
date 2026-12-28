@@ -305,7 +305,7 @@ void main() {
       test(
         'sets completedAt on daily recurring task and inserts next-day uncompleted, unsynced task with reset subtasks',
         () async {
-          final dueDate = DateTime.utc(2026, 3, 10, 9, 0);
+          final dueDate = DateTime.utc(2027, 3, 10, 9, 0);
           final existing = TaskModel(
             id: 'recurring-1',
             title: 'Daily Standup',
@@ -314,7 +314,7 @@ void main() {
             dueDate: dueDate,
             isCompleted: false,
             isSynced: true,
-            updatedAt: DateTime.utc(2026, 3, 9, 8, 0),
+            updatedAt: DateTime.utc(2027, 3, 9, 8, 0),
             category: TaskCategory.work,
             recurrence: TaskRecurrence.daily,
             subtasks: const [
@@ -327,6 +327,9 @@ void main() {
           when(
             () => mockLocalDataSource.getTaskById('recurring-1'),
           ).thenAnswer((_) async => existing);
+          when(
+            () => mockLocalDataSource.getActiveTasks(),
+          ).thenAnswer((_) async => [existing]);
           when(
             () => mockLocalDataSource.upsertTask(any()),
           ).thenAnswer((_) async {});

@@ -156,26 +156,58 @@ class TaskRepositoryImpl implements TaskRepository {
       await _localDataSource.upsertTask(updated);
 
       if (completing && existing.recurrence != TaskRecurrence.none) {
-        final baseDate = (existing.dueDate ?? now).toLocal();
+        // Item 41: schedule from the later of dueDate and today so the next
+        // occurrence is never born already overdue.
+        // Item 41: derive today's midnight from local now (not UTC) so
+        // late-night completions in non-UTC timezones never shift by a day.
+        final nowLocal = now.toLocal();
+        final todayLocal = DateTime(nowLocal.year, nowLocal.month, nowLocal.day);
+        final dueLocal = existing.dueDate?.toLocal();
+        final baseDate = (dueLocal != null && dueLocal.isAfter(todayLocal))
+            ? dueLocal
+            : DateTime(
+                todayLocal.year,
+                todayLocal.month,
+                todayLocal.day,
+                dueLocal?.hour ?? 0,
+                dueLocal?.minute ?? 0,
+              );
         final nextDate = _nextOccurrence(baseDate, existing.recurrence).toUtc();
-        final nextTask = TaskModel(
-          id: _uuid.v4(),
-          title: existing.title,
-          description: existing.description,
-          priority: existing.priority,
-          dueDate: nextDate,
-          isCompleted: false,
-          isSynced: false,
-          isDeleted: false,
-          updatedAt: now,
-          category: existing.category,
-          recurrence: existing.recurrence,
-          subtasks: existing.subtasks
-              .map((s) => s.copyWith(isCompleted: false))
-              .toList(),
-          reminderMinutes: existing.reminderMinutes,
+
+        // Guard against duplicate open copies when toggling complete -> uncomplete -> complete.
+        final currentTasks = await _localDataSource.getActiveTasks();
+        final alreadyHasOpenCopy = currentTasks.any(
+          (t) =>
+              !t.isDeleted &&
+              !t.isCompleted &&
+              t.id != existing.id &&
+              t.title == existing.title &&
+              t.recurrence == existing.recurrence &&
+              t.dueDate != null &&
+              t.dueDate!.toUtc().year == nextDate.year &&
+              t.dueDate!.toUtc().month == nextDate.month &&
+              t.dueDate!.toUtc().day == nextDate.day,
         );
-        await _localDataSource.upsertTask(nextTask);
+        if (!alreadyHasOpenCopy) {
+          final nextTask = TaskModel(
+            id: _uuid.v4(),
+            title: existing.title,
+            description: existing.description,
+            priority: existing.priority,
+            dueDate: nextDate,
+            isCompleted: false,
+            isSynced: false,
+            isDeleted: false,
+            updatedAt: now,
+            category: existing.category,
+            recurrence: existing.recurrence,
+            subtasks: existing.subtasks
+                .map((s) => s.copyWith(isCompleted: false))
+                .toList(),
+            reminderMinutes: existing.reminderMinutes,
+          );
+          await _localDataSource.upsertTask(nextTask);
+        }
       }
 
       return (failure: null, task: updated.toEntity());
@@ -187,9 +219,23 @@ class TaskRepositoryImpl implements TaskRepository {
   DateTime _nextOccurrence(DateTime base, TaskRecurrence recurrence) {
     switch (recurrence) {
       case TaskRecurrence.daily:
-        return base.add(const Duration(days: 1));
+        return DateTime(
+          base.year,
+          base.month,
+          base.day + 1,
+          base.hour,
+          base.minute,
+          base.second,
+        );
       case TaskRecurrence.weekly:
-        return base.add(const Duration(days: 7));
+        return DateTime(
+          base.year,
+          base.month,
+          base.day + 7,
+          base.hour,
+          base.minute,
+          base.second,
+        );
       case TaskRecurrence.monthly:
         final nextMonth = base.month == 12 ? 1 : base.month + 1;
         final nextYear = base.month == 12 ? base.year + 1 : base.year;

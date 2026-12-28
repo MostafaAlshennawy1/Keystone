@@ -57,7 +57,23 @@ class FocusDurationPicker extends StatelessWidget {
       ),
     );
     if (picked != null) {
-      onChanged(picked.clamp(minMinutes, maxMinutes));
+      final clamped = picked.clamp(minMinutes, maxMinutes);
+      // Item 43: custom duration respects the same unlock gates as presets.
+      if (_isLocked(clamped)) {
+        if (onLockedTap != null) {
+          onLockedTap!(clamped);
+        } else if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                '${clamped}m blocks are locked until you reach the required rating.',
+              ),
+            ),
+          );
+        }
+        return;
+      }
+      onChanged(clamped);
     }
   }
 

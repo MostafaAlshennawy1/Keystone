@@ -14,6 +14,7 @@ import '../../../../core/sound/keystone_sound_service.dart';
 import '../../../../core/sound/keystone_sound_types.dart';
 import '../../../../core/theme/theme_cubit.dart';
 import '../../../auth/presentation/cubit/auth_cubit.dart';
+import '../../../auth/presentation/widgets/sign_out_confirm_dialog.dart';
 import '../../../auth/presentation/cubit/auth_state.dart';
 import '../../../focus/presentation/cubit/focus_cubit.dart';
 import '../../../plan/presentation/cubit/daily_plan_cubit.dart';
@@ -95,13 +96,9 @@ class _SettingsRoutePageState extends State<SettingsRoutePage> {
 
   Future<void> _rescheduleNudges() async {
     if (!sl.isRegistered<NotificationService>()) return;
-    await sl<NotificationService>().scheduleDailyNudges(
-      morningEnabled: _morningNudge,
-      eveningEnabled: _eveningNudge,
-      quietEnabled: _quietEnabled,
-      quietStart: _quietStart,
-      quietEnd: _quietEnd,
-    );
+    // Item 35: also respects settings.notif.tasks so toggling task reminders
+    // off clears scheduled task reminders immediately without waiting for restart.
+    await sl<NotificationService>().rescheduleDailyNudgesFromSettings();
   }
 
   Future<void> _setBool(String key, bool value, void Function() update) async {
@@ -140,6 +137,18 @@ class _SettingsRoutePageState extends State<SettingsRoutePage> {
 
     final startStr = fmt(pickedStart);
     final endStr = fmt(pickedEnd);
+    // Item 48: reject identical start and end times so quiet hours cannot
+    // silently disable itself.
+    if (startStr == endStr) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Quiet hours start and end times cannot be the same.',
+          ),
+        ),
+      );
+      return;
+    }
     setState(() {
       _quietStart = startStr;
       _quietEnd = endStr;
@@ -355,10 +364,21 @@ class _SettingsRoutePageState extends State<SettingsRoutePage> {
       pendingSyncCount: pendingCount,
       onSignOut: accountEmail == null
           ? null
-          : () => context.read<AuthCubit>().logout(),
+          : () => confirmAndSignOut(context, context.read<AuthCubit>()),
       onDeleteAccount: accountEmail == null
           ? null
-          : () => context.read<AuthCubit>().deleteAccount(),
+          : () async {
+              final failure = await context.read<AuthCubit>().deleteAccount();
+              if (failure != null && context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      'Could not delete account: ${failure.message}',
+                    ),
+                  ),
+                );
+              }
+            },
     );
   }
 }

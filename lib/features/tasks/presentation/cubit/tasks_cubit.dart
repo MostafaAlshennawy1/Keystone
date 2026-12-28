@@ -25,6 +25,7 @@ class TasksCubit extends Cubit<TasksState> {
        _syncService = syncService,
        _notificationService = notificationService,
        _homeWidgetService = homeWidgetService,
+       _localDatabase = localDatabase,
        _taskOrderStore =
            taskOrderStore ??
            (localDatabase != null ? TaskOrderStore(localDatabase) : null),
@@ -59,6 +60,7 @@ class TasksCubit extends Cubit<TasksState> {
   final SyncService _syncService;
   final NotificationService? _notificationService;
   final HomeWidgetService? _homeWidgetService;
+  final LocalDatabase? _localDatabase;
   final TaskOrderStore? _taskOrderStore;
   StreamSubscription<SyncCompletionEvent>? _syncSubscription;
 
@@ -215,14 +217,24 @@ class TasksCubit extends Cubit<TasksState> {
                 ? loaded
                 : loaded.copyWith(allTasks: _upsert(loaded.allTasks, updated!)),
     );
-    if (spawnsRecurrence && !isClosed && _notificationService != null) {
+    if (spawnsRecurrence && !isClosed) {
       final after = state;
       if (after is TasksLoaded) {
+        final sourceTags = await _localDatabase?.getSetting('task.tags.$id');
         for (final task in after.allTasks) {
-          if (!previousIds.contains(task.id) &&
-              !task.isCompleted &&
-              task.reminderMinutes != null) {
-            await _notificationService.scheduleTaskReminder(task);
+          if (!previousIds.contains(task.id) && !task.isCompleted) {
+            // Item 42: copy tags onto the next repeating occurrence.
+            if (sourceTags != null && sourceTags.isNotEmpty) {
+              try {
+                await _localDatabase?.setSetting(
+                  'task.tags.${task.id}',
+                  sourceTags,
+                );
+              } catch (_) {}
+            }
+            if (_notificationService != null && task.reminderMinutes != null) {
+              await _notificationService.scheduleTaskReminder(task);
+            }
           }
         }
       }

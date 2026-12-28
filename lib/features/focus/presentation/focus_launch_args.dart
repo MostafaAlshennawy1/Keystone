@@ -6,12 +6,14 @@ class FocusLaunchArgs extends Equatable {
     this.taskId,
     this.taskTitle,
     this.initialMinutes,
+    this.kind = 'focus',
   });
 
   final String? taskId;
   final String? taskTitle;
   final int? initialMinutes;
+  final String kind;
 
   @override
-  List<Object?> get props => [taskId, taskTitle, initialMinutes];
+  List<Object?> get props => [taskId, taskTitle, initialMinutes, kind];
 }

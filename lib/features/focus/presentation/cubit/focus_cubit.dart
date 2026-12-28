@@ -247,67 +247,77 @@ class FocusCubit extends Cubit<FocusState> {
     // so simultaneous timers across devices never conflict.
   }
 
-  /// Pauses the active focus block countdown and freezes remaining duration.
-  void pauseBlock() {
+  /// Pauses the active focus block countdown and persists paused_at to SQLite.
+  Future<void> pauseBlock() async {
     final current = state;
     if (current is! FocusRunning || current.isPaused) return;
 
     _cancelTicker();
-    final remaining = _remainingFor(current.session);
-    _pausedAt = _clock.now().toUtc();
-    if (!isClosed) {
-      emit(
-        FocusRunning(
-          session: current.session,
-          remainingDuration: remaining,
-          activeTaskTitle: current.activeTaskTitle,
-          todayFocusedMinutes:
-              _todayCompletedMinutes + _elapsedMinutesFor(current.session),
-          completedMinutesToday: _todayCompletedMinutes,
-          isPaused: true,
-          pausedRemaining: remaining,
-        ),
+    final res = await _repository.pauseSession(current.session.id);
+    if (isClosed) return;
+    if (res.failure != null || res.value == null) {
+      // Do not fake paused state in memory when persistence fails.
+      _ticker = Timer.periodic(
+        const Duration(seconds: 1),
+        (_) => _onTick(current.session),
       );
+      return;
     }
+    final pausedSession = res.value!;
+    _pausedAt = pausedSession.pausedAt;
+    _pausedOffset = Duration(seconds: pausedSession.pausedSeconds);
+    final remaining = _remainingFor(pausedSession);
+
+    emit(
+      FocusRunning(
+        session: pausedSession,
+        remainingDuration: remaining,
+        activeTaskTitle: current.activeTaskTitle,
+        todayFocusedMinutes:
+            _todayCompletedMinutes + _elapsedMinutesFor(pausedSession),
+        completedMinutesToday: _todayCompletedMinutes,
+        isPaused: true,
+        pausedRemaining: remaining,
+      ),
+    );
   }
 
-  /// Resumes a paused focus block, preserving total paused wall-clock time.
-  void resumeBlock() {
+  /// Resumes a paused focus block and persists accumulated paused_seconds.
+  Future<void> resumeBlock() async {
     final current = state;
     if (current is! FocusRunning || !current.isPaused) return;
 
-    if (_pausedAt != null) {
-      final pausedDelta = _clock.now().toUtc().difference(_pausedAt!);
-      if (!pausedDelta.isNegative) {
-        _pausedOffset += pausedDelta;
-      }
-      _pausedAt = null;
+    final res = await _repository.resumeSession(current.session.id);
+    if (isClosed) return;
+    if (res.failure != null || res.value == null) {
+      return;
     }
+    final resumedSession = res.value!;
+    _pausedAt = null;
+    _pausedOffset = Duration(seconds: resumedSession.pausedSeconds);
 
-    final remaining = _remainingFor(current.session);
+    final remaining = _remainingFor(resumedSession);
     if (remaining <= Duration.zero) {
-      unawaited(_completeExpired());
+      unawaited(finishBlock());
       return;
     }
 
-    if (!isClosed) {
-      emit(
-        FocusRunning(
-          session: current.session,
-          remainingDuration: remaining,
-          activeTaskTitle: current.activeTaskTitle,
-          todayFocusedMinutes:
-              _todayCompletedMinutes + _elapsedMinutesFor(current.session),
-          completedMinutesToday: _todayCompletedMinutes,
-          isPaused: false,
-          pausedRemaining: null,
-        ),
-      );
-    }
+    emit(
+      FocusRunning(
+        session: resumedSession,
+        remainingDuration: remaining,
+        activeTaskTitle: current.activeTaskTitle,
+        todayFocusedMinutes:
+            _todayCompletedMinutes + _elapsedMinutesFor(resumedSession),
+        completedMinutesToday: _todayCompletedMinutes,
+        isPaused: false,
+        pausedRemaining: null,
+      ),
+    );
 
     _ticker = Timer.periodic(
       const Duration(seconds: 1),
-      (_) => _onTick(current.session),
+      (_) => _onTick(resumedSession),
     );
   }
 
@@ -369,10 +379,19 @@ class FocusCubit extends Cubit<FocusState> {
 
     _cancelTicker();
     final elapsedMinutes = _elapsedMinutesFor(current.session);
-    final result = await _repository.finishSession(
-      current.session.id,
-      actualMinutes: elapsedMinutes,
+    // Item 10: a block is completed only at >= 80% of its planned length.
+    final meetsThreshold = current.session.meetsCompletionThreshold(
+      elapsedMinutes,
     );
+    final result = meetsThreshold
+        ? await _repository.finishSession(
+            current.session.id,
+            actualMinutes: elapsedMinutes,
+          )
+        : await _repository.abandonSession(
+            current.session.id,
+            actualMinutes: elapsedMinutes,
+          );
     if (result.failure != null) {
       if (!isClosed) {
         emit(
@@ -467,8 +486,8 @@ class FocusCubit extends Cubit<FocusState> {
       if (!session.isDeleted &&
           session.endedAt != null &&
           session.actualMinutes > 0) {
-        final startedUtc = session.startedAt.toUtc();
-        if (!startedUtc.isBefore(startUtc) && startedUtc.isBefore(endUtc)) {
+        final creditedUtc = (session.endedAt ?? session.startedAt).toUtc();
+        if (!creditedUtc.isBefore(startUtc) && creditedUtc.isBefore(endUtc)) {
           total += session.actualMinutes;
         }
       }
@@ -477,8 +496,11 @@ class FocusCubit extends Cubit<FocusState> {
   }
 
   void _enterRunning(FocusSession session) {
+    _pausedAt = session.pausedAt;
+    _pausedOffset = Duration(seconds: session.pausedSeconds);
+
     final remaining = _remainingFor(session);
-    if (remaining <= Duration.zero) {
+    if (!session.isPaused && remaining <= Duration.zero) {
       unawaited(_completeExpired());
       return;
     }
@@ -492,9 +514,14 @@ class FocusCubit extends Cubit<FocusState> {
           todayFocusedMinutes:
               _todayCompletedMinutes + _elapsedMinutesFor(session),
           completedMinutesToday: _todayCompletedMinutes,
+          isPaused: session.isPaused,
+          pausedRemaining: session.isPaused ? remaining : null,
         ),
       );
     }
+
+    // A paused block never ticks or completes itself.
+    if (session.isPaused) return;
 
     _ticker = Timer.periodic(
       const Duration(seconds: 1),
@@ -511,7 +538,8 @@ class FocusCubit extends Cubit<FocusState> {
     final remaining = _remainingFor(session);
     if (remaining <= Duration.zero) {
       _cancelTicker();
-      unawaited(_completeExpired());
+      // App is open and timer reached 00:00 (100% focused): complete cleanly.
+      unawaited(finishBlock());
       return;
     }
 
@@ -581,21 +609,13 @@ class FocusCubit extends Cubit<FocusState> {
     }
   }
 
-  Duration _remainingFor(FocusSession session) {
-    final effectiveEnd = session.plannedEndAt.add(_pausedOffset);
-    final remaining = effectiveEnd.difference(_clock.now().toUtc());
-    return remaining.isNegative ? Duration.zero : remaining;
-  }
+  Duration _remainingFor(FocusSession session) =>
+      session.remainingFocused(_clock.now().toUtc());
 
-  int _elapsedMinutesFor(FocusSession session) {
-    final now = _clock.now().toUtc();
-    final activePause = _pausedAt != null ? now.difference(_pausedAt!) : Duration.zero;
-    final totalPaused = _pausedOffset + (activePause.isNegative ? Duration.zero : activePause);
-    final elapsed = (now.difference(session.startedAt.toUtc()) - totalPaused).inMinutes;
-    if (elapsed < 0) return 0;
-    if (elapsed > session.plannedMinutes) return session.plannedMinutes;
-    return elapsed;
-  }
+  int _elapsedMinutesFor(FocusSession session) => session
+      .elapsedFocused(_clock.now().toUtc())
+      .inMinutes
+      .clamp(0, session.plannedMinutes);
 
   void _resetPauseTracking() {
     _pausedOffset = Duration.zero;

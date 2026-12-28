@@ -256,7 +256,12 @@ void main() {
       await tester.ensureVisible(firstRentButton);
       await tester.pumpAndSettle();
       await tester.tap(firstRentButton);
-      await tester.pump();
+      await tester.pumpAndSettle();
+
+      // Item 31: confirm spend dialog appears and requires confirmation.
+      expect(rentedItem, isNull);
+      await tester.tap(find.widgetWithText(FilledButton, 'Rent (20)'));
+      await tester.pumpAndSettle();
 
       expect(rentedItem, isNotNull);
       expect(rentedItem!.id, 'theme.rental.eighties');
@@ -265,7 +270,11 @@ void main() {
       await tester.ensureVisible(firstOwnButton);
       await tester.pumpAndSettle();
       await tester.tap(firstOwnButton);
-      await tester.pump();
+      await tester.pumpAndSettle();
+
+      expect(ownedItem, isNull);
+      await tester.tap(find.widgetWithText(FilledButton, 'Own (70)'));
+      await tester.pumpAndSettle();
 
       expect(ownedItem, isNotNull);
       expect(ownedItem!.id, 'theme.rental.eighties');

@@ -25,8 +25,10 @@ import '../../../../core/theme/theme_cubit.dart';
 import '../../../../core/time/clock.dart';
 import '../../../auth/presentation/cubit/auth_cubit.dart';
 import '../../../auth/presentation/cubit/auth_state.dart';
+import '../../../auth/presentation/widgets/sign_out_confirm_dialog.dart';
 import '../../../focus/presentation/cubit/focus_cubit.dart';
 import '../../../focus/presentation/cubit/focus_state.dart';
+import '../../../focus/presentation/focus_launch_args.dart';
 import '../../../focus/presentation/widgets/focus_running_bar.dart';
 import '../../../plan/presentation/cubit/daily_plan_cubit.dart';
 import '../../../plan/presentation/widgets/daily_plan_section.dart';
@@ -343,29 +345,61 @@ class _TasksHomePageState extends State<TasksHomePage>
                 selector: (state) =>
                     state is TasksLoaded ? state.pendingCount : 0,
                 builder: (context, pendingCount) {
+                  // Item 40: hide Sign In button while already authenticated so
+                  // tapping it never bounces back from the router guard.
+                  final isAuthenticated = context.select<AuthCubit, bool>(
+                    (cubit) => cubit.state is AuthAuthenticated,
+                  );
                   return BlocBuilder<SyncCubit, SyncState>(
                     builder: (context, syncState) {
                       return SyncStatusBanner(
                         syncState: syncState,
                         pendingCount: pendingCount,
                         onRetry: () => context.read<SyncCubit>().triggerSync(),
-                        onSignIn: () => context.push(AppRoutes.login),
+                        onSignIn: isAuthenticated
+                            ? null
+                            : () => context.push(AppRoutes.login),
                       );
                     },
                   );
                 },
               ),
               Expanded(
-                child: BlocListener<TasksCubit, TasksState>(
-                  listenWhen: (previous, current) =>
-                      _loadedPlanDay != _dayRolloverController.currentDayKey &&
-                      current is TasksLoaded,
-                  listener: (context, state) {
-                    if (state is TasksLoaded) {
-                      _triggerDailyPlanLoadIfNeeded(state.allTasks);
-                    }
-                  },
-                  child: BlocConsumer<TasksCubit, TasksState>(
+                child: MultiBlocListener(
+                  listeners: [
+                    // Item 28: keep home points/rating/streak live when a task
+                    // is completed or a focus block ends.
+                    BlocListener<TasksCubit, TasksState>(
+                      listenWhen: (previous, current) =>
+                          previous is TasksLoaded &&
+                          current is TasksLoaded &&
+                          previous.completedCount != current.completedCount,
+                      listener: (context, _) {
+                        if (sl.isRegistered<UnlocksCubit>()) {
+                          unawaited(sl<UnlocksCubit>().load());
+                        }
+                      },
+                    ),
+                    BlocListener<FocusCubit, FocusState>(
+                      listenWhen: (previous, current) =>
+                          previous is FocusRunning && current is FocusIdle,
+                      listener: (context, _) {
+                        if (sl.isRegistered<UnlocksCubit>()) {
+                          unawaited(sl<UnlocksCubit>().load());
+                        }
+                      },
+                    ),
+                  ],
+                  child: BlocListener<TasksCubit, TasksState>(
+                    listenWhen: (previous, current) =>
+                        _loadedPlanDay != _dayRolloverController.currentDayKey &&
+                        current is TasksLoaded,
+                    listener: (context, state) {
+                      if (state is TasksLoaded) {
+                        _triggerDailyPlanLoadIfNeeded(state.allTasks);
+                      }
+                    },
+                    child: BlocConsumer<TasksCubit, TasksState>(
                   listenWhen: (previous, current) {
                     if (current is! TasksLoaded ||
                         current.actionErrorMessage == null) {
@@ -460,6 +494,7 @@ class _TasksHomePageState extends State<TasksHomePage>
                       },
                     );
                   },
+                ),
                 ),
                 ),
               ),
@@ -1002,276 +1037,63 @@ class _StartBlockButton extends StatelessWidget {
         final btnFg =
             isDark ? const Color(0xFF0D0D0E) : const Color(0xFFF6F3EE);
 
-        return SizedBox(
-          width: double.infinity,
-          child: Material(
-            color: btnBg,
-            borderRadius: BorderRadius.circular(16),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(16),
-              onTap: () => context.push(AppRoutes.focus),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                child: Center(
-                  child: Text(
-                    'Start focus · ${selectedMinutes}m',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.35,
-                      color: btnFg,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
+        final borderColor =
+            isDark ? const Color(0xFF2E2E33) : const Color(0xFFC5BEB2);
+        final fgColor =
+            isDark ? const Color(0xFFF2EFE9) : const Color(0xFF171614);
 
-class _PlanSection extends StatelessWidget {
-  const _PlanSection({required this.allTasks});
-
-  final List<TaskEntity> allTasks;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final mutedColor =
-        isDark ? const Color(0xFF8E8C88) : const Color(0xFF6B6760);
-    final dimColor =
-        isDark ? const Color(0xFF5E5D59) : const Color(0xFF8E8A82);
-    final boneColor =
-        isDark ? const Color(0xFFF2EFE9) : const Color(0xFF171614);
-    final queuedColor =
-        isDark ? const Color(0xFFD6D2CA) : const Color(0xFF3A3733);
-    final dividerColor =
-        isDark ? const Color(0xFF1E1E21) : const Color(0xFFE5E0D6);
-    final emberColor =
-        isDark ? const Color(0xFFF2EFE9) : const Color(0xFF171614);
-
-    final ordered = [...allTasks]
-      ..sort((a, b) {
-        if (a.isCompleted != b.isCompleted) {
-          return a.isCompleted ? 1 : -1;
-        }
-        return b.priority.index.compareTo(a.priority.index);
-      });
-    final slots = ordered.take(3).toList();
-    final firstActiveIdx = slots.indexWhere((t) => !t.isCompleted);
-
-    Widget buildPlaceholderRow(int idx, String label) {
-      final isFirst = idx == 0;
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-        decoration: BoxDecoration(
-          border: idx < 2
-              ? Border(bottom: BorderSide(color: dividerColor, width: 1))
-              : null,
-        ),
-        child: Row(
+        return Row(
           children: [
-            SizedBox(
-              width: 24,
-              child: Text(
-                '0${idx + 1}',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontFamily: 'monospace',
-                  fontWeight: isFirst ? FontWeight.w700 : FontWeight.w400,
-                  color: isFirst ? emberColor : mutedColor,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
             Expanded(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: isFirst ? FontWeight.w500 : FontWeight.w400,
-                  color: isFirst ? boneColor : queuedColor,
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            if (isFirst)
-              Container(
-                width: 6,
-                height: 6,
-                decoration: BoxDecoration(
-                  color: emberColor,
-                  shape: BoxShape.circle,
-                ),
-              )
-            else
-              Text(
-                '50m',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: dimColor,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-          ],
-        ),
-      );
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'PLAN',
-                style: TextStyle(
-                  fontSize: 11.5,
-                  letterSpacing: 1.5,
-                  fontWeight: FontWeight.w500,
-                  color: mutedColor,
-                ),
-              ),
-              RichText(
-                text: TextSpan(
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: mutedColor,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                  children: [
-                    const TextSpan(text: '3 slots · '),
-                    TextSpan(
-                      text: '0 carried',
-                      style: TextStyle(color: emberColor),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-        if (slots.isEmpty) ...[
-          buildPlaceholderRow(0, 'Add your first focus block'),
-          buildPlaceholderRow(1, 'Pick a task for slot 2'),
-          buildPlaceholderRow(2, 'Keep slot 3 light'),
-        ] else
-          for (var i = 0; i < slots.length; i++)
-            Builder(
-              builder: (context) {
-                final task = slots[i];
-                final isDone = task.isCompleted;
-                final isActive = i == firstActiveIdx;
-                return Opacity(
-                  opacity: isDone ? 0.55 : 1.0,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      border: i < slots.length - 1
-                          ? Border(
-                              bottom: BorderSide(color: dividerColor, width: 1),
-                            )
-                          : null,
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 2),
-                      child: Material(
-                        type: MaterialType.transparency,
-                        child: InkWell(
-                          onTap: () =>
-                              context.push(AppRoutes.taskDetails(task.id)),
-                          borderRadius: BorderRadius.circular(10),
-                          hoverColor: isDark
-                              ? const Color(0xFFF2EFE9).withValues(alpha: 0.045)
-                              : const Color(0xFF171614).withValues(alpha: 0.04),
-                          splashColor: Colors.transparent,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 11,
-                            ),
-                            child: Row(
-                        children: [
-                          SizedBox(
-                            width: 24,
-                            child: Text(
-                              '0${i + 1}',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontFamily: 'monospace',
-                                fontWeight:
-                                    isActive ? FontWeight.w700 : FontWeight.w400,
-                                color: isActive ? emberColor : mutedColor,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              task.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 14,
-                                fontWeight:
-                                    isActive ? FontWeight.w500 : FontWeight.w400,
-                                color: isActive ? boneColor : queuedColor,
-                                decoration:
-                                    isDone ? TextDecoration.lineThrough : null,
-                                decorationColor: boneColor,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          if (isDone)
-                            Text(
-                              'done',
-                              style: TextStyle(fontSize: 12, color: dimColor),
-                            )
-                          else if (isActive)
-                            Container(
-                              width: 6,
-                              height: 6,
-                              decoration: BoxDecoration(
-                                color: emberColor,
-                                shape: BoxShape.circle,
-                              ),
-                            )
-                          else
-                              Text(
-                                '50m',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  fontFamily: 'monospace',
-                                  color: dimColor,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
+              child: Material(
+                color: btnBg,
+                borderRadius: BorderRadius.circular(16),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(16),
+                  onTap: () => context.push(AppRoutes.focus),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    child: Center(
+                      child: Text(
+                        'Start focus · ${selectedMinutes}m',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.35,
+                          color: btnFg,
                         ),
                       ),
                     ),
                   ),
                 ),
-              );
-              },
+              ),
             ),
-      ],
+            const SizedBox(width: 8),
+            // Item 26: start a contest block directly from Home in 2 taps.
+            OutlinedButton(
+              onPressed: () => context.push(
+                AppRoutes.focus,
+                extra: const FocusLaunchArgs(
+                  initialMinutes: 120,
+                  kind: 'contest',
+                ),
+              ),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: fgColor,
+                side: BorderSide(color: borderColor),
+                minimumSize: const Size(84, 48),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+              ),
+              child: const Text(
+                'Contest',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }
@@ -1507,7 +1329,7 @@ class _TasksListView extends StatelessWidget {
       planCubit = null;
     }
     if (planCubit == null) {
-      return _PlanSection(allTasks: allTasks);
+      return const SizedBox.shrink();
     }
     return DailyPlanSection(
       allTasks: allTasks,
@@ -1515,6 +1337,7 @@ class _TasksListView extends StatelessWidget {
         context.read<TasksCubit>().toggleComplete(taskId);
       },
       onOpenTask: (taskId) => context.push(AppRoutes.taskDetails(taskId)),
+      onCreateTask: () => TaskFormBottomSheet.show(context),
     );
   }
 
@@ -1973,39 +1796,10 @@ class _AccountSyncBottomSheet extends StatelessWidget {
   Future<void> _handleSignOut(BuildContext context, int pendingCount) async {
     final authCubit = context.read<AuthCubit>();
 
-    if (pendingCount > 0) {
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) {
-          final colorScheme = Theme.of(dialogContext).colorScheme;
-          return AlertDialog(
-            title: const Text('Pending changes'),
-            content: Text(
-              'You have $pendingCount unsynced ${pendingCount == 1 ? 'task' : 'tasks'}. '
-              'Signing out now may leave those changes unsynced on this device.',
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(dialogContext).pop(false),
-                child: const Text('Cancel'),
-              ),
-              FilledButton(
-                style: FilledButton.styleFrom(
-                  backgroundColor: colorScheme.error,
-                  foregroundColor: colorScheme.onError,
-                ),
-                onPressed: () => Navigator.of(dialogContext).pop(true),
-                child: const Text('Sign Out'),
-              ),
-            ],
-          );
-        },
-      );
-      if (confirmed != true || !context.mounted) return;
+    final signedOut = await confirmAndSignOut(context, authCubit);
+    if (signedOut && context.mounted) {
+      Navigator.of(context).pop();
     }
-
-    Navigator.of(context).pop();
-    await authCubit.logout();
   }
 
   @override

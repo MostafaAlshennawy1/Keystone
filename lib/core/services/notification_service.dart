@@ -94,6 +94,10 @@ class NotificationService {
   // Permission prompts are requested once and memoized, instead of on every
   // schedule call (previously once per create/update/imported task).
   Future<void>? _permissionsFuture;
+  bool _permissionsDenied = false;
+
+  /// Whether the user explicitly denied notification permissions.
+  bool get permissionsDenied => _permissionsDenied;
 
   // Ids with a live scheduled notification, so cancel only hits the platform
   // plugin when something was actually scheduled.
@@ -162,7 +166,11 @@ class NotificationService {
       }
     }
 
-    final triggerTime = task.dueDate!.toLocal().subtract(
+    final localDue = task.dueDate!.toLocal();
+    final baseDue = (localDue.hour == 0 && localDue.minute == 0)
+        ? DateTime(localDue.year, localDue.month, localDue.day, 9)
+        : localDue;
+    final triggerTime = baseDue.subtract(
       Duration(minutes: task.reminderMinutes!),
     );
     final adjustedTrigger = nextAllowedNotificationTime(
@@ -208,19 +216,34 @@ class NotificationService {
           .resolvePlatformSpecificImplementation<
             AndroidFlutterLocalNotificationsPlugin
           >();
-      await androidImpl?.requestNotificationsPermission();
+      final androidGranted = await androidImpl
+          ?.requestNotificationsPermission();
 
       final iosImpl = _plugin
           .resolvePlatformSpecificImplementation<
             IOSFlutterLocalNotificationsPlugin
           >();
-      await iosImpl?.requestPermissions(alert: true, badge: true, sound: true);
+      final iosGranted = await iosImpl?.requestPermissions(
+        alert: true,
+        badge: true,
+        sound: true,
+      );
+
+      if (androidGranted == false || iosGranted == false) {
+        _permissionsDenied = true;
+      } else if (androidGranted == true || iosGranted == true) {
+        _permissionsDenied = false;
+      }
     }();
   }
 
   Future<void> cancelTaskReminder(String taskId) async {
+    _scheduledTaskIds.remove(taskId);
+    if (kIsWeb) return;
+    if (!_initialized) {
+      await init();
+    }
     if (!_initialized) return;
-    if (!_scheduledTaskIds.remove(taskId)) return;
     try {
       await _plugin.cancel(id: _idFor(taskId));
     } catch (_) {}
@@ -259,6 +282,11 @@ class NotificationService {
       final quietEnd =
           await _localDatabase.getSetting('settings.notif.quiet_end') ??
           '07:00';
+      final tasksRaw = await _localDatabase.getSetting('settings.notif.tasks');
+      if (tasksRaw == 'false') {
+        _scheduledTaskIds.clear();
+        await _plugin.cancelAll();
+      }
 
       await scheduleDailyNudges(
         morningEnabled: morningRaw != 'false',

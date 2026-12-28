@@ -168,11 +168,26 @@ Future<void> initDependencies() async {
         sl<DioClient>().mockRemoteInterceptor?.setActiveUser(email);
         await sl<LocalDatabase>().switchUser(email);
       },
+      onPushBeforeLogout: () async {
+        final taskRes = await sl<SyncService>().pushAllAndCountRemaining();
+        final compRes = await sl<CompanionTableSyncService>()
+            .pushAllAndCountRemaining();
+        final byKind = <String, int>{
+          if (taskRes.remainingTasks > 0) 'tasks': taskRes.remainingTasks,
+          ...compRes.remainingByKind,
+        };
+        return SignOutSyncReport(
+          unsyncedByKind: byKind,
+          pushError: taskRes.error ?? compRes.error,
+        );
+      },
       onBeforeLogout: () async {
         await sl<SyncService>().cancelAndReset();
-        await sl<LocalDatabase>().clearCurrentUserData();
         await sl<NotificationService>().cancelAll();
         await sl<HomeWidgetService>().clearWidget();
+      },
+      onDeleteLocalData: () async {
+        await sl<LocalDatabase>().clearCurrentUserData();
       },
     ),
   );
@@ -234,6 +249,7 @@ Future<void> initDependencies() async {
       syncService: sl<SyncService>(),
       notificationService: sl<NotificationService>(),
       homeWidgetService: sl<HomeWidgetService>(),
+      localDatabase: sl<LocalDatabase>(),
     ),
   );
   sl.registerFactory<SyncCubit>(

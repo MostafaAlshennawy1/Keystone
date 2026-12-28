@@ -138,6 +138,7 @@ class UnlocksPage extends StatelessWidget {
                 _ShopRentalRow(
                   item: shopItems[i],
                   ownCost: defaultOwnCost(shopItems[i]),
+                  availablePoints: availablePoints,
                   isOwned:
                       permanentlyOwnedIds.contains(shopItems[i].id) ||
                       (activeUnlockIds.contains(shopItems[i].id) &&
@@ -523,6 +524,7 @@ class _ShopRentalRow extends StatelessWidget {
   const _ShopRentalRow({
     required this.item,
     required this.ownCost,
+    required this.availablePoints,
     required this.isOwned,
     required this.rentalExpiry,
     required this.canAffordRent,
@@ -533,6 +535,7 @@ class _ShopRentalRow extends StatelessWidget {
 
   final UnlockItem item;
   final int ownCost;
+  final int availablePoints;
   final bool isOwned;
   final DateTime? rentalExpiry;
   final bool canAffordRent;
@@ -555,6 +558,51 @@ class _ShopRentalRow extends StatelessWidget {
               .clamp(1, 999)
         : 0;
 
+    Future<void> confirmAndRun({
+      required String title,
+      required String message,
+      required String actionLabel,
+      required VoidCallback action,
+    }) async {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (dc) => AlertDialog(
+          title: Text(title),
+          content: Text(message),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dc).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dc).pop(true),
+              child: Text(actionLabel),
+            ),
+          ],
+        ),
+      );
+      if (ok == true) action();
+    }
+
+    final confirmRent = onRent == null
+        ? null
+        : () => confirmAndRun(
+              title: 'Rent ${item.title}?',
+              message:
+                  'Spend ${item.costPoints} points to rent ${item.title} for $days days?',
+              actionLabel: 'Rent (${item.costPoints})',
+              action: onRent!,
+            );
+
+    final confirmOwn = onOwn == null
+        ? null
+        : () => confirmAndRun(
+              title: 'Own ${item.title}?',
+              message: 'Spend $ownCost points to permanently own ${item.title}?',
+              actionLabel: 'Own ($ownCost)',
+              action: onOwn!,
+            );
+
     return InkWell(
       onTap: () => UnlockPreviewSheet.show(
         context,
@@ -564,8 +612,8 @@ class _ShopRentalRow extends StatelessWidget {
         ownCost: ownCost,
         canAffordRent: canAffordRent && !isRented,
         canAffordOwn: canAffordOwn,
-        onRent: onRent,
-        onOwn: onOwn,
+        onRent: confirmRent,
+        onOwn: confirmOwn,
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -592,6 +640,20 @@ class _ShopRentalRow extends StatelessWidget {
                       fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
+                  if (!isOwned && (!canAffordRent || !canAffordOwn)) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      // Item 44: explain exact shortfall when a purchase is disabled.
+                      !isRented && !canAffordRent
+                          ? 'Need ${item.costPoints - availablePoints} more pts to rent'
+                          : 'Need ${ownCost - availablePoints} more pts to own',
+                      style: TextStyle(
+                        color: cs.onSurfaceVariant,
+                        fontSize: 11,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
                   if (isRented) ...[
                     const SizedBox(height: 6),
                     Container(
@@ -643,7 +705,34 @@ class _ShopRentalRow extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   FilledButton(
-                    onPressed: (!isRented && canAffordRent) ? onRent : null,
+                    onPressed: (!isRented && canAffordRent && onRent != null)
+                        ? () async {
+                            // Item 31: confirm spend naming item and cost.
+                            final ok = await showDialog<bool>(
+                              context: context,
+                              builder: (dc) => AlertDialog(
+                                title: Text('Rent ${item.title}?'),
+                                content: Text(
+                                  'Spend ${item.costPoints} points to rent '
+                                  '${item.title} for $days days?',
+                                ),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () =>
+                                        Navigator.of(dc).pop(false),
+                                    child: const Text('Cancel'),
+                                  ),
+                                  FilledButton(
+                                    onPressed: () =>
+                                        Navigator.of(dc).pop(true),
+                                    child: Text('Rent (${item.costPoints})'),
+                                  ),
+                                ],
+                              ),
+                            );
+                            if (ok == true) onRent!();
+                          }
+                        : null,
                     style: FilledButton.styleFrom(
                       backgroundColor: cs.surfaceContainerHighest,
                       foregroundColor: cs.onSurface,
@@ -652,10 +741,10 @@ class _ShopRentalRow extends StatelessWidget {
                       elevation: 0,
                       padding: const EdgeInsets.symmetric(
                         horizontal: 12,
-                        vertical: 6,
+                        vertical: 10,
                       ),
-                      minimumSize: const Size(52, 32),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      minimumSize: const Size(56, 44),
+                      tapTargetSize: MaterialTapTargetSize.padded,
                       shape: StadiumBorder(
                         side: BorderSide(color: hairlineColor),
                       ),
@@ -666,9 +755,36 @@ class _ShopRentalRow extends StatelessWidget {
                     ),
                     child: const Text('Rent'),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 16),
                   FilledButton(
-                    onPressed: canAffordOwn ? onOwn : null,
+                    onPressed: (canAffordOwn && onOwn != null)
+                        ? () async {
+                            // Item 31: confirm spend naming item and cost.
+                            final ok = await showDialog<bool>(
+                              context: context,
+                              builder: (dc) => AlertDialog(
+                                title: Text('Own ${item.title}?'),
+                                content: Text(
+                                  'Spend $ownCost points to permanently own '
+                                  '${item.title}?',
+                                ),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () =>
+                                        Navigator.of(dc).pop(false),
+                                    child: const Text('Cancel'),
+                                  ),
+                                  FilledButton(
+                                    onPressed: () =>
+                                        Navigator.of(dc).pop(true),
+                                    child: Text('Own ($ownCost)'),
+                                  ),
+                                ],
+                              ),
+                            );
+                            if (ok == true) onOwn!();
+                          }
+                        : null,
                     style: FilledButton.styleFrom(
                       backgroundColor: cs.primary,
                       foregroundColor: cs.onPrimary,
@@ -677,10 +793,10 @@ class _ShopRentalRow extends StatelessWidget {
                       elevation: 0,
                       padding: const EdgeInsets.symmetric(
                         horizontal: 12,
-                        vertical: 6,
+                        vertical: 10,
                       ),
-                      minimumSize: const Size(52, 32),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      minimumSize: const Size(56, 44),
+                      tapTargetSize: MaterialTapTargetSize.padded,
                       shape: const StadiumBorder(),
                       textStyle: const TextStyle(
                         fontSize: 12,

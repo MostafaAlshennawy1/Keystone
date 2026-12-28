@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:syncpulse/core/services/backup_v3_service.dart';
-import 'package:syncpulse/features/assistant/data/assistant_repository.dart';
 import 'package:syncpulse/features/tasks/domain/entities/task_entity.dart';
 
 void main() {
@@ -169,48 +168,6 @@ void main() {
       final replacedCompleted =
           replaced.firstWhere((t) => t.id == 'task-completed');
       expect(replacedCompleted.isCompleted, isFalse);
-    });
-  });
-
-  group('AssistantRepository', () {
-    test('generates sp_ token with 64 lowercase hex chars', () {
-      final repo = AssistantRepository();
-      final token1 = repo.generateRawToken();
-      final token2 = repo.generateRawToken();
-
-      expect(token1, matches(RegExp(r'^sp_[0-9a-f]{64}$')));
-      expect(token2, matches(RegExp(r'^sp_[0-9a-f]{64}$')));
-      expect(token1, isNot(equals(token2)));
-    });
-
-    test('default pure-Dart SHA-256 matches FIPS 180-4 test vector', () {
-      expect(
-        sha256Hex('abc'),
-        'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
-      );
-    });
-
-    test('createToken stores only hash via injectable hasher and revokes', () {
-      final fixedTime = DateTime.utc(2026, 4, 2, 15, 30);
-      final repo = AssistantRepository(
-        hasher: (raw) => 'hashed:$raw',
-        clock: () => fixedTime,
-      );
-
-      final generated = repo.createToken(label: '  CLI Assistant  ');
-      expect(generated.rawToken, startsWith('sp_'));
-      expect(generated.record.label, 'CLI Assistant');
-      expect(generated.record.tokenHash, 'hashed:${generated.rawToken}');
-      expect(generated.record.createdAt, fixedTime);
-      expect(generated.record.isRevoked, isFalse);
-
-      final json = generated.record.toJson();
-      expect(json.containsValue(generated.rawToken), isFalse);
-      expect(AssistantTokenRecord.fromJson(json), generated.record);
-
-      final revoked = repo.revokeToken(generated.record);
-      expect(revoked.isRevoked, isTrue);
-      expect(revoked.revokedAt, fixedTime);
     });
   });
 }

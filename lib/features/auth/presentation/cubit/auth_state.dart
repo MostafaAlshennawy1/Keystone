@@ -28,6 +28,16 @@ final class AuthAuthenticated extends AuthState {
   List<Object?> get props => [email];
 }
 
+/// Recovery link accepted; user must set a new password before continuing (Item 6).
+final class AuthPasswordResetRequired extends AuthState {
+  const AuthPasswordResetRequired({required this.email});
+
+  final String email;
+
+  @override
+  List<Object?> get props => [email];
+}
+
 /// No session. Optional [message] explains why (e.g. session expired).
 final class AuthUnauthenticated extends AuthState {
   const AuthUnauthenticated({this.message});

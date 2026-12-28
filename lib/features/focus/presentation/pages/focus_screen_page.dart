@@ -245,14 +245,30 @@ class _FocusScreenPageState extends State<FocusScreenPage> {
                     sidePad,
                     bottomPad,
                   ),
-                  child: BlocBuilder<FocusCubit, FocusState>(
-                    builder: (context, state) {
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _TopContextBar(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      BlocSelector<
+                        FocusCubit,
+                        FocusState,
+                        ({bool isBreak, int plannedMinutes})
+                      >(
+                        selector: (state) => (
+                          isBreak: state is FocusBreak,
+                          plannedMinutes: switch (state) {
+                            FocusRunning(:final session) =>
+                              session.plannedMinutes,
+                            FocusBreak(:final plannedMinutes) => plannedMinutes,
+                            FocusIdle(:final selectedMinutes) =>
+                              selectedMinutes,
+                            FocusError() => 50,
+                          },
+                        ),
+                        builder: (context, barState) {
+                          return _TopContextBar(
                             theme: theme,
-                            state: state,
+                            isBreak: barState.isBreak,
+                            plannedMinutes: barState.plannedMinutes,
                             hasDimUnlock: _hasDimUnlock,
                             dimEnabled: dimActive,
                             hasGrainUnlock: _hasGrainUnlock,
@@ -290,31 +306,32 @@ class _FocusScreenPageState extends State<FocusScreenPage> {
                                 Navigator.of(context).maybePop();
                               }
                             },
+                          );
+                        },
+                      ),
+                      // Keeping _ThemeSwitcherPills mounted via Offstage
+                      // preserves its exact horizontal scroll offset when
+                      // hidden and re-opened.
+                      Offstage(
+                        offstage: !_showThemePills,
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 14),
+                          child: _ThemeSwitcherPills(
+                            controller: _themeScrollController,
+                            themes: _registry.all,
+                            activeThemeId: theme.id,
+                            unlockedIds: widget.unlockedIds,
+                            activeTheme: theme,
+                            onSelected: _selectTheme,
                           ),
-                          // Keeping _ThemeSwitcherPills mounted via Offstage
-                          // preserves its exact horizontal scroll offset when
-                          // hidden and re-opened.
-                          Offstage(
-                            offstage: !_showThemePills,
-                            child: Padding(
-                              padding: const EdgeInsets.only(top: 14),
-                              child: _ThemeSwitcherPills(
-                                controller: _themeScrollController,
-                                themes: _registry.all,
-                                activeThemeId: theme.id,
-                                unlockedIds: widget.unlockedIds,
-                                activeTheme: theme,
-                                onSelected: _selectTheme,
-                              ),
-                            ),
-                          ),
-                          Expanded(
-                            child: _CenterDisplay(
-                              theme: theme,
-                              state: state,
-                            ),
-                          ),
-                          _ProgressAndControls(
+                        ),
+                      ),
+                      Expanded(
+                        child: _CenterDisplay(theme: theme),
+                      ),
+                      BlocBuilder<FocusCubit, FocusState>(
+                        builder: (context, state) {
+                          return _ProgressAndControls(
                             theme: theme,
                             state: state,
                             taskTitle: widget.taskTitle,
@@ -326,10 +343,10 @@ class _FocusScreenPageState extends State<FocusScreenPage> {
                                   : '90m Deep Block requires 1,100 rating in Unlocks.';
                               _showLockedHint(label);
                             },
-                          ),
-                        ],
-                      );
-                    },
+                          );
+                        },
+                      ),
+                    ],
                   ),
                 );
               },
@@ -344,7 +361,8 @@ class _FocusScreenPageState extends State<FocusScreenPage> {
 class _TopContextBar extends StatelessWidget {
   const _TopContextBar({
     required this.theme,
-    required this.state,
+    required this.isBreak,
+    required this.plannedMinutes,
     required this.hasDimUnlock,
     required this.dimEnabled,
     required this.hasGrainUnlock,
@@ -357,7 +375,8 @@ class _TopContextBar extends StatelessWidget {
   });
 
   final FocusThemeSpec theme;
-  final FocusState state;
+  final bool isBreak;
+  final int plannedMinutes;
   final bool hasDimUnlock;
   final bool dimEnabled;
   final bool hasGrainUnlock;
@@ -370,14 +389,6 @@ class _TopContextBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isBreak = state is FocusBreak;
-    final plannedMinutes = switch (state) {
-      FocusRunning(:final session) => session.plannedMinutes,
-      FocusBreak(:final plannedMinutes) => plannedMinutes,
-      FocusIdle(:final selectedMinutes) => selectedMinutes,
-      FocusError() => 50,
-    };
-
     return Row(
       children: [
         Text(
@@ -621,44 +632,12 @@ class _FilmGrainPainter extends CustomPainter {
 }
 
 class _CenterDisplay extends StatelessWidget {
-  const _CenterDisplay({
-    required this.theme,
-    required this.state,
-  });
+  const _CenterDisplay({required this.theme});
 
   final FocusThemeSpec theme;
-  final FocusState state;
 
   @override
   Widget build(BuildContext context) {
-    final (minutesText, secondsText) = switch (state) {
-      FocusRunning(:final remainingDuration) => _splitMmSs(remainingDuration),
-      FocusBreak(:final remainingDuration) => _splitMmSs(remainingDuration),
-      FocusIdle(:final selectedMinutes) => (
-        selectedMinutes.toString().padLeft(2, '0'),
-        '00',
-      ),
-      FocusError() => ('--', '--'),
-    };
-    final isPaused = switch (state) {
-      FocusRunning(:final isPaused) => isPaused,
-      FocusBreak(:final isPaused) => isPaused,
-      _ => false,
-    };
-
-    final digitStyle = TextStyle(
-      color: isPaused
-          ? theme.digitColor.withValues(alpha: 0.6)
-          : theme.digitColor,
-      fontFamily: 'monospace',
-      fontSize: 128,
-      fontWeight: FontWeight.w700,
-      height: 1.0,
-      letterSpacing: 2.0,
-      fontFeatures: const [FontFeature.tabularFigures()],
-      shadows: theme.digitShadows,
-    );
-
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
@@ -666,55 +645,105 @@ class _CenterDisplay extends StatelessWidget {
           const _PixelTomato(size: 46),
           const SizedBox(height: 16),
         ],
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Text(minutesText, style: digitStyle),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _ColonDot(
-                      color: theme.digitColor,
-                      shadows: theme.digitShadows,
-                    ),
-                    const SizedBox(height: 22),
-                    _ColonDot(
-                      color: theme.digitColor,
-                      shadows: theme.digitShadows,
-                    ),
-                  ],
+        BlocSelector<
+          FocusCubit,
+          FocusState,
+          ({String minutes, String seconds, bool isPaused})
+        >(
+          selector: (state) {
+            final (minutes, seconds) = switch (state) {
+              FocusRunning(:final remainingDuration) => _splitMmSs(
+                remainingDuration,
+              ),
+              FocusBreak(:final remainingDuration) => _splitMmSs(
+                remainingDuration,
+              ),
+              FocusIdle(:final selectedMinutes) => (
+                selectedMinutes.toString().padLeft(2, '0'),
+                '00',
+              ),
+              FocusError() => ('--', '--'),
+            };
+            final isPaused = switch (state) {
+              FocusRunning(:final isPaused) => isPaused,
+              FocusBreak(:final isPaused) => isPaused,
+              _ => false,
+            };
+            return (minutes: minutes, seconds: seconds, isPaused: isPaused);
+          },
+          builder: (context, view) {
+            final digitStyle = TextStyle(
+              color: view.isPaused
+                  ? theme.digitColor.withValues(alpha: 0.6)
+                  : theme.digitColor,
+              fontFamily: 'monospace',
+              fontSize: 128,
+              fontWeight: FontWeight.w700,
+              height: 1.0,
+              letterSpacing: 2.0,
+              fontFeatures: const [FontFeature.tabularFigures()],
+              shadows: theme.digitShadows,
+            );
+
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Text(view.minutes, style: digitStyle),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _ColonDot(
+                              color: theme.digitColor,
+                              shadows: theme.digitShadows,
+                            ),
+                            const SizedBox(height: 22),
+                            _ColonDot(
+                              color: theme.digitColor,
+                              shadows: theme.digitShadows,
+                            ),
+                          ],
+                        ),
+                      ),
+                      Text(view.seconds, style: digitStyle),
+                    ],
+                  ),
                 ),
-              ),
-              Text(secondsText, style: digitStyle),
-            ],
-          ),
+                if (view.isPaused) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      border: Border.all(
+                        color: theme.accentColor.withValues(alpha: 0.6),
+                      ),
+                      borderRadius: const BorderRadius.all(Radius.circular(12)),
+                    ),
+                    child: Text(
+                      'PAUSED',
+                      style: TextStyle(
+                        color: theme.accentColor,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.6,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            );
+          },
         ),
-        if (isPaused) ...[
-          const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(
-              border: Border.all(
-                color: theme.accentColor.withValues(alpha: 0.6),
-              ),
-              borderRadius: const BorderRadius.all(Radius.circular(12)),
-            ),
-            child: Text(
-              'PAUSED',
-              style: TextStyle(
-                color: theme.accentColor,
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 1.6,
-              ),
-            ),
-          ),
-        ],
       ],
     );
   }
@@ -873,6 +902,12 @@ class _ProgressAndControls extends StatelessWidget {
       FocusRunning() || FocusIdle() => activeTaskTitle ?? 'Deep work block',
     };
 
+    final meetsGoal = switch (state) {
+      FocusRunning(:final session, :final elapsedSeconds) =>
+        session.meetsCompletionThreshold(elapsedSeconds ~/ 60),
+      _ => false,
+    };
+
     final cubit = context.read<FocusCubit>();
 
     return Column(
@@ -960,7 +995,34 @@ class _ProgressAndControls extends StatelessWidget {
             ...switch (state) {
               FocusRunning(:final isPaused) => [
                 TextButton(
-                  onPressed: cubit.abandonBlock,
+                  onPressed: () async {
+                    // Item 30: ending a running block asks once before abandoning.
+                    final confirmed = await showDialog<bool>(
+                      context: context,
+                      builder: (dialogContext) => AlertDialog(
+                        title: const Text('End focus block?'),
+                        content: const Text(
+                          'Ending now will mark this block as abandoned and '
+                          'record only the minutes focused so far.',
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () =>
+                                Navigator.of(dialogContext).pop(false),
+                            child: const Text('Keep going'),
+                          ),
+                          FilledButton(
+                            onPressed: () =>
+                                Navigator.of(dialogContext).pop(true),
+                            child: const Text('End block'),
+                          ),
+                        ],
+                      ),
+                    );
+                    if (confirmed == true) {
+                      await cubit.abandonBlock();
+                    }
+                  },
                   style: TextButton.styleFrom(
                     foregroundColor: theme.mutedColor,
                     padding: const EdgeInsets.symmetric(
@@ -1009,7 +1071,39 @@ class _ProgressAndControls extends StatelessWidget {
                 ),
                 const SizedBox(width: 10),
                 TextButton(
-                  onPressed: cubit.finishBlock,
+                  onPressed: () async {
+                    if (meetsGoal) {
+                      await cubit.finishBlock();
+                      return;
+                    }
+                    // Item 30: ending before 80% abandons the block — ask once.
+                    final confirmed = await showDialog<bool>(
+                      context: context,
+                      builder: (dialogContext) => AlertDialog(
+                        title: const Text('End block early?'),
+                        content: const Text(
+                          'You have focused less than 80% of this block. '
+                          'Ending now will mark it as abandoned with only '
+                          'the minutes focused so far.',
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () =>
+                                Navigator.of(dialogContext).pop(false),
+                            child: const Text('Keep going'),
+                          ),
+                          FilledButton(
+                            onPressed: () =>
+                                Navigator.of(dialogContext).pop(true),
+                            child: const Text('End early'),
+                          ),
+                        ],
+                      ),
+                    );
+                    if (confirmed == true) {
+                      await cubit.finishBlock();
+                    }
+                  },
                   style: TextButton.styleFrom(
                     backgroundColor: theme.accentColor,
                     foregroundColor: theme.backgroundColor,
@@ -1021,9 +1115,9 @@ class _ProgressAndControls extends StatelessWidget {
                       borderRadius: BorderRadius.all(Radius.circular(4)),
                     ),
                   ),
-                  child: const Text(
-                    'FINISH',
-                    style: TextStyle(
+                  child: Text(
+                    meetsGoal ? 'Finish' : 'End early',
+                    style: const TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
                       letterSpacing: 1.2,
@@ -1067,6 +1161,7 @@ class _ProgressAndControls extends StatelessWidget {
                     taskId: launchArgs?.taskId,
                     taskTitle: launchArgs?.taskTitle ?? taskTitle,
                     plannedMinutes: selectedMinutes,
+                    kind: launchArgs?.kind ?? 'focus',
                   ),
                   style: TextButton.styleFrom(
                     backgroundColor: theme.accentColor,

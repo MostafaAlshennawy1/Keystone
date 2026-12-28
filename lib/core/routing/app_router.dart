@@ -9,6 +9,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import '../../features/auth/presentation/cubit/auth_cubit.dart';
 import '../../features/auth/presentation/cubit/auth_state.dart';
 import '../../features/auth/presentation/pages/login_page.dart';
+import '../../features/auth/presentation/pages/reset_password_page.dart';
 import '../../features/auth/presentation/pages/splash_page.dart';
 import '../../features/focus/domain/repositories/focus_repository.dart';
 import '../../features/focus/presentation/focus_launch_args.dart';
@@ -32,6 +33,7 @@ import '../sound/keystone_sound_types.dart';
 abstract final class AppRoutes {
   static const String splash = '/splash';
   static const String login = '/login';
+  static const String resetPassword = '/reset-password';
   static const String home = '/';
   static const String focus = '/focus';
   static const String focusHistory = '/focus/history';
@@ -367,6 +369,16 @@ class AppRouter {
           builder: (context, state) => const SettingsRoutePage(),
         ),
         GoRoute(
+          path: AppRoutes.resetPassword,
+          builder: (context, state) {
+            final authState = _authCubit.state;
+            final email = authState is AuthPasswordResetRequired
+                ? authState.email
+                : '';
+            return ResetPasswordPage(email: email);
+          },
+        ),
+        GoRoute(
           path: AppRoutes.onboarding,
           builder: (context, state) => OnboardingPage(
             onSkip: () async {
@@ -433,8 +445,13 @@ class AppRouter {
     if (authState is AuthInitial) {
       return loc == AppRoutes.splash ? null : AppRoutes.splash;
     }
+    if (authState is AuthPasswordResetRequired) {
+      return loc == AppRoutes.resetPassword ? null : AppRoutes.resetPassword;
+    }
     if (authState is AuthAuthenticated) {
-      if (loc == AppRoutes.login || loc == AppRoutes.splash) {
+      if (loc == AppRoutes.login ||
+          loc == AppRoutes.splash ||
+          loc == AppRoutes.resetPassword) {
         return (_onboardingChecked && _showOnboarding)
             ? AppRoutes.onboarding
             : AppRoutes.home;

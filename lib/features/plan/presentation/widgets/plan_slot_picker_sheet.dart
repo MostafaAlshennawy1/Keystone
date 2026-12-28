@@ -15,6 +15,7 @@ class PlanSlotPickerSheet extends StatelessWidget {
     this.currentSlot,
     this.onClearSlot,
     this.onOpenTask,
+    this.onCreateTask,
   });
 
   final int slotIndex;
@@ -24,6 +25,7 @@ class PlanSlotPickerSheet extends StatelessWidget {
   final ValueChanged<TaskEntity> onSelectTask;
   final VoidCallback? onClearSlot;
   final ValueChanged<String>? onOpenTask;
+  final VoidCallback? onCreateTask;
 
   static Future<void> show(
     BuildContext context, {
@@ -34,6 +36,7 @@ class PlanSlotPickerSheet extends StatelessWidget {
     PlanSlotItem? currentSlot,
     VoidCallback? onClearSlot,
     ValueChanged<String>? onOpenTask,
+    VoidCallback? onCreateTask,
   }) {
     final theme = Theme.of(context);
     return showModalBottomSheet<void>(
@@ -51,6 +54,7 @@ class PlanSlotPickerSheet extends StatelessWidget {
         onSelectTask: onSelectTask,
         onClearSlot: onClearSlot,
         onOpenTask: onOpenTask,
+        onCreateTask: onCreateTask,
       ),
     );
   }
@@ -162,12 +166,28 @@ class PlanSlotPickerSheet extends StatelessWidget {
                   horizontal: 20,
                   vertical: 32,
                 ),
-                child: Text(
-                  'No open tasks available.',
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'No open tasks available.',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    if (onCreateTask != null) ...[
+                      const SizedBox(height: 12),
+                      FilledButton.icon(
+                        onPressed: () {
+                          Navigator.of(context).pop();
+                          onCreateTask!();
+                        },
+                        icon: const Icon(Icons.add_rounded, size: 18),
+                        label: const Text('Create your first task'),
+                      ),
+                    ],
+                  ],
                 ),
               )
             else

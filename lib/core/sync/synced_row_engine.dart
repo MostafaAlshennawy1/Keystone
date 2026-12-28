@@ -193,12 +193,30 @@ class SyncedRowEngine {
 
   /// Marks rows matching [keys] as synced (`is_synced = 1`) in chunked batches.
   ///
-  /// No-ops and returns `0` when [keys] is empty or [SyncedTable.hasSyncFlag] is `false`.
-  Future<int> markSyncedBatch(SyncedTable table, List<Object> keys) async {
+  /// When [expectedVersions] is supplied, each row is updated only if its
+  /// [SyncedTable.versionColumn] still matches the pushed version so local
+  /// edits made while a push was in flight are never cleared (Item 13).
+  Future<int> markSyncedBatch(
+    SyncedTable table,
+    List<Object> keys, {
+    Map<Object, String>? expectedVersions,
+  }) async {
     if (!table.hasSyncFlag || keys.isEmpty) return 0;
     final db = await _db.database;
     return db.transaction((txn) async {
       var updated = 0;
+      if (expectedVersions != null) {
+        for (final key in keys) {
+          final version = expectedVersions[key];
+          if (version == null) continue;
+          updated += await txn.rawUpdate(
+            'UPDATE ${table.tableName} SET is_synced = 1 '
+            'WHERE ${table.primaryKey} = ? AND ${table.versionColumn} = ?',
+            [key, version],
+          );
+        }
+        return updated;
+      }
       for (var i = 0; i < keys.length; i += _maxSqlVariablesPerChunk) {
         final end = (i + _maxSqlVariablesPerChunk < keys.length)
             ? i + _maxSqlVariablesPerChunk

@@ -133,7 +133,7 @@ void main() {
     test(
       'daily rollover preserves exact hour:minute, reminderMinutes, and resets subtasks',
       () async {
-        final due = DateTime(2026, 6, 15, 9, 45);
+        final due = DateTime(2027, 6, 15, 9, 45);
         await cubit.loadTasks();
         await cubit.createTask(
           title: 'Morning standup',
@@ -164,7 +164,7 @@ void main() {
         expect(next.reminderMinutes, 15);
 
         final nextLocal = next.dueDate!.toLocal();
-        expect(nextLocal.year, 2026);
+        expect(nextLocal.year, 2027);
         expect(nextLocal.month, 6);
         expect(nextLocal.day, 16);
         expect(nextLocal.hour, 9);
@@ -184,7 +184,7 @@ void main() {
     );
 
     test('weekly rollover adds 7 days and preserves exact hour:minute', () async {
-      final due = DateTime(2026, 6, 15, 14, 20);
+      final due = DateTime(2027, 6, 15, 14, 20);
       await cubit.loadTasks();
       await cubit.createTask(
         title: 'Weekly review',
@@ -199,7 +199,7 @@ void main() {
       final next = loaded.allTasks.singleWhere((t) => t.id != created.id);
       final nextLocal = next.dueDate!.toLocal();
 
-      expect(nextLocal.year, 2026);
+      expect(nextLocal.year, 2027);
       expect(nextLocal.month, 6);
       expect(nextLocal.day, 22);
       expect(nextLocal.hour, 14);
@@ -209,7 +209,7 @@ void main() {
     test(
       'monthly rollover preserves exact hour:minute for standard dates',
       () async {
-        final due = DateTime(2026, 5, 10, 17, 5);
+        final due = DateTime(2027, 5, 10, 17, 5);
         await cubit.loadTasks();
         await cubit.createTask(
           title: 'Monthly invoice',
@@ -224,7 +224,7 @@ void main() {
         final next = loaded.allTasks.singleWhere((t) => t.id != created.id);
         final nextLocal = next.dueDate!.toLocal();
 
-        expect(nextLocal.year, 2026);
+        expect(nextLocal.year, 2027);
         expect(nextLocal.month, 6);
         expect(nextLocal.day, 10);
         expect(nextLocal.hour, 17);

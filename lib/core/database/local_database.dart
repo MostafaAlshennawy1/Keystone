@@ -18,7 +18,7 @@ class LocalDatabase {
        _databasePathOverride = databasePathOverride;
 
   static const String _defaultDatabaseName = 'keystone.db';
-  static const int _databaseVersion = 4;
+  static const int _databaseVersion = 5;
   static const String tasksTable = 'tasks';
   static const String settingsTable = 'app_settings';
   static const String focusSessionsTable = 'focus_sessions';
@@ -116,8 +116,53 @@ class LocalDatabase {
         },
         onCreate: _onCreate,
         onUpgrade: _onUpgrade,
+        onDowngrade: _onDowngrade,
       ),
     );
+  }
+
+  final Map<String, Set<String>> _tableColumnsCache = {};
+
+  /// Returns the cached set of column names for [tableName] via PRAGMA table_info.
+  Future<Set<String>> getTableColumns(String tableName) async {
+    final cached = _tableColumnsCache[tableName];
+    if (cached != null) return cached;
+    final db = await database;
+    final rows = await db.rawQuery('PRAGMA table_info($tableName)');
+    final cols = {
+      for (final r in rows)
+        if (r['name'] is String) r['name'] as String,
+    };
+    _tableColumnsCache[tableName] = cols;
+    return cols;
+  }
+
+  Future<void> _onDowngrade(
+    Database db,
+    int oldVersion,
+    int newVersion,
+  ) async {
+    throw DatabaseSchemaDowngradeException(
+      databaseVersion: oldVersion,
+      supportedVersion: newVersion,
+    );
+  }
+
+  /// Idempotently adds [column] to [table] if not already present, so
+  /// partially applied migrations can safely re-run.
+  Future<void> _addColumnIfMissing(
+    Database db,
+    String table,
+    String column,
+    String columnDefinition,
+  ) async {
+    final info = await db.rawQuery('PRAGMA table_info($table)');
+    final exists = info.any((row) => row['name'] == column);
+    if (!exists) {
+      await db.execute(
+        'ALTER TABLE $table ADD COLUMN $column $columnDefinition',
+      );
+    }
   }
 
   Future<void> _onCreate(Database db, int version) async {
@@ -153,19 +198,31 @@ class LocalDatabase {
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
     if (oldVersion < 2) {
-      await db.execute(
-        "ALTER TABLE $tasksTable ADD COLUMN category TEXT NOT NULL DEFAULT 'general'",
+      await _addColumnIfMissing(
+        db,
+        tasksTable,
+        'category',
+        "TEXT NOT NULL DEFAULT 'general'",
       );
-      await db.execute(
-        'ALTER TABLE $tasksTable ADD COLUMN recurrence INTEGER NOT NULL DEFAULT 0',
+      await _addColumnIfMissing(
+        db,
+        tasksTable,
+        'recurrence',
+        'INTEGER NOT NULL DEFAULT 0',
       );
-      await db.execute(
-        "ALTER TABLE $tasksTable ADD COLUMN subtasks_json TEXT NOT NULL DEFAULT '[]'",
+      await _addColumnIfMissing(
+        db,
+        tasksTable,
+        'subtasks_json',
+        "TEXT NOT NULL DEFAULT '[]'",
       );
-      await db.execute(
-        'ALTER TABLE $tasksTable ADD COLUMN reminder_minutes INTEGER',
+      await _addColumnIfMissing(
+        db,
+        tasksTable,
+        'reminder_minutes',
+        'INTEGER',
       );
-      await db.execute('ALTER TABLE $tasksTable ADD COLUMN completed_at TEXT');
+      await _addColumnIfMissing(db, tasksTable, 'completed_at', 'TEXT');
       await _createSettingsTable(db);
     }
     if (oldVersion < 3) {
@@ -173,6 +230,35 @@ class LocalDatabase {
     }
     if (oldVersion < 4) {
       await _createV4TablesAndIndexes(db);
+    }
+    if (oldVersion < 5) {
+      await _addColumnIfMissing(db, focusSessionsTable, 'paused_at', 'TEXT');
+      await _addColumnIfMissing(
+        db,
+        focusSessionsTable,
+        'paused_seconds',
+        'INTEGER NOT NULL DEFAULT 0',
+      );
+      // Clean up any legacy duplicate running rows before adding unique index.
+      await db.execute('''
+        UPDATE $focusSessionsTable
+        SET status = 'abandoned',
+            ended_at = COALESCE(ended_at, updated_at),
+            is_synced = 0
+        WHERE status = 'running'
+          AND is_deleted = 0
+          AND id NOT IN (
+            SELECT id FROM $focusSessionsTable
+            WHERE status = 'running' AND is_deleted = 0
+            ORDER BY started_at DESC
+            LIMIT 1
+          )
+      ''');
+      await db.execute('''
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_focus_sessions_single_running
+        ON $focusSessionsTable (status)
+        WHERE status = 'running' AND is_deleted = 0
+      ''');
     }
   }
 
@@ -221,6 +307,8 @@ class LocalDatabase {
         actual_minutes INTEGER NOT NULL DEFAULT 0,
         status TEXT NOT NULL DEFAULT 'running',
         kind TEXT NOT NULL DEFAULT 'focus',
+        paused_at TEXT,
+        paused_seconds INTEGER NOT NULL DEFAULT 0,
         is_synced INTEGER NOT NULL DEFAULT 0,
         is_deleted INTEGER NOT NULL DEFAULT 0,
         updated_at TEXT NOT NULL
@@ -319,6 +407,11 @@ class LocalDatabase {
       ON $focusSessionsTable (started_at)
     ''');
     await db.execute('''
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_focus_sessions_single_running
+      ON $focusSessionsTable (status)
+      WHERE status = 'running' AND is_deleted = 0
+    ''');
+    await db.execute('''
       CREATE INDEX IF NOT EXISTS idx_proof_events_occurred_at
       ON $proofEventsTable (occurred_at)
     ''');
@@ -395,5 +488,23 @@ class LocalDatabase {
       await _database!.close();
       _database = null;
     }
+    _tableColumnsCache.clear();
   }
+}
+
+/// Thrown when opening a local database created by a newer app schema version.
+class DatabaseSchemaDowngradeException implements Exception {
+  const DatabaseSchemaDowngradeException({
+    required this.databaseVersion,
+    required this.supportedVersion,
+  });
+
+  final int databaseVersion;
+  final int supportedVersion;
+
+  @override
+  String toString() =>
+      'This database uses schema v$databaseVersion, but this version of '
+      'Keystone supports up to v$supportedVersion. Update the app to open '
+      'this data safely.';
 }

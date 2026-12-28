@@ -29,6 +29,12 @@ class AuthInterceptor extends QueuedInterceptor {
 
   bool _isAuthPath(String path) => path.startsWith('/auth/');
 
+  bool _isDefinitiveAuthRejection(DioException err) {
+    if (err.type != DioExceptionType.badResponse) return false;
+    final code = err.response?.statusCode;
+    return code == 400 || code == 401 || code == 403;
+  }
+
   @override
   Future<void> onRequest(
     RequestOptions options,
@@ -89,6 +95,8 @@ class AuthInterceptor extends QueuedInterceptor {
       return;
     }
 
+    // Step 1: Refresh tokens. Only a definitive 400/401/403 ends the session.
+    final String newAccessToken;
     try {
       final endpoint = ApiConstants.useSupabase
           ? ApiConstants.supabaseRefreshEndpoint
@@ -100,29 +108,45 @@ class AuthInterceptor extends QueuedInterceptor {
       );
 
       final data = refreshResponse.data;
-      final newAccessToken = data?['access_token'] as String?;
+      final parsedAccessToken = data?['access_token'] as String?;
       final newRefreshToken =
           (data?['refresh_token'] as String?) ?? refreshToken;
 
-      if (newAccessToken == null || newAccessToken.isEmpty) {
+      if (parsedAccessToken == null || parsedAccessToken.isEmpty) {
         await _handleSessionExpired();
         handler.next(err);
         return;
       }
 
       await _tokenStorage.saveTokens(
-        accessToken: newAccessToken,
+        accessToken: parsedAccessToken,
         refreshToken: newRefreshToken,
       );
+      newAccessToken = parsedAccessToken;
+    } on DioException catch (refreshErr) {
+      if (_isDefinitiveAuthRejection(refreshErr)) {
+        await _handleSessionExpired();
+        handler.next(err);
+      } else {
+        // Transport failure or 5xx/429: keep tokens and user signed in.
+        handler.next(refreshErr);
+      }
+      return;
+    } catch (_) {
+      // Non-HTTP failure (e.g. transient storage error): do not sign out.
+      handler.next(err);
+      return;
+    }
 
+    // Step 2: Retry original request outside the refresh catch block so a
+    // retry failure never wipes the newly refreshed tokens.
+    try {
       final retryResponse =
           await _retryRequest(err.requestOptions, newAccessToken);
       handler.resolve(retryResponse);
-    } on DioException {
-      await _handleSessionExpired();
-      handler.next(err);
+    } on DioException catch (retryErr) {
+      handler.next(retryErr);
     } catch (_) {
-      await _handleSessionExpired();
       handler.next(err);
     }
   }

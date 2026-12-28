@@ -1,5 +1,34 @@
 import '../../../../core/errors/failures.dart';
 
+/// Result of pushing local changes prior to sign-out.
+class SignOutSyncReport {
+  const SignOutSyncReport({
+    this.unsyncedByKind = const {},
+    this.pushError,
+  });
+
+  /// Map of human-readable data kind (e.g. 'tasks', 'focus sessions') to
+  /// count of rows that still have unpushed local changes.
+  final Map<String, int> unsyncedByKind;
+
+  /// Non-null if the pre-sign-out push failed (e.g. offline or server error).
+  final String? pushError;
+
+  bool get hasUnsyncedData =>
+      unsyncedByKind.values.any((count) => count > 0);
+
+  int get totalUnsynced =>
+      unsyncedByKind.values.fold(0, (sum, count) => sum + count);
+
+  /// Formats e.g. "3 tasks, 2 focus sessions".
+  String formatSummary() {
+    return unsyncedByKind.entries
+        .where((e) => e.value > 0)
+        .map((e) => '${e.value} ${e.key}')
+        .join(', ');
+  }
+}
+
 /// Domain contract for authentication operations.
 ///
 /// Results are expressed as Dart 3 records so callers can destructure the
@@ -38,10 +67,18 @@ abstract interface class AuthRepository {
   /// Sends a password reset email for [email]. Returns `null` on success.
   Future<Failure?> requestPasswordReset(String email);
 
+  /// Sets a new password for the currently authenticated (or recovery) session.
+  /// Returns `null` on success.
+  Future<Failure?> updatePassword(String newPassword);
+
+  /// Pushes all pending local changes and reports any rows still unsynced.
+  Future<SignOutSyncReport> prepareSignOut();
+
   /// Deletes the current user's account and clears local data.
   /// Returns `null` on success.
   Future<Failure?> deleteAccount();
 
-  /// Clears all persisted session data. Returns `null` on success.
+  /// Clears all persisted session data without deleting local user DB files.
+  /// Returns `null` on success.
   Future<Failure?> logout();
 }

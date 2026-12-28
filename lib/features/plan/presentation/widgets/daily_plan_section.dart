@@ -15,12 +15,14 @@ class DailyPlanSection extends StatelessWidget {
     this.onToggleTaskComplete,
     this.onOpenTask,
     this.onAssignTaskToSlot,
+    this.onCreateTask,
   });
 
   final List<TaskEntity> allTasks;
   final ValueChanged<String>? onToggleTaskComplete;
   final ValueChanged<String>? onOpenTask;
   final void Function(int slotIndex, TaskEntity task)? onAssignTaskToSlot;
+  final VoidCallback? onCreateTask;
 
   static const Color _ember = Color(0xFFF2EFE9);
 
@@ -37,9 +39,33 @@ class DailyPlanSection extends StatelessWidget {
         final carriedOverCount =
             state is DailyPlanLoaded ? state.carriedOverCount : 0;
 
+        final taskById = <String, TaskEntity>{
+          for (final task in allTasks)
+            if (!task.isDeleted) task.id: task,
+        };
+
+        PlanSlotItem? resolveSlot(int index) {
+          final raw = _findSlot(slots, index);
+          if (raw == null) return null;
+          final taskId = raw.taskId;
+          final linkedTask = taskId == null ? null : taskById[taskId];
+          if (linkedTask == null || linkedTask.isCompleted == raw.isDone) {
+            return raw;
+          }
+          return PlanSlotItem(
+            slotIndex: raw.slotIndex,
+            taskId: raw.taskId,
+            title: raw.title,
+            problemKey: raw.problemKey,
+            source: raw.source,
+            carriedFrom: raw.carriedFrom,
+            isDone: linkedTask.isCompleted,
+          );
+        }
+
         int? activeSlotIndex;
         for (var i = 0; i < PlanGenerator.maxSlots; i++) {
-          final slot = _findSlot(slots, i);
+          final slot = resolveSlot(i);
           if (slot != null && !slot.isDone) {
             activeSlotIndex = i;
             break;
@@ -74,7 +100,7 @@ class DailyPlanSection extends StatelessWidget {
                       ),
                     _PlanSlotRow(
                       slotIndex: i,
-                      slot: _findSlot(slots, i),
+                      slot: resolveSlot(i),
                       isActive: activeSlotIndex == i,
                       emberColor: emberColor,
                       onDropTask: (task) {
@@ -89,23 +115,17 @@ class DailyPlanSection extends StatelessWidget {
                         }
                       },
                       onToggleDone: () {
-                        context.read<DailyPlanCubit>().toggleSlotDone(
-                          i,
-                          onTaskSync: (taskId, isDone) {
-                            final callback = onToggleTaskComplete;
-                            if (callback == null) return;
-                            TaskEntity? match;
-                            for (final task in allTasks) {
-                              if (task.id == taskId && !task.isDeleted) {
-                                match = task;
-                                break;
-                              }
-                            }
-                            if (match != null && match.isCompleted != isDone) {
-                              callback(taskId);
-                            }
-                          },
-                        );
+                        final currentSlot = _findSlot(slots, i);
+                        final taskId = currentSlot?.taskId;
+                        final linkedTask =
+                            taskId == null ? null : taskById[taskId];
+                        final callback = onToggleTaskComplete;
+                        if (linkedTask != null && callback != null) {
+                          // Single source of truth: update only the linked task.
+                          callback(linkedTask.id);
+                          return;
+                        }
+                        context.read<DailyPlanCubit>().toggleSlotDone(i);
                       },
                       onTap: () {
                         final cubit = context.read<DailyPlanCubit>();
@@ -122,6 +142,7 @@ class DailyPlanSection extends StatelessWidget {
                               ? null
                               : () => cubit.clearSlot(i),
                           onOpenTask: onOpenTask,
+                          onCreateTask: onCreateTask,
                         );
                       },
                     ),
@@ -183,7 +204,8 @@ class _PlanHeader extends StatelessWidget {
           TextSpan(
             children: [
               TextSpan(
-                text: '$slotCount slots · ',
+                // Item 45: describe capacity and how many slots are filled.
+                text: '$slotCount of ${PlanGenerator.maxSlots} filled · ',
                 style: theme.textTheme.labelSmall?.copyWith(
                   color: scheme.onSurfaceVariant,
                 ),

@@ -75,7 +75,7 @@ void main() {
 
   group('AuthCubit delete account (Wave 2)', () {
     blocTest<AuthCubit, AuthState>(
-      'emits AuthLoading then AuthUnauthenticated deleted message on success',
+      'emits AuthUnauthenticated deleted message on success',
       setUp: () {
         when(() => mockRepository.deleteAccount()).thenAnswer((_) async => null);
       },
@@ -83,7 +83,6 @@ void main() {
       seed: () => const AuthAuthenticated(email: 'user@example.com'),
       act: (cubit) => cubit.deleteAccount(),
       expect: () => [
-        const AuthLoading(),
         const AuthUnauthenticated(
           message: 'Account deleted and local data cleared.',
         ),
@@ -93,20 +92,18 @@ void main() {
       },
     );
 
-    blocTest<AuthCubit, AuthState>(
-      'emits AuthLoading then AuthError on hard failure',
-      setUp: () {
-        when(() => mockRepository.deleteAccount()).thenAnswer(
-          (_) async => const NetworkFailure(message: 'Connection lost'),
-        );
-      },
-      build: buildCubit,
-      seed: () => const AuthAuthenticated(email: 'user@example.com'),
-      act: (cubit) => cubit.deleteAccount(),
-      expect: () => [
-        const AuthLoading(),
-        const AuthError(message: 'Connection lost'),
-      ],
-    );
+    test('returns Failure and stays signed in on hard failure', () async {
+      when(() => mockRepository.deleteAccount()).thenAnswer(
+        (_) async => const NetworkFailure(message: 'Connection lost'),
+      );
+      final cubit = buildCubit();
+      addTearDown(cubit.close);
+      cubit.emit(const AuthAuthenticated(email: 'user@example.com'));
+
+      final failure = await cubit.deleteAccount();
+
+      expect(failure, const NetworkFailure(message: 'Connection lost'));
+      expect(cubit.state, const AuthAuthenticated(email: 'user@example.com'));
+    });
   });
 }

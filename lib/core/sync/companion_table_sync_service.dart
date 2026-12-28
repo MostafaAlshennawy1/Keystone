@@ -243,11 +243,21 @@ class CompanionTableSyncService {
       }
 
       if (table.hasSyncFlag) {
-        final keys = chunk
-            .map((row) => row[table.primaryKey])
-            .whereType<Object>()
-            .toList();
-        await _syncEngine.markSyncedBatch(table, keys);
+        final keys = <Object>[];
+        final expectedVersions = <Object, String>{};
+        for (final row in chunk) {
+          final key = row[table.primaryKey];
+          final version = row[table.versionColumn];
+          if (key is Object && version is String) {
+            keys.add(key);
+            expectedVersions[key] = version;
+          }
+        }
+        await _syncEngine.markSyncedBatch(
+          table,
+          keys,
+          expectedVersions: expectedVersions,
+        );
       } else {
         final latestVersion = chunk.last[table.versionColumn];
         if (latestVersion is String && latestVersion.isNotEmpty) {
@@ -266,6 +276,9 @@ class CompanionTableSyncService {
 
   Future<int> _pullTable(SyncedTable table, String userId) async {
     final pullCursorKey = '$_pullCursorPrefix${table.tableName}';
+    final allowedColumns = await _localDatabase.getTableColumns(
+      table.tableName,
+    );
     var cursor = await _localDatabase.getSetting(pullCursorKey);
     var pulledCount = 0;
 
@@ -318,6 +331,9 @@ class CompanionTableSyncService {
         if (item is! Map) continue;
         final row = Map<String, Object?>.from(item);
         row.remove('user_id');
+        // Item 14: ignore unknown server columns so schema additions never
+        // stall pull pagination on older clients.
+        row.removeWhere((col, _) => !allowedColumns.contains(col));
         if (table.hasSyncFlag) {
           row['is_synced'] = 1;
         }
@@ -362,6 +378,49 @@ class CompanionTableSyncService {
     }
 
     return pulledCount;
+  }
+
+  /// Pushes all enabled companion tables and returns remaining unsynced row
+  /// counts keyed by human-readable label (e.g. 'Focus sessions': 2).
+  Future<({Map<String, int> remainingByKind, String? error})>
+  pushAllAndCountRemaining() async {
+    final outcomes = await syncAll();
+    final outcomeByTable = {for (final o in outcomes) o.table: o};
+
+    final tables = <SyncedTable>[..._coreTables];
+    if (_isCodeforcesEnabled != null && await _isCodeforcesEnabled()) {
+      tables.addAll(_codeforcesTables);
+    }
+
+    final remaining = <String, int>{};
+    String? firstError;
+
+    for (final table in tables) {
+      final outcome = outcomeByTable[table.tableName];
+      if (outcome?.error != null) {
+        firstError ??= outcome!.error;
+      }
+
+      var count = 0;
+      if (table.hasSyncFlag) {
+        final pending = await _syncEngine.pendingRows(table);
+        count = table.tableName == LocalDatabase.focusSessionsTable
+            ? pending.where((r) => r['status'] != 'running').length
+            : pending.length;
+      } else if (outcome == null || outcome.error != null) {
+        final cursor = await _localDatabase.getSetting(
+          '$_pushCursorPrefix${table.tableName}',
+        );
+        final rows = await _syncEngine.getRowsSince(table, cursor);
+        count = rows.length;
+      }
+
+      if (count > 0) {
+        remaining[TableSyncOutcome.labelFor(table.tableName)] = count;
+      }
+    }
+
+    return (remainingByKind: remaining, error: firstError);
   }
 
   String _formatDioError(DioException error) {
