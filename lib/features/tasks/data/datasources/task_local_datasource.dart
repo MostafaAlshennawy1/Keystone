@@ -309,7 +309,7 @@ class TaskLocalDataSourceImpl implements TaskLocalDataSource {
                 subtasks_json = excluded.subtasks_json,
                 reminder_minutes = excluded.reminder_minutes,
                 completed_at = excluded.completed_at
-              WHERE (excluded.is_deleted = 1 AND ${LocalDatabase.tasksTable}.is_deleted = 0)
+              WHERE (excluded.is_deleted = 1 AND ${LocalDatabase.tasksTable}.is_deleted = 0 AND excluded.updated_at >= ${LocalDatabase.tasksTable}.updated_at)
                  OR (
                    ${LocalDatabase.tasksTable}.is_deleted = 0
                    AND excluded.is_deleted = 0

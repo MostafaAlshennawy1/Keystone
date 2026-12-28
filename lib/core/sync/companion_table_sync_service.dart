@@ -49,6 +49,22 @@ class CompanionTableSyncService {
 
   Future<List<TableSyncOutcome>>? _inFlight;
   bool _resyncRequested = false;
+  int _sessionEpoch = 0;
+
+  bool _isStale(int epoch) => epoch != _sessionEpoch;
+
+  /// Cancels any queued companion resync and invalidates in-flight runs so
+  /// sign-out / account-switch never writes previous-user rows into a new DB.
+  Future<void> cancelAndReset() async {
+    _sessionEpoch++;
+    _resyncRequested = false;
+    final inFlight = _inFlight;
+    if (inFlight != null) {
+      try {
+        await inFlight;
+      } catch (_) {}
+    }
+  }
 
   final _updatedTablesController = StreamController<Set<String>>.broadcast();
 
@@ -230,7 +246,10 @@ class CompanionTableSyncService {
           headers: const {
             'Prefer': 'resolution=merge-duplicates,return=minimal',
           },
-          validateStatus: (status) => status != null && status < 500,
+          // Let HTTP 401 trigger AuthInterceptor token refresh instead of
+          // treating it as a normal response and failing all 8 tables.
+          validateStatus: (status) =>
+              status != null && status != 401 && status < 500,
         ),
       );
 
@@ -307,7 +326,10 @@ class CompanionTableSyncService {
         '/rest/v1/${table.tableName}',
         queryParameters: queryParams,
         options: Options(
-          validateStatus: (status) => status != null && status < 500,
+          // Let HTTP 401 trigger AuthInterceptor token refresh instead of
+          // treating it as a normal response and failing all 8 tables.
+          validateStatus: (status) =>
+              status != null && status != 401 && status < 500,
         ),
       );
 

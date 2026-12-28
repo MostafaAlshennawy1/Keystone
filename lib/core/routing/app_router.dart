@@ -321,13 +321,25 @@ class AppRouter {
                 unlocksCubit = sl<UnlocksCubit>();
               }
             }
-            final activeUnlocks = unlocksCubit != null &&
-                    unlocksCubit.state is UnlocksLoaded
-                ? (unlocksCubit.state as UnlocksLoaded).activeUnlockIds
-                : const <String>{};
-            return _ConnectedFocusRoute(
-              launchArgs: launchArgs,
-              unlockedIds: activeUnlocks,
+            if (unlocksCubit == null) {
+              return _ConnectedFocusRoute(
+                launchArgs: launchArgs,
+                unlockedIds: const <String>{},
+              );
+            }
+            // Reactively rebuild unlockedIds when Wave 2 finishes loading or
+            // after purchasing from /unlocks and popping back.
+            return BlocBuilder<UnlocksCubit, UnlocksState>(
+              bloc: unlocksCubit,
+              builder: (context, unlocksState) {
+                final activeUnlocks = unlocksState is UnlocksLoaded
+                    ? unlocksState.activeUnlockIds
+                    : const <String>{};
+                return _ConnectedFocusRoute(
+                  launchArgs: launchArgs,
+                  unlockedIds: activeUnlocks,
+                );
+              },
             );
           },
         ),
@@ -447,6 +459,9 @@ class AppRouter {
     }
     if (authState is AuthPasswordResetRequired) {
       return loc == AppRoutes.resetPassword ? null : AppRoutes.resetPassword;
+    }
+    if (authState is AuthLoading || authState is AuthError) {
+      return null;
     }
     if (authState is AuthAuthenticated) {
       if (loc == AppRoutes.login ||

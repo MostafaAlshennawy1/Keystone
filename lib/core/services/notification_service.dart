@@ -90,6 +90,7 @@ class NotificationService {
   final FlutterLocalNotificationsPlugin _plugin;
   final LocalDatabase? _localDatabase;
   bool _initialized = false;
+  Future<void>? _initFuture;
 
   // Permission prompts are requested once and memoized, instead of on every
   // schedule call (previously once per create/update/imported task).
@@ -108,28 +109,33 @@ class NotificationService {
   static const _channelDesc =
       'Scheduled reminders for upcoming Keystone tasks';
 
-  Future<void> init() async {
-    if (_initialized || kIsWeb) return;
-    try {
-      tz.initializeTimeZones();
-      const settings = InitializationSettings(
-        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
-        iOS: DarwinInitializationSettings(
-          requestAlertPermission: false,
-          requestBadgePermission: false,
-          requestSoundPermission: false,
-        ),
-      );
-      await _plugin.initialize(settings: settings);
-      _initialized = true;
-    } catch (_) {
-      // Safe no-op in unit tests / unsupported platforms.
-    }
+  Future<void> init() {
+    if (_initialized || kIsWeb) return Future<void>.value();
+    return _initFuture ??= () async {
+      try {
+        tz.initializeTimeZones();
+        const settings = InitializationSettings(
+          android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+          iOS: DarwinInitializationSettings(
+            requestAlertPermission: false,
+            requestBadgePermission: false,
+            requestSoundPermission: false,
+          ),
+        );
+        await _plugin.initialize(settings: settings);
+        _initialized = true;
+      } catch (_) {
+        // Safe no-op in unit tests / unsupported platforms.
+      } finally {
+        _initFuture = null;
+      }
+    }();
   }
 
   int _idFor(String taskId) => taskId.hashCode & 0x7FFFFFFF;
 
   Future<void> scheduleTaskReminder(TaskEntity task) async {
+    if (kIsWeb) return;
     if (!_initialized) {
       await init();
     }

@@ -197,52 +197,60 @@ class FocusCubit extends Cubit<FocusState> {
   ///
   /// If a session is already running, this is a non-destructive no-op so the
   /// active session is never overwritten.
+  bool _isStarting = false;
+  bool _isEnding = false;
+
   Future<void> startBlock({
     String? taskId,
     String? taskTitle,
     int? plannedMinutes,
     String kind = FocusSession.kindFocus,
   }) async {
-    if (state is FocusRunning) return;
-
-    final duration = _clampMinutes(plannedMinutes ?? _selectedMinutes);
-    _cancelTicker();
-    final reconciled = await _repository.reconcileExpiredSessions();
-    if (reconciled.failure != null) {
-      if (!isClosed) {
-        emit(
-          FocusError(
-            message: reconciled.failure!.message,
-            todayFocusedMinutes: _todayCompletedMinutes,
-          ),
-        );
+    if (state is FocusRunning || _isStarting) return;
+    _isStarting = true;
+    try {
+      final duration = _clampMinutes(plannedMinutes ?? _selectedMinutes);
+      _cancelTicker();
+      final reconciled = await _repository.reconcileExpiredSessions();
+      if (reconciled.failure != null) {
+        if (!isClosed) {
+          emit(
+            FocusError(
+              message: reconciled.failure!.message,
+              todayFocusedMinutes: _todayCompletedMinutes,
+            ),
+          );
+        }
+        return;
       }
-      return;
-    }
 
-    final started = await _repository.startSession(
-      taskId: taskId,
-      plannedMinutes: duration,
-      kind: kind,
-    );
-    if (started.failure != null || started.value == null) {
-      if (!isClosed) {
-        emit(
-          FocusError(
-            message: started.failure?.message ?? 'Unable to start focus block.',
-            todayFocusedMinutes: _todayCompletedMinutes,
-          ),
-        );
+      final started = await _repository.startSession(
+        taskId: taskId,
+        plannedMinutes: duration,
+        kind: kind,
+      );
+      if (started.failure != null || started.value == null) {
+        if (!isClosed) {
+          emit(
+            FocusError(
+              message:
+                  started.failure?.message ?? 'Unable to start focus block.',
+              todayFocusedMinutes: _todayCompletedMinutes,
+            ),
+          );
+        }
+        return;
       }
-      return;
-    }
 
-    _selectedMinutes = duration;
-    _activeTaskTitle = taskTitle;
-    _resetPauseTracking();
-    _breakEndAt = null;
-    await _loadTodayCompletedMinutes();
-    _enterRunning(started.value!);
+      _selectedMinutes = duration;
+      _activeTaskTitle = taskTitle;
+      _resetPauseTracking();
+      _breakEndAt = null;
+      await _loadTodayCompletedMinutes();
+      _enterRunning(started.value!);
+    } finally {
+      _isStarting = false;
+    }
     // Running sessions stay local to this device until finished/abandoned
     // so simultaneous timers across devices never conflict.
   }
@@ -256,11 +264,14 @@ class FocusCubit extends Cubit<FocusState> {
     final res = await _repository.pauseSession(current.session.id);
     if (isClosed) return;
     if (res.failure != null || res.value == null) {
-      // Do not fake paused state in memory when persistence fails.
-      _ticker = Timer.periodic(
-        const Duration(seconds: 1),
-        (_) => _onTick(current.session),
-      );
+      // Do not fake paused state in memory when persistence fails; only
+      // restart ticker if the session is still running.
+      if (state is FocusRunning && !isClosed) {
+        _ticker = Timer.periodic(
+          const Duration(seconds: 1),
+          (_) => _onTick(current.session),
+        );
+      }
       return;
     }
     final pausedSession = res.value!;
@@ -287,6 +298,7 @@ class FocusCubit extends Cubit<FocusState> {
     final current = state;
     if (current is! FocusRunning || !current.isPaused) return;
 
+    _cancelTicker();
     final res = await _repository.resumeSession(current.session.id);
     if (isClosed) return;
     if (res.failure != null || res.value == null) {
@@ -297,11 +309,6 @@ class FocusCubit extends Cubit<FocusState> {
     _pausedOffset = Duration(seconds: resumedSession.pausedSeconds);
 
     final remaining = _remainingFor(resumedSession);
-    if (remaining <= Duration.zero) {
-      unawaited(finishBlock());
-      return;
-    }
-
     emit(
       FocusRunning(
         session: resumedSession,
@@ -314,6 +321,10 @@ class FocusCubit extends Cubit<FocusState> {
         pausedRemaining: null,
       ),
     );
+    if (remaining <= Duration.zero) {
+      unawaited(finishBlock());
+      return;
+    }
 
     _ticker = Timer.periodic(
       const Duration(seconds: 1),
@@ -375,47 +386,51 @@ class FocusCubit extends Cubit<FocusState> {
   /// Completes the currently running block with elapsed minutes.
   Future<void> finishBlock() async {
     final current = state;
-    if (current is! FocusRunning) return;
-
-    _cancelTicker();
-    final elapsedMinutes = _elapsedMinutesFor(current.session);
-    // Item 10: a block is completed only at >= 80% of its planned length.
-    final meetsThreshold = current.session.meetsCompletionThreshold(
-      elapsedMinutes,
-    );
-    final result = meetsThreshold
-        ? await _repository.finishSession(
-            current.session.id,
-            actualMinutes: elapsedMinutes,
-          )
-        : await _repository.abandonSession(
-            current.session.id,
-            actualMinutes: elapsedMinutes,
+    if (current is! FocusRunning || _isEnding) return;
+    _isEnding = true;
+    try {
+      _cancelTicker();
+      final elapsedMinutes = _elapsedMinutesFor(current.session);
+      // Item 10: a block is completed only at >= 80% of its planned length.
+      final meetsThreshold = current.session.meetsCompletionThreshold(
+        elapsedMinutes,
+      );
+      final result = meetsThreshold
+          ? await _repository.finishSession(
+              current.session.id,
+              actualMinutes: elapsedMinutes,
+            )
+          : await _repository.abandonSession(
+              current.session.id,
+              actualMinutes: elapsedMinutes,
+            );
+      if (result.failure != null) {
+        if (!isClosed) {
+          emit(
+            FocusError(
+              message: result.failure!.message,
+              todayFocusedMinutes: _todayCompletedMinutes,
+            ),
           );
-    if (result.failure != null) {
+        }
+        return;
+      }
+
+      _activeTaskTitle = null;
+      _resetPauseTracking();
+      await _loadTodayCompletedMinutes();
       if (!isClosed) {
         emit(
-          FocusError(
-            message: result.failure!.message,
+          FocusIdle(
+            selectedMinutes: _selectedMinutes,
             todayFocusedMinutes: _todayCompletedMinutes,
           ),
         );
       }
-      return;
+      _onLocalMutation?.call();
+    } finally {
+      _isEnding = false;
     }
-
-    _activeTaskTitle = null;
-    _resetPauseTracking();
-    await _loadTodayCompletedMinutes();
-    if (!isClosed) {
-      emit(
-        FocusIdle(
-          selectedMinutes: _selectedMinutes,
-          todayFocusedMinutes: _todayCompletedMinutes,
-        ),
-      );
-    }
-    _onLocalMutation?.call();
   }
 
   /// Abandons the currently running block early, recording elapsed minutes.

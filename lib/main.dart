@@ -44,11 +44,22 @@ Future<void> main() async {
   runApp(const KeystoneApp());
 
   WidgetsBinding.instance.addPostFrameCallback((_) {
+    // Sequence initial deep-link handling BEFORE reading pendingErrorMessage
+    // or starting warm-link listener so cold-start auth errors are never dropped.
     unawaited(
-      _safeRun('initial deep link', () async {
-        await deepLinks
-            .handleInitialLink()
-            .timeout(const Duration(seconds: 3));
+      _safeRun('deep links', () async {
+        try {
+          await deepLinks
+              .handleInitialLink()
+              .timeout(const Duration(seconds: 3));
+        } finally {
+          deepLinks.init();
+          final pendingError = deepLinks.pendingErrorMessage;
+          if (pendingError != null) {
+            deepLinks.pendingErrorMessage = null;
+            sl<AuthCubit>().handleAuthRedirectError(pendingError);
+          }
+        }
       }),
     );
     if (!kIsWeb) {
@@ -56,16 +67,6 @@ Future<void> main() async {
         _safeRun('notifications', () => sl<NotificationService>().init()),
       );
     }
-    unawaited(
-      _safeRun('deep links', () async {
-        deepLinks.init();
-        final pendingError = deepLinks.pendingErrorMessage;
-        if (pendingError != null) {
-          deepLinks.pendingErrorMessage = null;
-          sl<AuthCubit>().handleAuthRedirectError(pendingError);
-        }
-      }),
-    );
   });
 }
 
@@ -108,6 +109,7 @@ class KeystoneApp extends StatelessWidget {
     // Wave 1 — Post-paint focus & today plan hydration.
     unawaited(
       Future<void>.delayed(const Duration(milliseconds: 250), () async {
+        if (sl<AuthCubit>().state is! AuthAuthenticated) return;
         await focusCubit.load();
       }),
     );
@@ -115,9 +117,11 @@ class KeystoneApp extends StatelessWidget {
     // Wave 2 — Idle background work (unlocks stats, network sync, nudges).
     unawaited(
       Future<void>.delayed(const Duration(milliseconds: 900), () async {
+        if (sl<AuthCubit>().state is! AuthAuthenticated) return;
         await unlocksCubit.load();
+        if (sl<AuthCubit>().state is! AuthAuthenticated) return;
         await syncCubit.init();
-        if (!kIsWeb) {
+        if (!kIsWeb && sl<AuthCubit>().state is AuthAuthenticated) {
           await _safeRun(
             'nudges',
             () => sl<NotificationService>().rescheduleDailyNudgesFromSettings(),
@@ -145,8 +149,8 @@ class KeystoneApp extends StatelessWidget {
             return cubit;
           },
         ),
-        BlocProvider<AuthCubit>(
-          create: (_) => sl<AuthCubit>()..checkAuthStatus(),
+        BlocProvider<AuthCubit>.value(
+          value: sl<AuthCubit>()..checkAuthStatus(),
         ),
         BlocProvider<TasksCubit>(
           create: (_) {

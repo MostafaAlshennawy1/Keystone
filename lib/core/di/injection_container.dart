@@ -183,6 +183,7 @@ Future<void> initDependencies() async {
       },
       onBeforeLogout: () async {
         await sl<SyncService>().cancelAndReset();
+        await sl<CompanionTableSyncService>().cancelAndReset();
         await sl<NotificationService>().cancelAll();
         await sl<HomeWidgetService>().clearWidget();
       },

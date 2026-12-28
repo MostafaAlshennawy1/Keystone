@@ -160,6 +160,7 @@ class SyncService {
   }) async {
     _isStopped = true;
     _sessionEpoch++;
+    _permanentlyFailedVersions.clear();
     _scheduleTimer?.cancel();
     _scheduleTimer = null;
     await _connectivitySubscription?.cancel();
@@ -305,6 +306,7 @@ class SyncService {
       deletedLocallyCount = remoteTasks.where((t) => t.isDeleted).length;
 
       if (remoteTasks.isNotEmpty) {
+        if (_isStale(epoch)) return const SyncResult(skipped: true);
         var newest = remoteTasks.first.updatedAt;
         for (final task in remoteTasks) {
           if (task.updatedAt.isAfter(newest)) newest = task.updatedAt;
@@ -317,7 +319,12 @@ class SyncService {
         _lastErrorMessage = firstPushError ?? 'Some changes failed to sync.';
         _emitStatus(SyncStatus.error);
       } else {
+        _lastErrorMessage = null;
         _emitStatus(SyncStatus.idle);
+      }
+      // Always notify UI when remote rows arrived or any task synced, even if
+      // another task's push failed.
+      if (remoteTasks.isNotEmpty || syncedTaskVersions.isNotEmpty) {
         _emitSyncCompleted(
           SyncCompletionEvent(
             hasRemoteChanges: remoteTasks.isNotEmpty,
@@ -334,12 +341,14 @@ class SyncService {
         errorMessage: _lastErrorMessage,
       );
     } catch (e) {
-      _lastErrorMessage = _formatError(e);
-      _emitStatus(SyncStatus.error);
+      if (!_isStale(epoch)) {
+        _lastErrorMessage = _formatError(e);
+        _emitStatus(SyncStatus.error);
+      }
       return SyncResult(
         pushedCount: pushedCount,
         failedCount: failedCount + 1,
-        errorMessage: _lastErrorMessage,
+        errorMessage: _isStale(epoch) ? null : _lastErrorMessage,
       );
     } finally {
       _isSyncing = false;
