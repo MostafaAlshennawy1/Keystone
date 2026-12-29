@@ -73,7 +73,8 @@ $$;
 DO $$
 DECLARE
   v_table text;
-  v_tables text[] := ARRAY['focus_sessions', 'proof_events', 'daily_plan'];
+  -- Exclude daily_plan: uses reusable deterministic PKs ('YYYY-MM-DD:slotIndex').
+  v_tables text[] := ARRAY['focus_sessions', 'proof_events'];
 BEGIN
   FOREACH v_table IN ARRAY v_tables LOOP
     IF to_regclass(format('public.%I', v_table)) IS NOT NULL THEN
