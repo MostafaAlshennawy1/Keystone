@@ -49,7 +49,19 @@ jobs:
         run: flutter pub get
 
       - name: Build release APK
-        run: flutter build apk --release
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          if [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_ANON_KEY" ]; then
+            echo "Building with SUPABASE_URL and SUPABASE_ANON_KEY from GitHub Secrets."
+            flutter build apk --release \
+              --dart-define="SUPABASE_URL=$SUPABASE_URL" \
+              --dart-define="SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY"
+          else
+            echo "::warning::SUPABASE_URL/SUPABASE_ANON_KEY secrets are not set; using ApiConstants defaults."
+            flutter build apk --release
+          fi
 
       - name: Rename APK
         run: cp build/app/outputs/flutter-apk/app-release.apk "build/app/outputs/flutter-apk/Keystone-${{ steps.version.outputs.tag }}.apk"

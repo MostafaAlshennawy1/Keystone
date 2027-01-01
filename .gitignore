@@ -20,6 +20,20 @@ migrate_working_dir/
 
 # Local Supabase keys (never commit)
 supabase.env.json
+*.env
+.env*
+*.env.json
+!*.env.example
+!*.env.json.example
+*.jks
+*.keystore
+*.p12
+*.pem
+key.properties
+android/local.properties
+android/build/
+android/app/google-services.json
+ios/Runner/GoogleService-Info.plist
 
 .vscode/
 android/.gradle/
