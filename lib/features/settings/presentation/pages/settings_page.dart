@@ -319,7 +319,7 @@ class SettingsPage extends StatelessWidget {
               _ToggleTile(
                 switchKey: const ValueKey(eveningNudgeKey),
                 title: 'Evening Nudge',
-                subtitle: 'Daily wrap-up and carry-over review.',
+                subtitle: 'Evening reminder for unfinished tasks.',
                 value: eveningNudgeEnabled,
                 onChanged: onEveningNudgeChanged,
                 palette: p,

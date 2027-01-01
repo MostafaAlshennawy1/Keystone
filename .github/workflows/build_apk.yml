@@ -50,6 +50,11 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Analyze & run tests
+        run: |
+          flutter analyze --no-fatal-infos
+          flutter test
+
       - name: Build release APK
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}

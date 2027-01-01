@@ -34,6 +34,8 @@ android/local.properties
 android/build/
 android/app/google-services.json
 ios/Runner/GoogleService-Info.plist
+android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java
+ios/Runner/GeneratedPluginRegistrant.m
 
 .vscode/
 android/.gradle/

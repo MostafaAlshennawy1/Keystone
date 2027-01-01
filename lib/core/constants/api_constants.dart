@@ -19,10 +19,13 @@ abstract final class ApiConstants {
   /// Toggle to run Keystone against the built-in stateful mock server.
   static bool get useMockRemote => kDebugMode && !useSupabase;
 
-  /// Default base URL. When [useMockRemote] is true, [MockRemoteInterceptor]
-  /// intercepts requests in-memory so the app works without a live server.
-  static String get baseUrl =>
-      useSupabase ? supabaseUrl : 'https://api.keystone.local/v1';
+  /// Default base URL. Uses [supabaseUrl] when configured, an RFC 2606
+  /// non-resolving `.invalid` origin in debug mock mode (never `.local`, so
+  /// browsers do not trigger mDNS / Local Network prompts), or `''` in
+  /// unconfigured non-debug builds.
+  static String get baseUrl => useSupabase
+      ? supabaseUrl
+      : (useMockRemote ? 'https://mock.keystone.invalid/v1' : '');
 
   static const Duration connectTimeout = Duration(seconds: 15);
   static const Duration receiveTimeout = Duration(seconds: 15);

@@ -164,7 +164,10 @@ class _TaskNotesSheetState extends State<TaskNotesSheet> {
                             foregroundColor: cs.error,
                           ),
                           onPressed: () => _save(null),
-                          child: const Text('Clear Notes'),
+                          child: const FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text('Clear Notes'),
+                          ),
                         ),
                       ),
                       const SizedBox(width: 10),
