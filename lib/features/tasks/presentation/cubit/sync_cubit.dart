@@ -204,14 +204,20 @@ class SyncCubit extends Cubit<SyncState> {
   Future<void> onAuthChanged(bool isAuthenticated) async {
     if (isClosed) return;
     emit(state.copyWith(isAuthenticated: isAuthenticated, clearError: true));
-    if (isAuthenticated && state.isOnline) {
-      await triggerSync();
+    if (isAuthenticated) {
+      _syncService.resume();
+      _syncService.startListening();
+      if (state.isOnline) {
+        await triggerSync();
+      }
     }
   }
 
   /// Manually triggers a full synchronization cycle.
-  Future<void> triggerSync() =>
-      syncIncremental(forceFullSync: true, throttle: false);
+  Future<void> triggerSync() {
+    _syncService.resetConflictRetries();
+    return syncIncremental(forceFullSync: true, throttle: false);
+  }
 
   /// Cancels active listeners and resets sync state back to defaults.
   Future<void> reset() async {

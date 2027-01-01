@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/constants/api_constants.dart';
 import '../../../../core/sync/sync_service.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/liquid_glass.dart';
@@ -35,6 +36,29 @@ class SyncStatusBanner extends StatelessWidget {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final statusColors = context.statusColors;
+
+    if (!ApiConstants.useSupabase && !ApiConstants.useMockRemote) {
+      final accent = statusColors.pending;
+      return _BannerContainer(
+        key: const ValueKey('sync-unconfigured'),
+        tintColor: accent,
+        child: Row(
+          children: [
+            Icon(Icons.cloud_off_rounded, size: 18, color: accent),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Cloud sync disabled — rebuild with Supabase config',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: accent,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
 
     if (!syncState.isOnline) {
       final accent = statusColors.pending;
