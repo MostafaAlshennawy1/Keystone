@@ -13,7 +13,6 @@ import '../../features/focus/data/repositories/focus_repository_impl.dart';
 import '../../features/focus/domain/repositories/focus_repository.dart';
 import '../../features/focus/presentation/cubit/focus_cubit.dart';
 import '../../features/focus/presentation/themes/theme_registry.dart';
-import '../../features/habits/data/habit_repository.dart';
 import '../../features/plan/data/daily_plan_repository.dart';
 import '../../features/plan/presentation/cubit/daily_plan_cubit.dart';
 import '../../features/progress/data/daily_stats_calculator.dart';
@@ -100,13 +99,6 @@ Future<void> initDependencies() async {
   );
   sl.registerLazySingleton<UnlocksRepository>(
     () => UnlocksRepository(
-      database: sl<LocalDatabase>(),
-      syncEngine: sl<SyncedRowEngine>(),
-      clock: sl<Clock>(),
-    ),
-  );
-  sl.registerLazySingleton<HabitRepository>(
-    () => HabitRepository(
       database: sl<LocalDatabase>(),
       syncEngine: sl<SyncedRowEngine>(),
       clock: sl<Clock>(),

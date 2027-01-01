@@ -22,9 +22,6 @@ import 'package:syncpulse/features/focus/data/repositories/focus_repository_impl
 import 'package:syncpulse/features/focus/domain/entities/focus_session.dart';
 import 'package:syncpulse/features/focus/domain/focus_cycle.dart';
 import 'package:syncpulse/features/focus/presentation/widgets/focus_reflection_sheet.dart';
-import 'package:syncpulse/features/habits/data/habit_repository.dart';
-import 'package:syncpulse/features/habits/domain/habit_entities.dart';
-import 'package:syncpulse/features/habits/presentation/widgets/habits_strip.dart';
 import 'package:syncpulse/features/progress/data/daily_stats_calculator.dart';
 import 'package:syncpulse/features/progress/domain/progress_rules.dart';
 import 'package:syncpulse/features/progress/presentation/widgets/annual_activity_heatmap.dart';
@@ -438,46 +435,6 @@ void main() {
     });
   });
 
-  group('6. Habits bitmask & cascade soft-delete', () {
-    test('weekday mask filters accurately and delete cascades to logs', () async {
-      final mon = DateTime(2027, 1, 4); // Monday
-      final tue = DateTime(2027, 1, 5); // Tuesday
-      final monOnly = HabitEntity(
-        id: 'h-mon',
-        title: 'Weekly review',
-        targetDaysMask: 1 << 0,
-        updatedAt: DateTime.utc(2027, 1, 1),
-      );
-      expect(monOnly.isScheduledFor(mon), isTrue);
-      expect(monOnly.isScheduledFor(tue), isFalse);
-
-      final db = LocalDatabase(
-        databaseFactoryOverride: databaseFactoryFfi,
-        databasePathOverride: inMemoryDatabasePath,
-      );
-      final raw = await db.database;
-      final repo = HabitRepository(
-        database: db,
-        syncEngine: SyncedRowEngine(db),
-        clock: _FixedClock(DateTime.utc(2027, 1, 1)),
-      );
-      final h = await repo.createHabit('Hydrate');
-      await repo.toggleHabitForDay(h.id, '2027-01-01');
-      await repo.deleteHabit(h.id);
-
-      expect(await repo.getActiveHabits(), isEmpty);
-      expect(await repo.getCompletedHabitIdsForDay('2027-01-01'), isEmpty);
-      final rawLog = (await raw.query(
-        LocalDatabase.habitLogsTable,
-        where: 'habit_id = ?',
-        whereArgs: [h.id],
-      )).single;
-      expect(rawLog['is_deleted'], 1);
-      expect(rawLog['is_synced'], 0);
-      await db.close();
-    });
-  });
-
   group('7. ProgressRules & DailyStatsCalculator extremes', () {
     test('empty activities returns floor/starting defaults', () {
       final s = ProgressRules.compute(today: '2027-01-01', activities: const []);
@@ -697,30 +654,6 @@ void main() {
       expect(find.textContaining('Freeze used'), findsOneWidget);
     });
 
-    testWidgets('HabitsStrip shows empty prompt and toggles habit pill', (tester) async {
-      String? toggled;
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: HabitsStrip(
-              habits: [
-                HabitEntity(
-                  id: 'h1',
-                  title: 'Read',
-                  updatedAt: DateTime.utc(2027, 1, 1),
-                ),
-              ],
-              completedIds: const {},
-              onToggle: (id) => toggled = id,
-              onManage: () {},
-            ),
-          ),
-        ),
-      );
-      await tester.tap(find.text('Read'));
-      expect(toggled, 'h1');
-    });
-
     testWidgets('FocusReflectionSheet returns chosen quality and trimmed note', (tester) async {
       String? savedQ;
       String? savedNote;
@@ -853,40 +786,6 @@ void main() {
       expect(t.subtasks, isEmpty);
       expect(t.category, TaskCategory.general);
       expect(t.recurrence, TaskRecurrence.none);
-    });
-  });
-
-  group('16. HabitRepository double-toggle & re-toggle persistence', () {
-    test('toggling done -> undone -> done persists cleanly with deterministic ID', () async {
-      final db = LocalDatabase(
-        databaseFactoryOverride: databaseFactoryFfi,
-        databasePathOverride: inMemoryDatabasePath,
-      );
-      final raw = await db.database;
-      final repo = HabitRepository(
-        database: db,
-        syncEngine: SyncedRowEngine(db),
-        clock: _FixedClock(DateTime.utc(2027, 1, 1, 12, 0)),
-      );
-      final habit = await repo.createHabit('Walk 20m');
-      expect(await repo.toggleHabitForDay(habit.id, '2027-01-01'), isTrue);
-      expect(await repo.getCompletedHabitIdsForDay('2027-01-01'), {habit.id});
-
-      expect(await repo.toggleHabitForDay(habit.id, '2027-01-01'), isFalse);
-      expect(await repo.getCompletedHabitIdsForDay('2027-01-01'), isEmpty);
-
-      expect(await repo.toggleHabitForDay(habit.id, '2027-01-01'), isTrue);
-      expect(await repo.getCompletedHabitIdsForDay('2027-01-01'), {habit.id});
-
-      final logs = await raw.query(
-        LocalDatabase.habitLogsTable,
-        where: 'habit_id = ?',
-        whereArgs: [habit.id],
-      );
-      expect(logs, hasLength(1));
-      expect(logs.single['id'], HabitLog.deterministicId(habit.id, '2027-01-01'));
-      expect(logs.single['is_synced'], 0);
-      await db.close();
     });
   });
 

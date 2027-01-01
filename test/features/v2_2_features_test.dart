@@ -1,28 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import 'package:syncpulse/core/database/local_database.dart';
-import 'package:syncpulse/core/services/backup_coordinator.dart';
-import 'package:syncpulse/core/services/backup_v3_service.dart';
-import 'package:syncpulse/core/sync/synced_row_engine.dart';
-import 'package:syncpulse/core/time/clock.dart';
 import 'package:syncpulse/features/export/domain/encrypted_backup_envelope.dart';
 import 'package:syncpulse/features/export/domain/keystone_exporter.dart';
 import 'package:syncpulse/features/focus/domain/entities/focus_session.dart';
 import 'package:syncpulse/features/focus/domain/focus_cycle.dart';
-import 'package:syncpulse/features/habits/data/habit_repository.dart';
 import 'package:syncpulse/features/progress/domain/progress_rules.dart';
 import 'package:syncpulse/features/progress/presentation/widgets/annual_activity_heatmap.dart';
 import 'package:syncpulse/features/tasks/data/models/task_model.dart';
 import 'package:syncpulse/features/tasks/domain/entities/task_entity.dart';
 import 'package:syncpulse/modules/codeforces/domain/codeforces_analytics.dart';
-
-class _FixedClock implements Clock {
-  _FixedClock(this._now);
-  final DateTime _now;
-  @override
-  DateTime now() => _now;
-}
 
 void main() {
   setUpAll(() => sqfliteFfiInit());
@@ -38,45 +25,6 @@ void main() {
       expect(noted.hasNote, isTrue);
       expect(noted.toJson()['note'], 'Check edge case');
       expect(SubTask.fromJson(noted.toJson()).note, 'Check edge case');
-    });
-  });
-
-  group('T2.7 Habits & v6 Backup/Restore isolation', () {
-    test('habit toggle roundtrip works and never touches daily_stats', () async {
-      final db = LocalDatabase(
-        databaseFactoryOverride: databaseFactoryFfi,
-        databasePathOverride: inMemoryDatabasePath,
-      );
-      final raw = await db.database;
-      final repo = HabitRepository(
-        database: db,
-        syncEngine: SyncedRowEngine(db),
-        clock: _FixedClock(DateTime.utc(2027, 1, 1, 12)),
-      );
-
-      final habit = await repo.createHabit('Read 20m');
-      expect(await repo.toggleHabitForDay(habit.id, '2027-01-01'), isTrue);
-      expect(
-        await repo.getCompletedHabitIdsForDay('2027-01-01'),
-        {habit.id},
-      );
-      // Re-toggle OFF -> ON on same deterministic PK.
-      expect(await repo.toggleHabitForDay(habit.id, '2027-01-01'), isFalse);
-      expect(await repo.toggleHabitForDay(habit.id, '2027-01-01'), isTrue);
-
-      // Must never write to daily_stats.
-      expect(await raw.query(LocalDatabase.dailyStatsTable), isEmpty);
-
-      // Roundtrip through BackupCoordinator.
-      final coordinator = BackupCoordinator(localDatabase: db);
-      final exported = await coordinator.exportAllToJson();
-      final res = await coordinator.restoreFromJson(
-        exported,
-        mode: ImportMode.replace,
-      );
-      expect(res.habits, 1);
-      expect(res.habitLogs, 1);
-      await db.close();
     });
   });
 

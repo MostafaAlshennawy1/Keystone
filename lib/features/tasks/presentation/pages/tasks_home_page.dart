@@ -31,9 +31,6 @@ import '../../../focus/presentation/cubit/focus_cubit.dart';
 import '../../../focus/presentation/cubit/focus_state.dart';
 import '../../../focus/presentation/focus_launch_args.dart';
 import '../../../focus/presentation/widgets/focus_running_bar.dart';
-import '../../../habits/data/habit_repository.dart';
-import '../../../habits/domain/habit_entities.dart';
-import '../../../habits/presentation/widgets/habits_strip.dart';
 import '../../../plan/presentation/cubit/daily_plan_cubit.dart';
 import '../../../plan/presentation/widgets/daily_plan_section.dart';
 import '../../../progress/domain/progress_rules.dart';
@@ -78,30 +75,6 @@ class _TasksHomePageState extends State<TasksHomePage>
   late final DayRolloverController _dayRolloverController;
   WebVisibilityHandle? _webVisibilityHandle;
   StreamSubscription<Set<String>>? _companionSyncSub;
-  List<HabitEntity> _habits = const [];
-  Set<String> _completedHabitIds = const {};
-
-  Future<void> _loadHabits() async {
-    if (!sl.isRegistered<HabitRepository>()) return;
-    final repo = sl<HabitRepository>();
-    final today = HabitRepository.formatLocalDay(DateTime.now());
-    final all = await repo.getActiveHabits();
-    final scheduled = all.where((h) => h.isScheduledFor(DateTime.now())).toList();
-    final done = await repo.getCompletedHabitIdsForDay(today);
-    if (!mounted) return;
-    setState(() {
-      _habits = scheduled;
-      _completedHabitIds = done;
-    });
-  }
-
-  Future<void> _toggleHabit(String habitId) async {
-    if (!sl.isRegistered<HabitRepository>()) return;
-    final today = HabitRepository.formatLocalDay(DateTime.now());
-    await sl<HabitRepository>().toggleHabitForDay(habitId, today);
-    await _loadHabits();
-    if (mounted) context.read<SyncCubit>().scheduleCompanionSync();
-  }
 
   @override
   void initState() {
@@ -114,7 +87,6 @@ class _TasksHomePageState extends State<TasksHomePage>
     )..start();
     _webVisibilityHandle = attachWebVisibilityListener(_handleAppResumed);
     _loadWeekStartDay();
-    unawaited(_loadHabits());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _subscribeToCompanionSync();
@@ -185,7 +157,6 @@ class _TasksHomePageState extends State<TasksHomePage>
 
   void _handleDayRollover() {
     if (!mounted) return;
-    unawaited(_loadHabits());
     setState(() {
       _loadedPlanDay = null;
     });
@@ -534,24 +505,6 @@ class _TasksHomePageState extends State<TasksHomePage>
                                   onClearSearch: _clearSearch,
                                   onDeleteTask: (task) => _handleDeleteTask(context, task),
                                   weekStartDay: _weekStartDay,
-                                  habits: _habits,
-                                  completedHabitIds: _completedHabitIds,
-                                  onToggleHabit: _toggleHabit,
-                                  onManageHabits: () {
-                                    if (!sl.isRegistered<HabitRepository>()) return;
-                                    showManageHabitsSheet(
-                                      context,
-                                      repository: sl<HabitRepository>(),
-                                      onChanged: () {
-                                        unawaited(_loadHabits());
-                                        if (mounted) {
-                                          context
-                                              .read<SyncCubit>()
-                                              .scheduleCompanionSync();
-                                        }
-                                      },
-                                    );
-                                  },
                                 );
                               },
                             );
@@ -1326,10 +1279,6 @@ class _TasksListView extends StatelessWidget {
     required this.onClearSearch,
     required this.onDeleteTask,
     required this.weekStartDay,
-    required this.habits,
-    required this.completedHabitIds,
-    required this.onToggleHabit,
-    required this.onManageHabits,
   });
 
   final List<TaskEntity> allTasks;
@@ -1352,10 +1301,6 @@ class _TasksListView extends StatelessWidget {
   final VoidCallback onClearSearch;
   final ValueChanged<TaskEntity> onDeleteTask;
   final int weekStartDay;
-  final List<HabitEntity> habits;
-  final Set<String> completedHabitIds;
-  final ValueChanged<String> onToggleHabit;
-  final VoidCallback onManageHabits;
 
   Widget _buildWeeklyReviewCard(
     BuildContext context,
@@ -1588,7 +1533,7 @@ class _TasksListView extends StatelessWidget {
                       if (isAgendaView)
                         SliverToBoxAdapter(
                           child: Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 8, 24, 16),
+                            padding: const EdgeInsets.fromLTRB(16, 8, 24, 112),
                             child: DayTimelineView(
                               tasks: allTasks,
                               selectedDay: DateTime.now(),
@@ -1614,7 +1559,7 @@ class _TasksListView extends StatelessWidget {
                       else if (tasks.isEmpty)
                         SliverToBoxAdapter(
                           child: Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 12, 24, 16),
+                            padding: const EdgeInsets.fromLTRB(16, 12, 24, 112),
                             child: _EmptyTasksView(
                               filter: filter,
                               hasAnyTasks: hasAnyTasks,
@@ -1625,7 +1570,7 @@ class _TasksListView extends StatelessWidget {
                         )
                       else
                         SliverPadding(
-                          padding: const EdgeInsets.fromLTRB(16, 0, 24, 0),
+                          padding: const EdgeInsets.fromLTRB(16, 0, 24, 112),
                           sliver: SliverList.builder(
                             itemCount: tasks.length,
                             itemBuilder: (context, index) {
@@ -1642,17 +1587,6 @@ class _TasksListView extends StatelessWidget {
                             },
                           ),
                         ),
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 24, 24, 112),
-                          child: HabitsStrip(
-                            habits: habits,
-                            completedIds: completedHabitIds,
-                            onToggle: onToggleHabit,
-                            onManage: onManageHabits,
-                          ),
-                        ),
-                      ),
                     ],
                   ),
                 ),
@@ -1753,13 +1687,6 @@ class _TasksListView extends StatelessWidget {
                       _StatsTrioRow(allTasks: allTasks),
                       const SizedBox(height: 24),
                       _buildWeeklyReviewCard(context, allTasks, false),
-                      const SizedBox(height: 24),
-                      HabitsStrip(
-                        habits: habits,
-                        completedIds: completedHabitIds,
-                        onToggle: onToggleHabit,
-                        onManage: onManageHabits,
-                      ),
                     ],
                   ),
                 ),
