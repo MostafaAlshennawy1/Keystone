@@ -19,6 +19,8 @@ class BackupPayloadV3 {
     this.dailyStats = const [],
     this.streakFreezes = const [],
     this.unlocks = const [],
+    this.habits = const [],
+    this.habitLogs = const [],
     this.cfProblems = const [],
     this.cfSubmissions = const [],
   });
@@ -33,6 +35,8 @@ class BackupPayloadV3 {
   final List<Map<String, dynamic>> dailyStats;
   final List<Map<String, dynamic>> streakFreezes;
   final List<Map<String, dynamic>> unlocks;
+  final List<Map<String, dynamic>> habits;
+  final List<Map<String, dynamic>> habitLogs;
   final List<Map<String, dynamic>> cfProblems;
   final List<Map<String, dynamic>> cfSubmissions;
 }
@@ -54,6 +58,8 @@ class BackupV3Service {
     List<Map<String, dynamic>> dailyStats = const [],
     List<Map<String, dynamic>> streakFreezes = const [],
     List<Map<String, dynamic>> unlocks = const [],
+    List<Map<String, dynamic>> habits = const [],
+    List<Map<String, dynamic>> habitLogs = const [],
     List<Map<String, dynamic>> cfProblems = const [],
     List<Map<String, dynamic>> cfSubmissions = const [],
     DateTime? exportedAt,
@@ -74,6 +80,8 @@ class BackupV3Service {
       'daily_stats': dailyStats,
       'streak_freezes': streakFreezes,
       'unlocks': unlocks,
+      'habits': habits,
+      'habit_logs': habitLogs,
       'cf_problems': cfProblems,
       'cf_submissions': cfSubmissions,
     };
@@ -126,6 +134,8 @@ class BackupV3Service {
         dailyStats: _parseMapList(decoded['daily_stats']),
         streakFreezes: _parseMapList(decoded['streak_freezes']),
         unlocks: _parseMapList(decoded['unlocks']),
+        habits: _parseMapList(decoded['habits']),
+        habitLogs: _parseMapList(decoded['habit_logs']),
         cfProblems: _parseMapList(decoded['cf_problems']),
         cfSubmissions: _parseMapList(decoded['cf_submissions']),
       );

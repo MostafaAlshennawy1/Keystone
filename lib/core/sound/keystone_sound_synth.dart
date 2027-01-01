@@ -41,20 +41,36 @@ Uint8List synthesizeAmbientLoop(KeystoneAmbient mode, {int seconds = 4}) {
   switch (mode) {
     case KeystoneAmbient.off:
       return Uint8List(0);
+    case KeystoneAmbient.clockTick:
+      _fillClockTick(samples, rng);
     case KeystoneAmbient.rain:
       _fillRain(samples, rng);
+    case KeystoneAmbient.fireplace:
+      _fillFireplace(samples, rng);
+    case KeystoneAmbient.oceanWaves:
+      _fillOceanWaves(samples, rng);
+    case KeystoneAmbient.pinkNoise:
+      _fillPinkNoise(samples, rng);
+    case KeystoneAmbient.forestNight:
+      _fillForestNight(samples, rng);
+    case KeystoneAmbient.warmDrone:
+      _fillWarmDrone(samples);
     case KeystoneAmbient.brownNoise:
       _fillBrownNoise(samples, rng);
     case KeystoneAmbient.staticNoise:
       _fillStaticNoise(samples, rng);
   }
 
-  // Crossfade the tail into the head so looping produces no click.
-  final fadeSamples = math.min(totalSamples ~/ 10, kKeystoneSampleRate ~/ 4);
-  for (var i = 0; i < fadeSamples; i++) {
-    final t = i / fadeSamples;
-    final tailIndex = totalSamples - fadeSamples + i;
-    samples[tailIndex] = samples[tailIndex] * (1.0 - t) + samples[i] * t;
+  // Crossfade continuous soundscapes so looping produces no click.
+  // Skip crossfade for clockTick because each 1 Hz beat already decays to
+  // silence well before the loop boundary (preserves exact timing & transient).
+  if (mode != KeystoneAmbient.clockTick) {
+    final fadeSamples = math.min(totalSamples ~/ 10, kKeystoneSampleRate ~/ 4);
+    for (var i = 0; i < fadeSamples; i++) {
+      final t = i / fadeSamples;
+      final tailIndex = totalSamples - fadeSamples + i;
+      samples[tailIndex] = samples[tailIndex] * (1.0 - t) + samples[i] * t;
+    }
   }
 
   return _encodeWav16Mono(samples, sampleRate: kKeystoneSampleRate);
@@ -414,6 +430,149 @@ void _fillStaticNoise(Float64List out, math.Random rng) {
     b0 = 0.72 * b0 + 0.28 * white;
     b1 = 0.35 * b1 + 0.65 * (white - b0);
     out[i] = (b0 * 0.14 + b1 * 0.12);
+  }
+}
+
+/// Mechanical wooden/brass clock ticking at exact 1 Hz (alternating tick/tock).
+void _fillClockTick(Float64List out, math.Random rng) {
+  final totalSeconds = out.length ~/ kKeystoneSampleRate;
+  for (var beat = 0; beat < totalSeconds; beat++) {
+    final isTick = beat.isEven;
+    final startIdx = beat * kKeystoneSampleRate;
+    final clickFreq = isTick ? 2350.0 : 1920.0;
+    final bodyFreq = isTick ? 980.0 : 840.0;
+    final amp = isTick ? 0.48 : 0.40;
+    final len = (0.065 * kKeystoneSampleRate).round();
+
+    for (var i = 0; i < len; i++) {
+      final idx = startIdx + i;
+      if (idx >= out.length) break;
+      final t = i / kKeystoneSampleRate;
+      final snapEnv = math.exp(-t / 0.0028);
+      final bodyEnv = math.exp(-t / 0.011);
+      final woodEnv = math.exp(-t / 0.019);
+      final snap = (rng.nextDouble() * 2.0 - 1.0) * 0.35 * snapEnv;
+      final brass = math.sin(2 * math.pi * clickFreq * t) * 0.45 * bodyEnv;
+      final wood = math.sin(2 * math.pi * bodyFreq * t) * 0.40 * woodEnv;
+      out[idx] += amp * (snap + brass + wood);
+    }
+  }
+}
+
+/// Cozy hearth: warm low ember rumble with soft random wood pops & crackles.
+void _fillFireplace(Float64List out, math.Random rng) {
+  var rumble = 0.0;
+  var crackleEnv = 0.0;
+  var crackleFreq = 1800.0;
+  var cracklePhase = 0.0;
+  var popEnv = 0.0;
+  var popPhase = 0.0;
+  var popFreq = 260.0;
+
+  for (var i = 0; i < out.length; i++) {
+    final white = rng.nextDouble() * 2.0 - 1.0;
+    // Deep cozy low-pass rumble (fire draft).
+    rumble = 0.988 * rumble + 0.012 * white;
+
+    if (rng.nextInt(1900) == 0) {
+      crackleEnv = 0.16 + rng.nextDouble() * 0.18;
+      crackleFreq = 1400.0 + rng.nextDouble() * 2200.0;
+      cracklePhase = 0.0;
+    }
+    var crackle = 0.0;
+    if (crackleEnv > 0.002) {
+      crackle =
+          (math.sin(cracklePhase) * 0.6 + white * 0.4) * crackleEnv;
+      cracklePhase += 2 * math.pi * crackleFreq / kKeystoneSampleRate;
+      crackleEnv *= 0.978;
+    }
+
+    if (rng.nextInt(14000) == 0) {
+      popEnv = 0.28 + rng.nextDouble() * 0.18;
+      popFreq = 180.0 + rng.nextDouble() * 140.0;
+      popPhase = 0.0;
+    }
+    var pop = 0.0;
+    if (popEnv > 0.002) {
+      pop = math.sin(popPhase) * popEnv;
+      popPhase += 2 * math.pi * popFreq / kKeystoneSampleRate;
+      popEnv *= 0.991;
+    }
+
+    out[i] = rumble * 1.45 + crackle + pop;
+  }
+}
+
+/// Slow rhythmic ocean surf rolling in and receding gently across the loop.
+void _fillOceanWaves(Float64List out, math.Random rng) {
+  var lp = 0.0;
+  var foam = 0.0;
+  for (var i = 0; i < out.length; i++) {
+    final white = rng.nextDouble() * 2.0 - 1.0;
+    final phase = 2 * math.pi * i / out.length;
+    final wave = math.pow(0.5 + 0.5 * math.sin(phase - math.pi / 2), 1.8)
+        .toDouble();
+
+    final cutoff = 0.015 + 0.085 * wave;
+    lp += cutoff * (white - lp);
+    foam = 0.88 * foam + 0.12 * (white - lp);
+    out[i] = (lp * 0.95 + foam * 0.16 * wave) * (0.28 + 0.72 * wave);
+  }
+}
+
+/// Warm balanced 1/f pink noise (Paul Kellet's filter) — soft, airy breeze.
+void _fillPinkNoise(Float64List out, math.Random rng) {
+  var b0 = 0.0, b1 = 0.0, b2 = 0.0, b3 = 0.0, b4 = 0.0, b5 = 0.0, b6 = 0.0;
+  var lp = 0.0;
+  for (var i = 0; i < out.length; i++) {
+    final white = rng.nextDouble() * 2.0 - 1.0;
+    b0 = 0.99886 * b0 + white * 0.0555179;
+    b1 = 0.99332 * b1 + white * 0.0750759;
+    b2 = 0.96900 * b2 + white * 0.1538520;
+    b3 = 0.86650 * b3 + white * 0.3104856;
+    b4 = 0.55000 * b4 + white * 0.5329522;
+    b5 = -0.7616 * b5 - white * 0.0168980;
+    final pink = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.045;
+    b6 = white * 0.115926;
+    // Gentle breeze swell + slight warmth roll-off.
+    lp += 0.25 * (pink - lp);
+    final swell = 0.82 + 0.18 * math.sin(2 * math.pi * i / out.length);
+    out[i] = lp * swell;
+  }
+}
+
+/// Calm night forest air with distant soft cricket trills.
+void _fillForestNight(Float64List out, math.Random rng) {
+  var breeze = 0.0;
+  for (var i = 0; i < out.length; i++) {
+    final t = i / kKeystoneSampleRate;
+    final white = rng.nextDouble() * 2.0 - 1.0;
+    breeze = 0.985 * breeze + 0.015 * white;
+
+    // Gentle distant cricket trill (soft sine bursts, low amplitude).
+    final chirpGate = math.pow(
+      math.max(0.0, math.sin(2 * math.pi * 0.5 * t)),
+      8,
+    ).toDouble();
+    final pulse = 0.5 + 0.5 * math.sin(2 * math.pi * 24.0 * t);
+    final cricket =
+        math.sin(2 * math.pi * 3650.0 * t) * 0.032 * chirpGate * pulse;
+
+    out[i] = breeze * 0.95 + cricket;
+  }
+}
+
+/// Ultra-calming lo-fi harmonic pad (A2 + E3 + A3 with slow breathing LFO).
+void _fillWarmDrone(Float64List out) {
+  for (var i = 0; i < out.length; i++) {
+    final frac = i / out.length;
+    final t = i / kKeystoneSampleRate;
+    // Integer-multiple frequencies for seamless looping over 4s.
+    final breathe = 0.78 + 0.22 * math.sin(2 * math.pi * frac);
+    final f1 = math.sin(2 * math.pi * 110.0 * t) * 0.16;
+    final f2 = math.sin(2 * math.pi * 165.0 * t) * 0.10;
+    final f3 = math.sin(2 * math.pi * 220.0 * t) * 0.06;
+    out[i] = (f1 + f2 + f3) * breathe;
   }
 }
 

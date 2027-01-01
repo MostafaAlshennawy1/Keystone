@@ -24,6 +24,8 @@ class TableSyncOutcome {
     'proof_events': 'proofs',
     'daily_plan': 'daily plan',
     'unlocks': 'unlocks',
+    'habits': 'habits',
+    'habit_logs': 'habit logs',
     'daily_stats': 'daily stats',
     'streak_freezes': 'streak freezes',
     'cf_problems': 'Codeforces data',

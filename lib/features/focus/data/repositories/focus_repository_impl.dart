@@ -275,6 +275,27 @@ class FocusRepositoryImpl implements FocusRepository {
   }
 
   @override
+  Future<void> updateSessionReflection(
+    String id, {
+    String? quality,
+    String? note,
+  }) async {
+    final db = await _database.database;
+    final nowIso = SyncedRowEngine.normalizeIsoUtc(
+      _clock.now().toUtc().toIso8601String(),
+    );
+    // Rule 2 safe: ONLY update finalized sessions (never status = 'running').
+    await db.rawUpdate(
+      '''
+      UPDATE ${LocalDatabase.focusSessionsTable}
+      SET focus_quality = ?, reflection_note = ?, updated_at = ?, is_synced = 0
+      WHERE id = ? AND status != ? AND is_deleted = 0
+      ''',
+      <Object?>[quality, note, nowIso, id, FocusSession.statusRunning],
+    );
+  }
+
+  @override
   Future<({Failure? failure, FocusSession? value})> getRunningSession() async {
     try {
       final db = await _database.database;

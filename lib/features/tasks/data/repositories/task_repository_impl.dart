@@ -55,6 +55,7 @@ class TaskRepositoryImpl implements TaskRepository {
     TaskRecurrence recurrence = TaskRecurrence.none,
     List<SubTask> subtasks = const [],
     int? reminderMinutes,
+    int? estimatedMinutes,
   }) async {
     try {
       final task = TaskModel(
@@ -71,6 +72,7 @@ class TaskRepositoryImpl implements TaskRepository {
         recurrence: recurrence,
         subtasks: subtasks,
         reminderMinutes: reminderMinutes,
+        estimatedMinutes: estimatedMinutes,
       );
       await _localDataSource.upsertTask(task);
       return (failure: null, task: task.toEntity());

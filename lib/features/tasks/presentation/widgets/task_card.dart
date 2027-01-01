@@ -141,6 +141,29 @@ class TaskCard extends StatelessWidget {
                         ),
                       ),
                     ),
+                    if ((task.description != null &&
+                            task.description!.trim().isNotEmpty) ||
+                        task.subtasks.any((s) => s.hasNote)) ...[
+                      const SizedBox(width: 6),
+                      Icon(
+                        Icons.notes_rounded,
+                        size: 13,
+                        color: dimColor,
+                      ),
+                    ],
+                    if (task.estimatedMinutes != null &&
+                        task.estimatedMinutes! > 0) ...[
+                      const SizedBox(width: 6),
+                      Text(
+                        '~${task.estimatedMinutes}m',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontFamily: 'monospace',
+                          color: dimColor,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
                     if (hasExplicitTime(task.dueDate)) ...[
                       const SizedBox(width: 10),
                       Text(

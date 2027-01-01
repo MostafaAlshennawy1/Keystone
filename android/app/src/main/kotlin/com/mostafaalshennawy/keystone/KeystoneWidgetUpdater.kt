@@ -8,7 +8,7 @@ import android.content.Intent
 
 /**
  * Coordinates updates, active-database tracking, and safe PendingIntents across
- * ALL 7 Keystone home-screen widget providers.
+ * ALL 8 Keystone home-screen widget providers.
  */
 object KeystoneWidgetUpdater {
     const val EXTRA_WIDGET_ROUTE = "keystone_widget_route"

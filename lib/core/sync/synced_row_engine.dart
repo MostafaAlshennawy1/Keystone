@@ -46,6 +46,20 @@ class SyncedTable {
     supportsSoftDelete: false,
   );
 
+  static const SyncedTable habits = SyncedTable(
+    tableName: LocalDatabase.habitsTable,
+    primaryKey: 'id',
+    versionColumn: 'updated_at',
+    supportsSoftDelete: true,
+  );
+
+  static const SyncedTable habitLogs = SyncedTable(
+    tableName: LocalDatabase.habitLogsTable,
+    primaryKey: 'id',
+    versionColumn: 'updated_at',
+    supportsSoftDelete: true,
+  );
+
   static const SyncedTable dailyStats = SyncedTable(
     tableName: LocalDatabase.dailyStatsTable,
     primaryKey: 'day',
@@ -83,6 +97,8 @@ class SyncedTable {
     proofEvents,
     dailyPlan,
     unlocks,
+    habits,
+    habitLogs,
     dailyStats,
     streakFreezes,
     cfProblems,

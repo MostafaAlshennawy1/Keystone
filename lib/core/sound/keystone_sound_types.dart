@@ -53,7 +53,13 @@ enum KeystoneCue {
 /// Continuous background soundscapes for Focus sessions.
 enum KeystoneAmbient {
   off('Off'),
+  clockTick('Clock Tick'),
   rain('Rain'),
+  fireplace('Fireplace'),
+  oceanWaves('Ocean Waves'),
+  pinkNoise('Soft Breeze'),
+  forestNight('Night Forest'),
+  warmDrone('Deep Warmth'),
   brownNoise('Brown Noise'),
   staticNoise('Static');
 

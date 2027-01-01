@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../progress/domain/progress_rules.dart';
+import '../../../progress/presentation/widgets/annual_activity_heatmap.dart';
 import '../../domain/unlock_evaluator.dart';
 import '../cubit/unlocks_cubit.dart';
 import '../cubit/unlocks_state.dart';
@@ -20,6 +22,7 @@ class UnlocksPage extends StatelessWidget {
     this.rentalExpiries = const <String, DateTime>{},
     this.catalogue = UnlockEvaluator.catalogue,
     this.isWaitingForFullSync = false,
+    this.heatmapDays = const <DailyStatsRecord>[],
     this.onRent,
     this.onOwn,
   });
@@ -37,6 +40,7 @@ class UnlocksPage extends StatelessWidget {
   final Map<String, DateTime> rentalExpiries;
   final List<UnlockItem> catalogue;
   final bool isWaitingForFullSync;
+  final List<DailyStatsRecord> heatmapDays;
   final ValueChanged<UnlockItem>? onRent;
   final ValueChanged<UnlockItem>? onOwn;
 
@@ -141,6 +145,13 @@ class UnlocksPage extends StatelessWidget {
                   ),
                 ],
               ),
+            ),
+          ],
+          if (heatmapDays.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            AnnualActivityHeatmap(
+              days: heatmapDays,
+              today: DateTime.now(),
             ),
           ],
           const SizedBox(height: 24),
@@ -545,6 +556,7 @@ class UnlocksConnectedPage extends StatelessWidget {
           permanentlyOwnedIds: loaded.permanentlyOwnedIds,
           rentalExpiries: loaded.rentalExpiries,
           isWaitingForFullSync: cubit.isWaitingForFullSync,
+          heatmapDays: loaded.summary.days,
           onRent: cubit.rentItem,
           onOwn: cubit.ownItem,
         );

@@ -54,6 +54,24 @@ class _CodeforcesPageState extends State<CodeforcesPage> {
   late bool _hasLoadedTags;
   late bool _hasLoadedContests;
   String? _errorMessage;
+  String _upsolveBand = 'all';
+
+  List<UpsolveItem> get _filteredUpsolves => switch (_upsolveBand) {
+    'easy' => CodeforcesAnalytics.filterUpsolveQueue(
+      _upsolveQueue,
+      maxRating: 1200,
+    ),
+    'mid' => CodeforcesAnalytics.filterUpsolveQueue(
+      _upsolveQueue,
+      minRating: 1200,
+      maxRating: 1600,
+    ),
+    'hard' => CodeforcesAnalytics.filterUpsolveQueue(
+      _upsolveQueue,
+      minRating: 1600,
+    ),
+    _ => _upsolveQueue,
+  };
 
   bool get _webDisabled => widget.isWebOverride ?? false;
 
@@ -430,17 +448,35 @@ class _CodeforcesPageState extends State<CodeforcesPage> {
           const SizedBox(height: 24),
           _SectionHeader(
             title: 'Upsolve Queue',
-            count: _upsolveQueue.length,
+            count: _filteredUpsolves.length,
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final (band, label) in const [
+                ('all', 'All'),
+                ('easy', '≤1200'),
+                ('mid', '1200–1600'),
+                ('hard', '1600+'),
+              ])
+                ChoiceChip(
+                  label: Text(label),
+                  selected: _upsolveBand == band,
+                  onSelected: (_) => setState(() => _upsolveBand = band),
+                ),
+            ],
           ),
           const SizedBox(height: 10),
-          if (_upsolveQueue.isEmpty)
+          if (_filteredUpsolves.isEmpty)
             _EmptyCard(
               message: _hasLoadedUpsolves
-                  ? 'No pending upsolves.'
+                  ? 'No upsolves match this rating filter.'
                   : 'Not loaded yet. Enter a handle and tap Sync.',
             )
           else
-            ..._upsolveQueue.map((item) => _UpsolveCard(item: item)),
+            ..._filteredUpsolves.map((item) => _UpsolveCard(item: item)),
           const SizedBox(height: 24),
           _SectionHeader(
             title: 'Weak Tags',

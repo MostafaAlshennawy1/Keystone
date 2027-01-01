@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutId="quick_capture"
+        android:shortcutShortLabel="@string/shortcut_new_task">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="com.mostafaalshennawy.keystone.MainActivity"
+            android:targetPackage="com.mostafaalshennawy.keystone">
+            <extra android:name="keystone_widget_route" android:value="/?action=new_task" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutId="focus_25"
+        android:shortcutShortLabel="@string/shortcut_focus_25">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="com.mostafaalshennawy.keystone.MainActivity"
+            android:targetPackage="com.mostafaalshennawy.keystone">
+            <extra android:name="keystone_widget_route" android:value="/focus" />
+            <extra android:name="keystone_focus_minutes" android:value="25" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutId="focus_50"
+        android:shortcutShortLabel="@string/shortcut_focus_50">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="com.mostafaalshennawy.keystone.MainActivity"
+            android:targetPackage="com.mostafaalshennawy.keystone">
+            <extra android:name="keystone_widget_route" android:value="/focus" />
+            <extra android:name="keystone_focus_minutes" android:value="50" />
+        </intent>
+    </shortcut>
+</shortcuts>

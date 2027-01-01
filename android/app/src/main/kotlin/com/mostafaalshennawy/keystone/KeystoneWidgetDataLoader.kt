@@ -66,7 +66,7 @@ sealed class WidgetLoadResult {
  * by a newer app schema version (> [SUPPORTED_SCHEMA_VERSION]).
  */
 object KeystoneWidgetDataLoader {
-    const val SUPPORTED_SCHEMA_VERSION = 5
+    const val SUPPORTED_SCHEMA_VERSION = 6
     const val PREFS_NAME = "keystone_widget"
     const val KEY_DATABASE_NAME = "databaseName"
     const val DAILY_GOAL_MINUTES = 50

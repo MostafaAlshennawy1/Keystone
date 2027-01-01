@@ -15,6 +15,8 @@ class FocusSession extends Equatable {
     this.kind = kindFocus,
     this.pausedAt,
     this.pausedSeconds = 0,
+    this.reflectionNote,
+    this.focusQuality,
     required this.updatedAt,
     this.isSynced = false,
     this.isDeleted = false,
@@ -27,6 +29,10 @@ class FocusSession extends Equatable {
   static const String kindFocus = 'focus';
   static const String kindContest = 'contest';
 
+  static const String qualityDeep = 'deep';
+  static const String qualitySteady = 'steady';
+  static const String qualityDistracted = 'distracted';
+
   final String id;
   final String? taskId;
   final DateTime startedAt;
@@ -37,6 +43,8 @@ class FocusSession extends Equatable {
   final String kind;
   final DateTime? pausedAt;
   final int pausedSeconds;
+  final String? reflectionNote;
+  final String? focusQuality;
   final DateTime updatedAt;
   final bool isSynced;
   final bool isDeleted;
@@ -79,6 +87,8 @@ class FocusSession extends Equatable {
     String? kind,
     Object? pausedAt = _unset,
     int? pausedSeconds,
+    Object? reflectionNote = _unset,
+    Object? focusQuality = _unset,
     DateTime? updatedAt,
     bool? isSynced,
     bool? isDeleted,
@@ -96,27 +106,44 @@ class FocusSession extends Equatable {
           ? this.pausedAt
           : pausedAt as DateTime?,
       pausedSeconds: pausedSeconds ?? this.pausedSeconds,
+      reflectionNote: identical(reflectionNote, _unset)
+          ? this.reflectionNote
+          : reflectionNote as String?,
+      focusQuality: identical(focusQuality, _unset)
+          ? this.focusQuality
+          : focusQuality as String?,
       updatedAt: updatedAt ?? this.updatedAt,
       isSynced: isSynced ?? this.isSynced,
       isDeleted: isDeleted ?? this.isDeleted,
     );
   }
 
+  static String _utcMicros(DateTime dt) {
+    final u = dt.toUtc();
+    String two(int n) => n.toString().padLeft(2, '0');
+    String six(int n) => n.toString().padLeft(6, '0');
+    final micros = u.microsecond + u.millisecond * 1000;
+    return '${u.year.toString().padLeft(4, '0')}-${two(u.month)}-${two(u.day)}'
+        'T${two(u.hour)}:${two(u.minute)}:${two(u.second)}.${six(micros)}Z';
+  }
+
   Map<String, Object?> toRow() {
     return <String, Object?>{
       'id': id,
       'task_id': taskId,
-      'started_at': startedAt.toUtc().toIso8601String(),
-      'ended_at': endedAt?.toUtc().toIso8601String(),
+      'started_at': _utcMicros(startedAt),
+      'ended_at': endedAt == null ? null : _utcMicros(endedAt!),
       'planned_minutes': plannedMinutes,
       'actual_minutes': actualMinutes,
       'status': status,
       'kind': kind,
-      'paused_at': pausedAt?.toUtc().toIso8601String(),
+      'paused_at': pausedAt == null ? null : _utcMicros(pausedAt!),
       'paused_seconds': pausedSeconds,
+      'reflection_note': reflectionNote,
+      'focus_quality': focusQuality,
       'is_synced': isSynced ? 1 : 0,
       'is_deleted': isDeleted ? 1 : 0,
-      'updated_at': updatedAt.toUtc().toIso8601String(),
+      'updated_at': _utcMicros(updatedAt),
     };
   }
 
@@ -136,6 +163,8 @@ class FocusSession extends Equatable {
           ? DateTime.parse(pausedAtRaw).toUtc()
           : null,
       pausedSeconds: row['paused_seconds'] as int? ?? 0,
+      reflectionNote: row['reflection_note'] as String?,
+      focusQuality: row['focus_quality'] as String?,
       updatedAt: DateTime.parse(row['updated_at'] as String).toUtc(),
       isSynced: (row['is_synced'] as int? ?? 0) == 1,
       isDeleted: (row['is_deleted'] as int? ?? 0) == 1,
@@ -154,6 +183,8 @@ class FocusSession extends Equatable {
     kind,
     pausedAt,
     pausedSeconds,
+    reflectionNote,
+    focusQuality,
     updatedAt,
     isSynced,
     isDeleted,

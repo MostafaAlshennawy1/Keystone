@@ -30,6 +30,14 @@ abstract class FocusRepository {
     required int actualMinutes,
   });
 
+  /// Updates reflection fields strictly on a finalized (`status != 'running'`)
+  /// focus session so Rule 2 is always preserved.
+  Future<void> updateSessionReflection(
+    String id, {
+    String? quality,
+    String? note,
+  });
+
   Future<({Failure? failure, FocusSession? value})> getRunningSession();
 
   Future<({Failure? failure, List<FocusSession>? value})> getSessionsForDay(

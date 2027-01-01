@@ -9,6 +9,7 @@ import '../../../../core/routing/app_router.dart';
 import '../../../../core/services/backup_coordinator.dart';
 import '../../../../core/services/backup_file_io.dart';
 import '../../../../core/services/backup_v3_service.dart';
+import '../../../../core/services/home_widget_service.dart';
 import '../../../../core/services/notification_service.dart';
 import '../../../../core/sound/keystone_sound_service.dart';
 import '../../../../core/sound/keystone_sound_types.dart';
@@ -16,6 +17,8 @@ import '../../../../core/theme/theme_cubit.dart';
 import '../../../auth/presentation/cubit/auth_cubit.dart';
 import '../../../auth/presentation/widgets/sign_out_confirm_dialog.dart';
 import '../../../auth/presentation/cubit/auth_state.dart';
+import '../../../export/domain/keystone_exporter.dart';
+import '../../../focus/domain/repositories/focus_repository.dart';
 import '../../../focus/presentation/cubit/focus_cubit.dart';
 import '../../../plan/presentation/cubit/daily_plan_cubit.dart';
 import '../../../tasks/presentation/cubit/sync_cubit.dart';
@@ -47,6 +50,10 @@ class _SettingsRoutePageState extends State<SettingsRoutePage> {
   String _quietEnd = '07:00';
   KeystoneSoundPack _soundPack = KeystoneSoundPack.glyphPulse;
   KeystoneAmbient _ambient = KeystoneAmbient.off;
+  double _ambientVolume = 0.25;
+  double _cueVolume = 1.0;
+  bool _autoStopOnPause = true;
+  String _widgetTheme = 'auto';
   bool _taskAlertChimes = true;
 
   LocalDatabase? get _db =>
@@ -73,6 +80,7 @@ class _SettingsRoutePageState extends State<SettingsRoutePage> {
     final quietRaw = await db.getSetting(SettingsPage.quietHoursEnabledKey);
     final qStart = await db.getSetting(SettingsPage.quietHoursStartKey);
     final qEnd = await db.getSetting(SettingsPage.quietHoursEndKey);
+    final widgetThemeRaw = await db.getSetting('widget.theme');
     final sound = _sound;
     if (sound != null) {
       await sound.init();
@@ -86,12 +94,87 @@ class _SettingsRoutePageState extends State<SettingsRoutePage> {
       _quietEnabled = quietRaw == 'true';
       if (qStart != null && qStart.isNotEmpty) _quietStart = qStart;
       if (qEnd != null && qEnd.isNotEmpty) _quietEnd = qEnd;
+      if (widgetThemeRaw != null && widgetThemeRaw.isNotEmpty) {
+        _widgetTheme = widgetThemeRaw;
+      }
       if (sound != null) {
         _soundPack = sound.pack;
         _ambient = sound.ambient;
+        _ambientVolume = sound.ambientVolume;
+        _cueVolume = sound.cueVolume;
+        _autoStopOnPause = sound.autoStopOnPause;
         _taskAlertChimes = sound.taskAlertsEnabled;
       }
     });
+  }
+
+  Future<void> _openExportSheet() async {
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.description_outlined),
+              title: const Text('Markdown Report (Obsidian / Notion)'),
+              onTap: () => Navigator.of(ctx).pop('md'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.table_chart_outlined),
+              title: const Text('Tasks CSV (with Subtasks & Notes)'),
+              onTap: () => Navigator.of(ctx).pop('tasks_csv'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.timer_outlined),
+              title: const Text('Focus Sessions CSV (with Reflections)'),
+              onTap: () => Navigator.of(ctx).pop('focus_csv'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (choice == null || !mounted) return;
+    final tasksState = context.read<TasksCubit>().state;
+    final tasks = tasksState is TasksLoaded ? tasksState.allTasks : const [];
+    final sessionsRes = sl.isRegistered<FocusRepository>()
+        ? await sl<FocusRepository>().getAllSessions()
+        : null;
+    final sessions = sessionsRes?.value ?? const [];
+
+    final (filename, content) = switch (choice) {
+      'tasks_csv' => (
+        'keystone-tasks.csv',
+        KeystoneExporter.exportTasksCsv(tasks.cast()),
+      ),
+      'focus_csv' => (
+        'keystone-focus.csv',
+        KeystoneExporter.exportFocusSessionsCsv(sessions),
+      ),
+      _ => (
+        'keystone-report.md',
+        KeystoneExporter.exportMarkdownReport(
+          title: 'Keystone Report',
+          tasks: tasks.cast(),
+          sessions: sessions,
+        ),
+      ),
+    };
+    try {
+      await saveBackupJsonFile(fileName: filename, content: content);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Exported $filename')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Export failed: $e')),
+        );
+      }
+    }
   }
 
   Future<void> _rescheduleNudges() async {
@@ -350,6 +433,33 @@ class _SettingsRoutePageState extends State<SettingsRoutePage> {
         setState(() => _ambient = mode);
         await _sound?.setAmbient(mode);
       },
+      ambientVolume: _ambientVolume,
+      onAmbientVolumeChanged: (v) {
+        setState(() => _ambientVolume = v);
+        _sound?.setAmbientVolume(v);
+      },
+      cueVolume: _cueVolume,
+      onCueVolumeChanged: (v) {
+        setState(() => _cueVolume = v);
+        _sound?.setCueVolume(v);
+      },
+      autoStopAmbientOnPause: _autoStopOnPause,
+      onAutoStopAmbientOnPauseChanged: (v) async {
+        setState(() => _autoStopOnPause = v);
+        await _sound?.setAutoStopOnPause(v);
+      },
+      widgetTheme: _widgetTheme,
+      onWidgetThemeChanged: (mode) async {
+        setState(() => _widgetTheme = mode);
+        await _db?.setSetting('widget.theme', mode);
+        if (sl.isRegistered<HomeWidgetService>()) {
+          await sl<HomeWidgetService>().updateWidgetTheme(
+            theme: mode,
+            accentUnlocked: unlockedIds.contains('widget.accent'),
+          );
+        }
+      },
+      onExportMarkdownCsv: _openExportSheet,
       taskAlertChimesEnabled: _taskAlertChimes,
       onTaskAlertChimesChanged: (enabled) async {
         setState(() => _taskAlertChimes = enabled);

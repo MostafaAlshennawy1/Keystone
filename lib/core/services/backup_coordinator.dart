@@ -26,6 +26,8 @@ class BackupRestoreResult {
     required this.dailyStats,
     required this.streakFreezes,
     required this.unlocks,
+    this.habits = 0,
+    this.habitLogs = 0,
     required this.cfProblems,
     required this.cfSubmissions,
     this.appSettings = 0,
@@ -38,6 +40,8 @@ class BackupRestoreResult {
   final int dailyStats;
   final int streakFreezes;
   final int unlocks;
+  final int habits;
+  final int habitLogs;
   final int cfProblems;
   final int cfSubmissions;
   final int appSettings;
@@ -50,6 +54,8 @@ class BackupRestoreResult {
       dailyStats +
       streakFreezes +
       unlocks +
+      habits +
+      habitLogs +
       cfProblems +
       cfSubmissions +
       appSettings;
@@ -128,6 +134,20 @@ class BackupCoordinator {
     hasIsSynced: true,
     hasSoftDelete: false,
   );
+  static const _habitsSpec = _CompanionTableSpec(
+    tableName: LocalDatabase.habitsTable,
+    primaryKey: 'id',
+    versionColumn: 'updated_at',
+    hasIsSynced: true,
+    hasSoftDelete: true,
+  );
+  static const _habitLogsSpec = _CompanionTableSpec(
+    tableName: LocalDatabase.habitLogsTable,
+    primaryKey: 'id',
+    versionColumn: 'updated_at',
+    hasIsSynced: true,
+    hasSoftDelete: true,
+  );
   static const _cfProblemsSpec = _CompanionTableSpec(
     tableName: LocalDatabase.cfProblemsTable,
     primaryKey: 'problem_key',
@@ -163,6 +183,8 @@ class BackupCoordinator {
     final dailyStats = await _readCompanionRows(db, _dailyStatsSpec);
     final streakFreezes = await _readCompanionRows(db, _streakFreezesSpec);
     final unlocks = await _readCompanionRows(db, _unlocksSpec);
+    final habits = await _readCompanionRows(db, _habitsSpec);
+    final habitLogs = await _readCompanionRows(db, _habitLogsSpec);
     final cfProblems = await _readCompanionRows(db, _cfProblemsSpec);
     final cfSubmissions = await _readCompanionRows(db, _cfSubmissionsSpec);
 
@@ -174,6 +196,8 @@ class BackupCoordinator {
       dailyStats: dailyStats,
       streakFreezes: streakFreezes,
       unlocks: unlocks,
+      habits: habits,
+      habitLogs: habitLogs,
       cfProblems: cfProblems,
       cfSubmissions: cfSubmissions,
       exportedAt: exportedAt,
@@ -246,6 +270,18 @@ class BackupCoordinator {
         payload.unlocks,
         mode,
       );
+      final habitsCount = await _restoreCompanion(
+        txn,
+        _habitsSpec,
+        payload.habits,
+        mode,
+      );
+      final habitLogsCount = await _restoreCompanion(
+        txn,
+        _habitLogsSpec,
+        payload.habitLogs,
+        mode,
+      );
       final cfProblemsCount = await _restoreCompanion(
         txn,
         _cfProblemsSpec,
@@ -276,6 +312,8 @@ class BackupCoordinator {
         dailyStats: dailyStatsCount,
         streakFreezes: streakFreezesCount,
         unlocks: unlocksCount,
+        habits: habitsCount,
+        habitLogs: habitLogsCount,
         cfProblems: cfProblemsCount,
         cfSubmissions: cfSubmissionsCount,
         appSettings: appSettingsCount,

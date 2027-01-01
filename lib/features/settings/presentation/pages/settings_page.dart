@@ -29,6 +29,15 @@ class SettingsPage extends StatelessWidget {
     this.onLockedSoundPackTap,
     this.defaultAmbient,
     this.onDefaultAmbientChanged,
+    this.ambientVolume,
+    this.onAmbientVolumeChanged,
+    this.cueVolume,
+    this.onCueVolumeChanged,
+    this.autoStopAmbientOnPause,
+    this.onAutoStopAmbientOnPauseChanged,
+    this.widgetTheme,
+    this.onWidgetThemeChanged,
+    this.onExportMarkdownCsv,
     this.taskAlertChimesEnabled,
     this.onTaskAlertChimesChanged,
     this.onOpenOptionalModules,
@@ -97,6 +106,15 @@ class SettingsPage extends StatelessWidget {
     }
   }
   final ValueChanged<KeystoneAmbient>? onDefaultAmbientChanged;
+  final double? ambientVolume;
+  final ValueChanged<double>? onAmbientVolumeChanged;
+  final double? cueVolume;
+  final ValueChanged<double>? onCueVolumeChanged;
+  final bool? autoStopAmbientOnPause;
+  final ValueChanged<bool>? onAutoStopAmbientOnPauseChanged;
+  final String? widgetTheme;
+  final ValueChanged<String>? onWidgetThemeChanged;
+  final VoidCallback? onExportMarkdownCsv;
   final bool? taskAlertChimesEnabled;
   final ValueChanged<bool>? onTaskAlertChimesChanged;
 
@@ -515,6 +533,75 @@ class SettingsPage extends StatelessWidget {
                     onChanged: (v) => onTaskAlertChimesChanged?.call(v),
                     palette: p,
                   ),
+                if (ambientVolume != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Text(
+                              'Ambient Volume',
+                              style: TextStyle(
+                                color: p.ink,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const Spacer(),
+                            Text(
+                              '${(ambientVolume! * 100).round()}%',
+                              style: TextStyle(color: p.muted, fontSize: 12),
+                            ),
+                          ],
+                        ),
+                        Slider(
+                          value: ambientVolume!.clamp(0.0, 1.0),
+                          onChanged: (v) => onAmbientVolumeChanged?.call(v),
+                        ),
+                      ],
+                    ),
+                  ),
+                if (cueVolume != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Text(
+                              'Cue & Chime Volume',
+                              style: TextStyle(
+                                color: p.ink,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const Spacer(),
+                            Text(
+                              '${(cueVolume! * 100).round()}%',
+                              style: TextStyle(color: p.muted, fontSize: 12),
+                            ),
+                          ],
+                        ),
+                        Slider(
+                          value: cueVolume!.clamp(0.0, 1.0),
+                          onChanged: (v) => onCueVolumeChanged?.call(v),
+                        ),
+                      ],
+                    ),
+                  ),
+                if (autoStopAmbientOnPause != null)
+                  _ToggleTile(
+                    switchKey: const ValueKey('sound.auto_stop_on_pause'),
+                    title: 'Auto-stop Ambient on Pause',
+                    subtitle: 'Pause background soundscape when Focus pauses or ends.',
+                    value: autoStopAmbientOnPause!,
+                    onChanged: (v) => onAutoStopAmbientOnPauseChanged?.call(v),
+                    palette: p,
+                  ),
               ]),
             ),
           ],
@@ -537,6 +624,41 @@ class SettingsPage extends StatelessWidget {
                     subtitle: 'Review completed focus sessions.',
                     palette: p,
                     onTap: onOpenFocusHistory,
+                  ),
+                if (!kIsWeb && widgetTheme != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Home Widget Theme',
+                          style: TextStyle(
+                            color: p.ink,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        _SegmentedRow<String>(
+                          palette: p,
+                          selected: widgetTheme!,
+                          onSelected: (v) => onWidgetThemeChanged?.call(v),
+                          options: const [
+                            _SegmentOption(value: 'auto', label: 'Auto'),
+                            _SegmentOption(value: 'oled', label: 'OLED'),
+                            _SegmentOption(value: 'bone', label: 'Bone'),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                if (onExportMarkdownCsv != null)
+                  _ActionTile(
+                    title: 'Export Markdown / CSV',
+                    subtitle: 'Obsidian report, tasks CSV, or focus sessions CSV.',
+                    palette: p,
+                    onTap: onExportMarkdownCsv,
                   ),
                 if (onOpenBackupRestore != null)
                   _ActionTile(

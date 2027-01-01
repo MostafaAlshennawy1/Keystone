@@ -16,6 +16,7 @@ abstract interface class TaskRepository {
     TaskRecurrence recurrence = TaskRecurrence.none,
     List<SubTask> subtasks = const [],
     int? reminderMinutes,
+    int? estimatedMinutes,
   });
 
   /// Creates many tasks (e.g. JSON import) with fresh ids in one batch write.

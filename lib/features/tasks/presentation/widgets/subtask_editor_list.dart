@@ -156,6 +156,58 @@ class SubtaskEditorListState extends State<SubtaskEditorList> {
     widget.onDeleted?.call(sub, index);
   }
 
+  Future<void> _editSubtaskNote(SubTask sub) async {
+    final controller = TextEditingController(text: sub.note ?? '');
+    final result = await showDialog<String>(
+      context: context,
+      builder: (dc) => AlertDialog(
+        title: Text(
+          sub.title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLines: 5,
+          maxLength: 2000,
+          textDirection: TextDirection.ltr,
+          decoration: const InputDecoration(
+            hintText: 'Add a note for this subtask...',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          if (sub.hasNote)
+            TextButton(
+              onPressed: () => Navigator.of(dc).pop(''),
+              child: const Text('Clear'),
+            ),
+          TextButton(
+            onPressed: () => Navigator.of(dc).pop(null),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dc).pop(controller.text.trim()),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (result == null || !mounted) return;
+    final next = widget.subtasks
+        .map(
+          (s) => s.id == sub.id
+              ? (result.isEmpty
+                    ? s.copyWith(clearNote: true)
+                    : s.copyWith(note: result))
+              : s,
+        )
+        .toList();
+    widget.onChanged(next);
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -305,6 +357,24 @@ class SubtaskEditorListState extends State<SubtaskEditorList> {
                                 ),
                               ),
                             ),
+                    ),
+                    IconButton(
+                      tooltip: sub.hasNote ? 'Edit subtask note' : 'Add subtask note',
+                      constraints: const BoxConstraints(
+                        minWidth: 48,
+                        minHeight: 48,
+                      ),
+                      padding: EdgeInsets.zero,
+                      iconSize: 17,
+                      color: sub.hasNote
+                          ? scheme.onSurface
+                          : scheme.onSurfaceVariant.withValues(alpha: 0.7),
+                      icon: Icon(
+                        sub.hasNote
+                            ? Icons.sticky_note_2_rounded
+                            : Icons.sticky_note_2_outlined,
+                      ),
+                      onPressed: () => _editSubtaskNote(sub),
                     ),
                     if (widget.onPromote != null)
                       IconButton(

@@ -99,6 +99,28 @@ class MainActivity : FlutterActivity() {
                 }
             }
 
+        // Native PBKDF2-HMAC-SHA256 + AES-256-GCM backup crypto (zero external packages).
+        MethodChannel(messenger, KeystoneCryptoHelper.CHANNEL_NAME)
+            .setMethodCallHandler { call, result ->
+                try {
+                    when (call.method) {
+                        "encrypt" -> {
+                            val plain = call.argument<String>("plainText") ?: ""
+                            val pass = call.argument<String>("passphrase") ?: ""
+                            result.success(KeystoneCryptoHelper.encrypt(plain, pass))
+                        }
+                        "decrypt" -> {
+                            val env = call.argument<String>("envelopeJson") ?: ""
+                            val pass = call.argument<String>("passphrase") ?: ""
+                            result.success(KeystoneCryptoHelper.decrypt(env, pass))
+                        }
+                        else -> result.notImplemented()
+                    }
+                } catch (e: Exception) {
+                    result.error("CRYPTO_ERROR", e.message, null)
+                }
+            }
+
         // Local device IANA timezone lookup for accurate local notification schedules.
         MethodChannel(messenger, "keystone/timezone")
             .setMethodCallHandler { call, result ->
@@ -118,7 +140,18 @@ class MainActivity : FlutterActivity() {
                 when (call.method) {
                     "updateWidget" -> {
                         val databaseName = call.argument<String>("databaseName")
+                        val widgetTheme = call.argument<String>("widgetTheme")
+                        val accentUnlocked = call.argument<Boolean>("widgetAccentUnlocked")
                         KeystoneWidgetUpdater.saveActiveDatabase(this, databaseName)
+                        if (databaseName.isNullOrEmpty()) {
+                            KeystoneWidgetThemeResolver.clearAccent(this)
+                        } else if (widgetTheme != null || accentUnlocked != null) {
+                            KeystoneWidgetThemeResolver.savePreferences(
+                                this,
+                                widgetTheme,
+                                accentUnlocked
+                            )
+                        }
                         KeystoneWidgetUpdater.updateAllWidgets(this)
                         result.success(null)
                     }

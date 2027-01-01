@@ -71,6 +71,33 @@ class TagMasteryItem extends Equatable {
 
 /// Pure derivations for the Codeforces upsolve queue and weak-tag mastery list.
 abstract final class CodeforcesAnalytics {
+  /// Filters an upsolve queue strictly inside the Codeforces module by
+  /// optional rating bounds and problem tags (Rule 1 safe — zero Keystone coupling).
+  static List<UpsolveItem> filterUpsolveQueue(
+    List<UpsolveItem> queue, {
+    int? minRating,
+    int? maxRating,
+    Set<String> tags = const <String>{},
+  }) {
+    final normalizedTags = {
+      for (final t in tags)
+        if (t.trim().isNotEmpty) t.trim().toLowerCase(),
+    };
+    return queue.where((item) {
+      if (minRating != null) {
+        if (item.rating == null || item.rating! < minRating) return false;
+      }
+      if (maxRating != null) {
+        if (item.rating == null || item.rating! > maxRating) return false;
+      }
+      if (normalizedTags.isNotEmpty) {
+        final itemTags = {for (final t in item.tags) t.trim().toLowerCase()};
+        if (itemTags.intersection(normalizedTags).isEmpty) return false;
+      }
+      return true;
+    }).toList(growable: false);
+  }
+
   /// Returns attempted problems with zero `OK` verdicts, ordered most recently
   /// attempted first.
   static List<UpsolveItem> deriveUpsolveQueue(

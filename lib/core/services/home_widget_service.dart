@@ -67,6 +67,25 @@ class HomeWidgetService {
     await _invokeUpdate(_localDatabase?.activeDatabaseName);
   }
 
+  /// Updates widget appearance theme (`auto`, `oled`, `bone`) and/or cosmetic
+  /// `widget.accent` unlock flag across all 8 Android home-screen widgets.
+  Future<void> updateWidgetTheme({
+    String? theme,
+    bool? accentUnlocked,
+  }) async {
+    try {
+      await _channel.invokeMethod<void>('updateWidget', {
+        'databaseName': _localDatabase?.activeDatabaseName,
+        'widgetTheme': theme,
+        'widgetAccentUnlocked': accentUnlocked,
+      });
+    } on MissingPluginException {
+      // No native widget on this platform.
+    } on PlatformException {
+      // Ignore transient IPC error.
+    }
+  }
+
   /// Coalesces rapid consecutive mutations (e.g. bulk sync pulls) into one
   /// native broadcast after [_debounceDelay].
   void scheduleUpdate() {

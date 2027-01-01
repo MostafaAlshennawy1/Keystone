@@ -322,7 +322,7 @@ void main() {
         );
 
         final outcomes = await service.syncAll();
-        expect(outcomes, hasLength(6));
+        expect(outcomes, hasLength(8));
 
         final unlocks = outcomes.firstWhere(
           (o) => o.table == LocalDatabase.unlocksTable,

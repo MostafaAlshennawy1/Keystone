@@ -15,4 +15,8 @@
     <string name="widget_quick_dock_desc">Fast shortcuts to add a task, start focus, or open Big 3</string>
     <string name="widget_dashboard_label">Keystone Today Dashboard</string>
     <string name="widget_dashboard_desc">Big 3 plan, next tasks, 7-day strip, and Keystone Rating in one card</string>
+    <string name="shortcut_new_task">Quick Capture</string>
+    <string name="shortcut_focus_25">Focus 25m</string>
+    <string name="shortcut_focus_50">Focus 50m</string>
+    <string name="tile_quick_capture">Quick Capture</string>
 </resources>

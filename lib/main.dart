@@ -12,6 +12,7 @@ import 'core/routing/app_router.dart';
 import 'core/services/auth_deep_link_service.dart';
 import 'core/services/home_widget_service.dart';
 import 'core/services/notification_service.dart';
+import 'core/sound/keystone_sound_service.dart';
 import 'core/sync/companion_table_sync_service.dart';
 import 'core/sync/sync_service.dart';
 import 'core/theme/app_theme.dart';
@@ -176,6 +177,14 @@ class _KeystoneAppState extends State<KeystoneApp> {
     focusCubit.setOnLocalMutation(onMutationWithWidget);
     dailyPlanCubit.setOnLocalMutation(onMutationWithWidget);
     unlocksCubit.setOnLocalMutation(onMutationWithWidget);
+    if (sl.isRegistered<KeystoneSoundService>()) {
+      focusCubit.setOnPauseOrEndSound(() {
+        final snd = sl<KeystoneSoundService>();
+        if (snd.autoStopOnPause) {
+          snd.stopAmbient();
+        }
+      });
+    }
 
     if (!kIsWeb && sl.isRegistered<HomeWidgetService>()) {
       final widgets = sl<HomeWidgetService>();

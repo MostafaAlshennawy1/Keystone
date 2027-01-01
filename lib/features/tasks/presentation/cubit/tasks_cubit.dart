@@ -127,6 +127,7 @@ class TasksCubit extends Cubit<TasksState> {
     TaskRecurrence recurrence = TaskRecurrence.none,
     List<SubTask> subtasks = const [],
     int? reminderMinutes,
+    int? estimatedMinutes,
   }) {
     TaskEntity? created;
     return _runMutation(
@@ -140,6 +141,7 @@ class TasksCubit extends Cubit<TasksState> {
           recurrence: recurrence,
           subtasks: subtasks,
           reminderMinutes: reminderMinutes,
+          estimatedMinutes: estimatedMinutes,
         );
         created = result.task;
         if (created != null) {

@@ -237,7 +237,7 @@ void main() {
       await tester.scrollUntilVisible(
         find.text('Norse Theme (7d Rental)'),
         200,
-        scrollable: find.byType(Scrollable),
+        scrollable: find.byType(Scrollable).first,
       );
       expect(find.textContaining('Rented ·'), findsOneWidget);
     });

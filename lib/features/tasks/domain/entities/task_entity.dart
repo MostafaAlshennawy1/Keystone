@@ -68,21 +68,28 @@ class SubTask extends Equatable {
     required this.id,
     required this.title,
     this.isCompleted = false,
+    this.note,
   });
 
   final String id;
   final String title;
   final bool isCompleted;
+  final String? note;
+
+  bool get hasNote => note != null && note!.trim().isNotEmpty;
 
   SubTask copyWith({
     String? id,
     String? title,
     bool? isCompleted,
+    String? note,
+    bool clearNote = false,
   }) {
     return SubTask(
       id: id ?? this.id,
       title: title ?? this.title,
       isCompleted: isCompleted ?? this.isCompleted,
+      note: clearNote ? null : (note ?? this.note),
     );
   }
 
@@ -91,21 +98,30 @@ class SubTask extends Equatable {
     final completed = rawCompleted is bool
         ? rawCompleted
         : (rawCompleted == 1 || rawCompleted == '1');
+    final rawNote = json['note']?.toString().trim();
     return SubTask(
       id: (json['id'] ?? '').toString(),
       title: (json['title'] ?? '').toString(),
       isCompleted: completed,
+      note: (rawNote == null || rawNote.isEmpty) ? null : rawNote,
     );
   }
 
-  Map<String, dynamic> toJson() => {
-        'id': id,
-        'title': title,
-        'isCompleted': isCompleted,
-      };
+  Map<String, dynamic> toJson() {
+    final map = <String, dynamic>{
+      'id': id,
+      'title': title,
+      'isCompleted': isCompleted,
+    };
+    final trimmed = note?.trim();
+    if (trimmed != null && trimmed.isNotEmpty) {
+      map['note'] = trimmed;
+    }
+    return map;
+  }
 
   @override
-  List<Object?> get props => [id, title, isCompleted];
+  List<Object?> get props => [id, title, isCompleted, note];
 }
 
 /// Pure domain representation of a user task.
@@ -124,6 +140,7 @@ class TaskEntity extends Equatable {
     this.recurrence = TaskRecurrence.none,
     this.subtasks = const [],
     this.reminderMinutes,
+    this.estimatedMinutes,
     this.completedAt,
   });
 
@@ -140,6 +157,7 @@ class TaskEntity extends Equatable {
   final TaskRecurrence recurrence;
   final List<SubTask> subtasks;
   final int? reminderMinutes;
+  final int? estimatedMinutes;
   final DateTime? completedAt;
 
   bool get isOverdue =>
@@ -170,6 +188,8 @@ class TaskEntity extends Equatable {
     List<SubTask>? subtasks,
     int? reminderMinutes,
     bool clearReminderMinutes = false,
+    int? estimatedMinutes,
+    bool clearEstimatedMinutes = false,
     DateTime? completedAt,
     bool clearCompletedAt = false,
   }) {
@@ -190,6 +210,9 @@ class TaskEntity extends Equatable {
       reminderMinutes: clearReminderMinutes
           ? null
           : (reminderMinutes ?? this.reminderMinutes),
+      estimatedMinutes: clearEstimatedMinutes
+          ? null
+          : (estimatedMinutes ?? this.estimatedMinutes),
       completedAt:
           clearCompletedAt ? null : (completedAt ?? this.completedAt),
     );
@@ -210,6 +233,7 @@ class TaskEntity extends Equatable {
         recurrence,
         subtasks,
         reminderMinutes,
+        estimatedMinutes,
         completedAt,
       ];
 }

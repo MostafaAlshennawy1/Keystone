@@ -115,7 +115,13 @@ class _ConnectedFocusRouteState extends State<_ConnectedFocusRoute> {
 
   String get _ambientShortLabel => switch (_ambient) {
     KeystoneAmbient.off => 'OFF',
+    KeystoneAmbient.clockTick => 'CLOCK',
     KeystoneAmbient.rain => 'RAIN',
+    KeystoneAmbient.fireplace => 'FIRE',
+    KeystoneAmbient.oceanWaves => 'OCEAN',
+    KeystoneAmbient.pinkNoise => 'BREEZE',
+    KeystoneAmbient.forestNight => 'FOREST',
+    KeystoneAmbient.warmDrone => 'DRONE',
     KeystoneAmbient.brownNoise => 'BROWN',
     KeystoneAmbient.staticNoise => 'STATIC',
   };

@@ -39,6 +39,13 @@ class _FakeFocusRepository implements FocusRepository {
   }) async {}
 
   @override
+  Future<void> updateSessionReflection(
+    String id, {
+    String? quality,
+    String? note,
+  }) async {}
+
+  @override
   Future<({Failure? failure, FocusSession? value})> abandonSession(
     String id, {
     required int actualMinutes,

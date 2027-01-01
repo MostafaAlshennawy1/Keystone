@@ -18,7 +18,7 @@ class LocalDatabase {
        _databasePathOverride = databasePathOverride;
 
   static const String _defaultDatabaseName = 'keystone.db';
-  static const int _databaseVersion = 5;
+  static const int _databaseVersion = 6;
   static const String tasksTable = 'tasks';
   static const String settingsTable = 'app_settings';
   static const String focusSessionsTable = 'focus_sessions';
@@ -27,6 +27,8 @@ class LocalDatabase {
   static const String dailyStatsTable = 'daily_stats';
   static const String streakFreezesTable = 'streak_freezes';
   static const String unlocksTable = 'unlocks';
+  static const String habitsTable = 'habits';
+  static const String habitLogsTable = 'habit_logs';
   static const String cfProblemsTable = 'cf_problems';
   static const String cfSubmissionsTable = 'cf_submissions';
 
@@ -205,6 +207,7 @@ class LocalDatabase {
         recurrence INTEGER NOT NULL DEFAULT 0,
         subtasks_json TEXT NOT NULL DEFAULT '[]',
         reminder_minutes INTEGER,
+        estimated_minutes INTEGER,
         completed_at TEXT
       )
     ''');
@@ -218,6 +221,7 @@ class LocalDatabase {
 
     await _createSettingsTable(db);
     await _createV4TablesAndIndexes(db);
+    await _createV6TablesAndIndexes(db);
   }
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
@@ -284,6 +288,65 @@ class LocalDatabase {
         WHERE status = 'running' AND is_deleted = 0
       ''');
     }
+    if (oldVersion < 6) {
+      await _addColumnIfMissing(
+        db,
+        tasksTable,
+        'estimated_minutes',
+        'INTEGER',
+      );
+      await _addColumnIfMissing(
+        db,
+        focusSessionsTable,
+        'reflection_note',
+        'TEXT',
+      );
+      await _addColumnIfMissing(
+        db,
+        focusSessionsTable,
+        'focus_quality',
+        'TEXT',
+      );
+      await _createV6TablesAndIndexes(db);
+    }
+  }
+
+  Future<void> _createV6TablesAndIndexes(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS $habitsTable (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        target_days_mask INTEGER NOT NULL DEFAULT 127,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        archived INTEGER NOT NULL DEFAULT 0,
+        is_synced INTEGER NOT NULL DEFAULT 0,
+        is_deleted INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_habits_updated_at
+      ON $habitsTable (updated_at)
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS $habitLogsTable (
+        id TEXT PRIMARY KEY,
+        habit_id TEXT NOT NULL,
+        day TEXT NOT NULL,
+        completed INTEGER NOT NULL DEFAULT 1,
+        is_synced INTEGER NOT NULL DEFAULT 0,
+        is_deleted INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_habit_logs_day
+      ON $habitLogsTable (day)
+    ''');
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_habit_logs_habit_day
+      ON $habitLogsTable (habit_id, day)
+    ''');
   }
 
   Future<void> _createIndexes(Database db) async {
@@ -333,6 +396,8 @@ class LocalDatabase {
         kind TEXT NOT NULL DEFAULT 'focus',
         paused_at TEXT,
         paused_seconds INTEGER NOT NULL DEFAULT 0,
+        reflection_note TEXT,
+        focus_quality TEXT,
         is_synced INTEGER NOT NULL DEFAULT 0,
         is_deleted INTEGER NOT NULL DEFAULT 0,
         updated_at TEXT NOT NULL
@@ -486,6 +551,8 @@ class LocalDatabase {
         await txn.delete(dailyStatsTable);
         await txn.delete(streakFreezesTable);
         await txn.delete(unlocksTable);
+        await txn.delete(habitsTable);
+        await txn.delete(habitLogsTable);
         await txn.delete(cfProblemsTable);
         await txn.delete(cfSubmissionsTable);
       });

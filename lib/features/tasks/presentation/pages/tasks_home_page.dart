@@ -31,10 +31,16 @@ import '../../../focus/presentation/cubit/focus_cubit.dart';
 import '../../../focus/presentation/cubit/focus_state.dart';
 import '../../../focus/presentation/focus_launch_args.dart';
 import '../../../focus/presentation/widgets/focus_running_bar.dart';
+import '../../../habits/data/habit_repository.dart';
+import '../../../habits/domain/habit_entities.dart';
+import '../../../habits/presentation/widgets/habits_strip.dart';
+import '../../../plan/data/daily_plan_repository.dart';
+import '../../../plan/domain/plan_generator.dart';
 import '../../../plan/presentation/cubit/daily_plan_cubit.dart';
 import '../../../plan/presentation/widgets/daily_plan_section.dart';
 import '../../../progress/domain/progress_rules.dart';
 import '../../../progress/presentation/widgets/streak_history_sheet.dart';
+import '../../../review/presentation/pages/evening_review_sheet.dart';
 import '../../../settings/presentation/widgets/optional_modules_sheet.dart';
 import '../../../unlocks/presentation/cubit/unlocks_cubit.dart';
 import '../../../unlocks/presentation/cubit/unlocks_state.dart';
@@ -45,6 +51,7 @@ import '../cubit/tasks_cubit.dart';
 import '../cubit/tasks_state.dart';
 import '../widgets/backup_restore_sheet.dart';
 import '../widgets/day_timeline_view.dart';
+import '../widgets/quick_capture_sheet.dart';
 import '../widgets/quick_reschedule_sheet.dart';
 import '../widgets/sync_status_banner.dart';
 import '../widgets/sync_summary_sheet.dart';
@@ -74,6 +81,116 @@ class _TasksHomePageState extends State<TasksHomePage>
   late final DayRolloverController _dayRolloverController;
   WebVisibilityHandle? _webVisibilityHandle;
   StreamSubscription<Set<String>>? _companionSyncSub;
+  List<HabitEntity> _habits = const [];
+  Set<String> _completedHabitIds = const {};
+
+  Future<void> _loadHabits() async {
+    if (!sl.isRegistered<HabitRepository>()) return;
+    final repo = sl<HabitRepository>();
+    final today = HabitRepository.formatLocalDay(DateTime.now());
+    final all = await repo.getActiveHabits();
+    final scheduled = all.where((h) => h.isScheduledFor(DateTime.now())).toList();
+    final done = await repo.getCompletedHabitIdsForDay(today);
+    if (!mounted) return;
+    setState(() {
+      _habits = scheduled;
+      _completedHabitIds = done;
+    });
+  }
+
+  Future<void> _toggleHabit(String habitId) async {
+    if (!sl.isRegistered<HabitRepository>()) return;
+    final today = HabitRepository.formatLocalDay(DateTime.now());
+    await sl<HabitRepository>().toggleHabitForDay(habitId, today);
+    await _loadHabits();
+    if (mounted) context.read<SyncCubit>().scheduleCompanionSync();
+  }
+
+  void _openQuickCapture() {
+    QuickCaptureSheet.show(
+      context,
+      onSubmit: (parsed) {
+        unawaited(
+          context.read<TasksCubit>().createTask(
+            title: parsed.title,
+            priority: parsed.priority,
+            category: parsed.category,
+            dueDate: parsed.dueDate,
+            estimatedMinutes: parsed.estimatedMinutes,
+          ),
+        );
+      },
+    );
+  }
+
+  void _openEveningReview(List<TaskEntity> allTasks) {
+    final now = DateTime.now();
+    final todayStart = DateTime(now.year, now.month, now.day);
+    final tomorrow = todayStart.add(const Duration(days: 1));
+    final stragglers = allTasks
+        .where(
+          (t) =>
+              !t.isDeleted &&
+              !t.isCompleted &&
+              t.dueDate != null &&
+              t.dueDate!.toLocal().isBefore(tomorrow),
+        )
+        .toList();
+    final openTasks =
+        allTasks.where((t) => !t.isDeleted && !t.isCompleted).toList();
+    final unlocksState = context.read<UnlocksCubit>().state;
+    final focusState = context.read<FocusCubit>().state;
+    final todayFocus = focusState is FocusRunning
+        ? focusState.todayFocusedMinutes
+        : (focusState is FocusIdle ? focusState.todayFocusedMinutes : 0);
+    final todayKey = HabitRepository.formatLocalDay(now);
+    var todayPoints = 0;
+    var streak = 0;
+    if (unlocksState is UnlocksLoaded) {
+      streak = unlocksState.summary.currentStreak;
+      for (final d in unlocksState.summary.days) {
+        if (d.day == todayKey) todayPoints = d.points;
+      }
+    }
+    final tasksCubit = context.read<TasksCubit>();
+    EveningReviewSheet.show(
+      context,
+      stragglers: stragglers,
+      openTasks: openTasks,
+      todayFocusMinutes: todayFocus,
+      currentStreak: streak,
+      todayPoints: todayPoints,
+      onMarkDone: (id) => unawaited(tasksCubit.toggleComplete(id)),
+      onMoveToTomorrow: (id) {
+        final match = allTasks.where((t) => t.id == id).firstOrNull;
+        if (match == null) return;
+        unawaited(
+          tasksCubit.updateTask(
+            match.copyWith(
+              dueDate: tomorrow,
+              updatedAt: DateTime.now().toUtc(),
+            ),
+          ),
+        );
+      },
+      onPickTomorrowBig3: (picked) async {
+        if (!sl.isRegistered<DailyPlanRepository>()) return;
+        final tmrKey = HabitRepository.formatLocalDay(tomorrow);
+        final slots = [
+          for (var i = 0; i < picked.length && i < 3; i++)
+            PlanSlotItem(
+              slotIndex: i,
+              taskId: picked[i].id,
+              title: picked[i].title,
+              source: 'manual',
+              isDone: false,
+            ),
+        ];
+        await sl<DailyPlanRepository>().savePlan(tmrKey, slots);
+        if (mounted) context.read<SyncCubit>().scheduleCompanionSync();
+      },
+    );
+  }
 
   @override
   void initState() {
@@ -86,6 +203,7 @@ class _TasksHomePageState extends State<TasksHomePage>
     )..start();
     _webVisibilityHandle = attachWebVisibilityListener(_handleAppResumed);
     _loadWeekStartDay();
+    unawaited(_loadHabits());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _subscribeToCompanionSync();
@@ -107,7 +225,7 @@ class _TasksHomePageState extends State<TasksHomePage>
     HomeWidgetService.pendingNewTaskNotifier.value = false;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
-        unawaited(TaskFormBottomSheet.show(context));
+        _openQuickCapture();
       }
     });
   }
@@ -156,6 +274,7 @@ class _TasksHomePageState extends State<TasksHomePage>
 
   void _handleDayRollover() {
     if (!mounted) return;
+    unawaited(_loadHabits());
     setState(() {
       _loadedPlanDay = null;
     });
@@ -504,6 +623,27 @@ class _TasksHomePageState extends State<TasksHomePage>
                                   onClearSearch: _clearSearch,
                                   onDeleteTask: (task) => _handleDeleteTask(context, task),
                                   weekStartDay: _weekStartDay,
+                                  habits: _habits,
+                                  completedHabitIds: _completedHabitIds,
+                                  onToggleHabit: _toggleHabit,
+                                  onManageHabits: () {
+                                    if (!sl.isRegistered<HabitRepository>()) return;
+                                    showManageHabitsSheet(
+                                      context,
+                                      repository: sl<HabitRepository>(),
+                                      onChanged: () {
+                                        unawaited(_loadHabits());
+                                        if (mounted) {
+                                          context
+                                              .read<SyncCubit>()
+                                              .scheduleCompanionSync();
+                                        }
+                                      },
+                                    );
+                                  },
+                                  onOpenQuickCapture: _openQuickCapture,
+                                  onOpenEveningReview: () =>
+                                      _openEveningReview(loaded.allTasks),
                                 );
                               },
                             );
@@ -1278,6 +1418,12 @@ class _TasksListView extends StatelessWidget {
     required this.onClearSearch,
     required this.onDeleteTask,
     required this.weekStartDay,
+    required this.habits,
+    required this.completedHabitIds,
+    required this.onToggleHabit,
+    required this.onManageHabits,
+    required this.onOpenQuickCapture,
+    required this.onOpenEveningReview,
   });
 
   final List<TaskEntity> allTasks;
@@ -1300,6 +1446,12 @@ class _TasksListView extends StatelessWidget {
   final VoidCallback onClearSearch;
   final ValueChanged<TaskEntity> onDeleteTask;
   final int weekStartDay;
+  final List<HabitEntity> habits;
+  final Set<String> completedHabitIds;
+  final ValueChanged<String> onToggleHabit;
+  final VoidCallback onManageHabits;
+  final VoidCallback onOpenQuickCapture;
+  final VoidCallback onOpenEveningReview;
 
   Widget _buildWeeklyReviewCard(
     BuildContext context,
@@ -1349,13 +1501,47 @@ class _TasksListView extends StatelessWidget {
     if (planCubit == null) {
       return const SizedBox.shrink();
     }
-    return DailyPlanSection(
-      allTasks: allTasks,
-      onToggleTaskComplete: (taskId) {
-        context.read<TasksCubit>().toggleComplete(taskId);
-      },
-      onOpenTask: (taskId) => context.push(AppRoutes.taskDetails(taskId)),
-      onCreateTask: () => TaskFormBottomSheet.show(context),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DailyPlanSection(
+          allTasks: allTasks,
+          onToggleTaskComplete: (taskId) {
+            context.read<TasksCubit>().toggleComplete(taskId);
+          },
+          onOpenTask: (taskId) => context.push(AppRoutes.taskDetails(taskId)),
+          onCreateTask: () => TaskFormBottomSheet.show(context),
+        ),
+        const SizedBox(height: 16),
+        HabitsStrip(
+          habits: habits,
+          completedIds: completedHabitIds,
+          onToggle: onToggleHabit,
+          onManage: onManageHabits,
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: onOpenQuickCapture,
+                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
+                icon: const Icon(Icons.bolt_rounded, size: 17),
+                label: const Text('Quick Capture'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: onOpenEveningReview,
+                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
+                icon: const Icon(Icons.bedtime_outlined, size: 17),
+                label: const Text('Wrap-Up'),
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 

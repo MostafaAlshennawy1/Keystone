@@ -312,6 +312,13 @@ class _InMemoryFocusRepository implements FocusRepository {
   }) async {}
 
   @override
+  Future<void> updateSessionReflection(
+    String id, {
+    String? quality,
+    String? note,
+  }) async {}
+
+  @override
   Future<({Failure? failure, FocusSession? value})> startSession({
     String? taskId,
     int plannedMinutes = 50,

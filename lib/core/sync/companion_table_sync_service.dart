@@ -32,6 +32,8 @@ class CompanionTableSyncService {
     SyncedTable.proofEvents,
     SyncedTable.dailyPlan,
     SyncedTable.unlocks,
+    SyncedTable.habits,
+    SyncedTable.habitLogs,
     SyncedTable.dailyStats,
     SyncedTable.streakFreezes,
   ];

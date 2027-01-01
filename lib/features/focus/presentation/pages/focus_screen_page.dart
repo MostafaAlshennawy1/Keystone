@@ -18,6 +18,7 @@ import '../cubit/focus_state.dart';
 import '../focus_launch_args.dart';
 import '../themes/theme_registry.dart';
 import '../widgets/focus_duration_picker.dart';
+import '../widgets/focus_reflection_sheet.dart';
 
 /// Optional hook for keeping the screen awake without coupling to a plugin.
 typedef WakelockCallback = Future<void> Function(bool enabled);
@@ -129,6 +130,22 @@ class _FocusScreenPageState extends State<FocusScreenPage>
         }
       }
     }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final cubit = context.read<FocusCubit>();
+      cubit.setOnSessionEnded((ended) {
+        if (!mounted || ended.actualMinutes < 5) return;
+        unawaited(
+          FocusReflectionSheet.show(
+            context,
+            actualMinutes: ended.actualMinutes,
+            onSave: (quality, note) => unawaited(
+              cubit.saveReflection(ended.id, quality: quality, note: note),
+            ),
+          ),
+        );
+      });
+    });
   }
 
   Future<void> _restoreSavedTheme(LoadSavedThemeCallback loadSaved) async {
@@ -159,6 +176,11 @@ class _FocusScreenPageState extends State<FocusScreenPage>
 
   @override
   void dispose() {
+    try {
+      context.read<FocusCubit>().setOnSessionEnded(null);
+    } catch (_) {
+      // Cubit already disposed.
+    }
     WidgetsBinding.instance.removeObserver(this);
     _themeScrollController.dispose();
     if (!kIsWeb) {

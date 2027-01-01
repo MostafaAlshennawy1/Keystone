@@ -27,6 +27,18 @@ class FocusCubit extends Cubit<FocusState> {
   final Clock _clock;
   LocalDatabase? _localDatabase;
   void Function()? _onLocalMutation;
+  void Function()? _onPauseOrEndSound;
+  void Function(FocusSession ended)? _onSessionEnded;
+
+  /// Sets an optional hook invoked on pause/finish/abandon to auto-stop ambient sound.
+  void setOnPauseOrEndSound(void Function()? cb) {
+    _onPauseOrEndSound = cb;
+  }
+
+  /// Sets an optional hook invoked after a session is finalized (e.g. reflection sheet).
+  void setOnSessionEnded(void Function(FocusSession ended)? cb) {
+    _onSessionEnded = cb;
+  }
 
   /// Sets or clears the callback invoked after local focus persistence mutations.
   void setOnLocalMutation(void Function()? cb) {
@@ -288,6 +300,7 @@ class FocusCubit extends Cubit<FocusState> {
         pausedRemaining: remaining,
       ),
     );
+    _onPauseOrEndSound?.call();
   }
 
   /// Resumes a paused focus block and persists accumulated paused_seconds.
@@ -423,6 +436,10 @@ class FocusCubit extends Cubit<FocusState> {
         );
       }
       _onLocalMutation?.call();
+      _onPauseOrEndSound?.call();
+      if (result.value != null && result.value!.actualMinutes >= 1) {
+        _onSessionEnded?.call(result.value!);
+      }
     } finally {
       _isEnding = false;
     }
@@ -482,9 +499,27 @@ class FocusCubit extends Cubit<FocusState> {
         );
       }
       _onLocalMutation?.call();
+      _onPauseOrEndSound?.call();
+      if (result.value != null && result.value!.actualMinutes >= 1) {
+        _onSessionEnded?.call(result.value!);
+      }
     } finally {
       _isEnding = false;
     }
+  }
+
+  /// Updates optional reflection fields on a finalized focus session.
+  Future<void> saveReflection(
+    String sessionId, {
+    String? quality,
+    String? note,
+  }) async {
+    await _repository.updateSessionReflection(
+      sessionId,
+      quality: quality,
+      note: note,
+    );
+    _onLocalMutation?.call();
   }
 
   Future<bool> _loadTodayCompletedMinutes() async {

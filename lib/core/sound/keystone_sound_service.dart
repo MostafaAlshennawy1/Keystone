@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'dart:typed_data';
 
 import '../database/local_database.dart';
@@ -17,6 +18,9 @@ class KeystoneSoundService {
 
   static const String packKey = 'sound.pack';
   static const String ambientKey = 'sound.ambient';
+  static const String ambientVolumeKey = 'sound.ambient_volume';
+  static const String cueVolumeKey = 'sound.cue_volume';
+  static const String autoStopOnPauseKey = 'sound.auto_stop_on_pause';
   static const String taskAlertsKey = 'sound.task_alerts';
 
   final LocalDatabase? _db;
@@ -29,11 +33,17 @@ class KeystoneSoundService {
 
   KeystoneSoundPack _pack = KeystoneSoundPack.glyphPulse;
   KeystoneAmbient _ambient = KeystoneAmbient.off;
+  double _ambientVolume = 0.25;
+  double _cueVolume = 1.0;
+  bool _autoStopOnPause = true;
   bool _taskAlertsEnabled = true;
   bool _initialized = false;
 
   KeystoneSoundPack get pack => _pack;
   KeystoneAmbient get ambient => _ambient;
+  double get ambientVolume => _ambientVolume;
+  double get cueVolume => _cueVolume;
+  bool get autoStopOnPause => _autoStopOnPause;
   bool get taskAlertsEnabled => _taskAlertsEnabled;
 
   /// Loads persisted preferences from `app_settings`.
@@ -45,11 +55,55 @@ class KeystoneSoundService {
     try {
       final packRaw = await db.getSetting(packKey);
       final ambientRaw = await db.getSetting(ambientKey);
+      final ambVolRaw = await db.getSetting(ambientVolumeKey);
+      final cueVolRaw = await db.getSetting(cueVolumeKey);
+      final autoStopRaw = await db.getSetting(autoStopOnPauseKey);
       final alertsRaw = await db.getSetting(taskAlertsKey);
       _pack = KeystoneSoundPack.fromName(packRaw);
       _ambient = KeystoneAmbient.fromName(ambientRaw);
+      _ambientVolume = (double.tryParse(ambVolRaw ?? '') ?? 0.25).clamp(0.0, 1.0);
+      _cueVolume = (double.tryParse(cueVolRaw ?? '') ?? 1.0).clamp(0.0, 1.0);
+      _autoStopOnPause = autoStopRaw != 'false';
       _taskAlertsEnabled = alertsRaw != 'false';
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('KeystoneSoundService.init failed: $e');
+    }
+  }
+
+  Future<void> setAmbientVolume(double volume) async {
+    _ambientVolume = volume.clamp(0.0, 1.0);
+    try {
+      await _db?.setSetting(ambientVolumeKey, _ambientVolume.toStringAsFixed(2));
+    } catch (e) {
+      debugPrint('KeystoneSoundService.setAmbientVolume failed: $e');
+    }
+    if (_ambient != KeystoneAmbient.off) {
+      final bytes = _ambientCache.putIfAbsent(
+        _ambient,
+        () => synthesizeAmbientLoop(_ambient),
+      );
+      if (bytes.isNotEmpty) {
+        await _backend.startAmbientLoop(bytes, volume: _ambientVolume);
+      }
+    }
+  }
+
+  Future<void> setCueVolume(double volume) async {
+    _cueVolume = volume.clamp(0.0, 1.0);
+    try {
+      await _db?.setSetting(cueVolumeKey, _cueVolume.toStringAsFixed(2));
+    } catch (e) {
+      debugPrint('KeystoneSoundService.setCueVolume failed: $e');
+    }
+  }
+
+  Future<void> setAutoStopOnPause(bool enabled) async {
+    _autoStopOnPause = enabled;
+    try {
+      await _db?.setSetting(autoStopOnPauseKey, enabled ? 'true' : 'false');
+    } catch (e) {
+      debugPrint('KeystoneSoundService.setAutoStopOnPause failed: $e');
+    }
   }
 
   /// Updates the active sound pack and persists it.
@@ -57,7 +111,9 @@ class KeystoneSoundService {
     _pack = next;
     try {
       await _db?.setSetting(packKey, next.name);
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('KeystoneSoundService.setPack failed: $e');
+    }
   }
 
   /// Enables or disables reminder chimes for due tasks and persists the setting.
@@ -65,7 +121,9 @@ class KeystoneSoundService {
     _taskAlertsEnabled = enabled;
     try {
       await _db?.setSetting(taskAlertsKey, enabled ? 'true' : 'false');
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('KeystoneSoundService.setTaskAlertsEnabled failed: $e');
+    }
   }
 
   /// Plays [cue] using the currently selected [KeystoneSoundPack].
@@ -77,7 +135,7 @@ class KeystoneSoundService {
       () => synthesizeCue(_pack, cue),
     );
     if (bytes.isEmpty) return;
-    await _backend.playWav(bytes);
+    await _backend.playWav(bytes, volume: _cueVolume);
   }
 
   /// Sets and persists the ambient soundscape, starting or stopping the loop.
@@ -85,7 +143,9 @@ class KeystoneSoundService {
     _ambient = next;
     try {
       await _db?.setSetting(ambientKey, next.name);
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('KeystoneSoundService.setAmbient failed: $e');
+    }
     if (next == KeystoneAmbient.off) {
       _backend.stopAmbient();
       return;
@@ -98,7 +158,7 @@ class KeystoneSoundService {
       _backend.stopAmbient();
       return;
     }
-    await _backend.startAmbientLoop(bytes);
+    await _backend.startAmbientLoop(bytes, volume: _ambientVolume);
   }
 
   /// Stops any active ambient soundscape loop without changing the saved mode.

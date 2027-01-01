@@ -69,6 +69,7 @@ class _TaskFormBottomSheetState extends State<TaskFormBottomSheet> {
   DateTime? _dueDate;
   bool _hasTime = false;
   int? _reminderMinutes;
+  int? _estimatedMinutes;
   late List<SubTask> _subtasks;
   List<String> _availableTags = [];
   Set<String> _selectedTags = {};
@@ -113,6 +114,7 @@ class _TaskFormBottomSheetState extends State<TaskFormBottomSheet> {
     _dueDate = initial?.dueDate?.toLocal();
     _hasTime = hasExplicitTime(_dueDate);
     _reminderMinutes = initial?.reminderMinutes;
+    _estimatedMinutes = initial?.estimatedMinutes;
     _subtasks = List<SubTask>.from(initial?.subtasks ?? const []);
     _loadTags();
   }
@@ -122,7 +124,8 @@ class _TaskFormBottomSheetState extends State<TaskFormBottomSheet> {
     for (var i = 0; i < a.length; i++) {
       if (a[i].id != b[i].id ||
           a[i].title != b[i].title ||
-          a[i].isCompleted != b[i].isCompleted) {
+          a[i].isCompleted != b[i].isCompleted ||
+          a[i].note != b[i].note) {
         return false;
       }
     }
@@ -480,6 +483,7 @@ class _TaskFormBottomSheetState extends State<TaskFormBottomSheet> {
           recurrence: _recurrence,
           subtasks: _subtasks,
           reminderMinutes: effectiveReminder,
+          estimatedMinutes: _estimatedMinutes,
         );
       } else {
         success = await cubit.updateTask(
@@ -495,6 +499,8 @@ class _TaskFormBottomSheetState extends State<TaskFormBottomSheet> {
             subtasks: _subtasks,
             reminderMinutes: effectiveReminder,
             clearReminderMinutes: effectiveReminder == null,
+            estimatedMinutes: _estimatedMinutes,
+            clearEstimatedMinutes: _estimatedMinutes == null,
           ),
         );
       }
@@ -938,6 +944,29 @@ class _TaskFormBottomSheetState extends State<TaskFormBottomSheet> {
                           onTap: () => setState(() => _recurrence = r),
                         );
                       }).toList(),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Estimated focus time',
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        for (final mins in const [15, 25, 50, 90])
+                          _QuickDatePill(
+                            label: '${mins}m',
+                            isSelected: _estimatedMinutes == mins,
+                            onTap: () => setState(
+                              () => _estimatedMinutes =
+                                  _estimatedMinutes == mins ? null : mins,
+                            ),
+                          ),
+                      ],
                     ),
                     const SizedBox(height: 16),
                     Text(

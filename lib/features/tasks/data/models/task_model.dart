@@ -18,6 +18,7 @@ class TaskModel extends TaskEntity {
     super.recurrence = TaskRecurrence.none,
     super.subtasks = const [],
     super.reminderMinutes,
+    super.estimatedMinutes,
     super.completedAt,
   });
 
@@ -36,6 +37,7 @@ class TaskModel extends TaskEntity {
       recurrence: entity.recurrence,
       subtasks: entity.subtasks,
       reminderMinutes: entity.reminderMinutes,
+      estimatedMinutes: entity.estimatedMinutes,
       completedAt: entity.completedAt,
     );
   }
@@ -56,6 +58,7 @@ class TaskModel extends TaskEntity {
           TaskRecurrence.fromInt(_parseInt(map['recurrence'], fallback: 0)),
       subtasks: _parseSubtasks(map['subtasks_json'] ?? map['subtasks']),
       reminderMinutes: _parseNullableInt(map['reminder_minutes']),
+      estimatedMinutes: _parseNullableInt(map['estimated_minutes']),
       completedAt: _parseDate(map['completed_at']),
     );
   }
@@ -78,6 +81,8 @@ class TaskModel extends TaskEntity {
       subtasks: _parseSubtasks(json['subtasks'] ?? json['subtasks_json']),
       reminderMinutes:
           _parseNullableInt(json['reminder_minutes'] ?? json['reminderMinutes']),
+      estimatedMinutes:
+          _parseNullableInt(json['estimated_minutes'] ?? json['estimatedMinutes']),
       completedAt: _parseDate(json['completed_at'] ?? json['completedAt']),
     );
   }
@@ -97,6 +102,7 @@ class TaskModel extends TaskEntity {
       recurrence: recurrence,
       subtasks: subtasks,
       reminderMinutes: reminderMinutes,
+      estimatedMinutes: estimatedMinutes,
       completedAt: completedAt,
     );
   }
@@ -126,6 +132,7 @@ class TaskModel extends TaskEntity {
       'recurrence': recurrence.value,
       'subtasks_json': jsonEncode(subtasks.map((s) => s.toJson()).toList()),
       'reminder_minutes': reminderMinutes,
+      'estimated_minutes': estimatedMinutes,
       'completed_at': completedAt == null ? null : normalizeUtcIso(completedAt!),
     };
   }
@@ -136,15 +143,16 @@ class TaskModel extends TaskEntity {
       'title': title,
       'description': description,
       'priority': priority.value,
-      'due_date': dueDate?.toUtc().toIso8601String(),
+      'due_date': dueDate == null ? null : normalizeUtcIso(dueDate!),
       'is_completed': isCompleted,
       'is_deleted': isDeleted,
-      'updated_at': updatedAt.toUtc().toIso8601String(),
+      'updated_at': normalizeUtcIso(updatedAt),
       'category': category.value,
       'recurrence': recurrence.value,
       'subtasks': subtasks.map((s) => s.toJson()).toList(),
       'reminder_minutes': reminderMinutes,
-      'completed_at': completedAt?.toUtc().toIso8601String(),
+      'estimated_minutes': estimatedMinutes,
+      'completed_at': completedAt == null ? null : normalizeUtcIso(completedAt!),
     };
     if (userId != null && userId.isNotEmpty) {
       map['user_id'] = userId;
@@ -170,6 +178,8 @@ class TaskModel extends TaskEntity {
     List<SubTask>? subtasks,
     int? reminderMinutes,
     bool clearReminderMinutes = false,
+    int? estimatedMinutes,
+    bool clearEstimatedMinutes = false,
     DateTime? completedAt,
     bool clearCompletedAt = false,
   }) {
@@ -190,6 +200,9 @@ class TaskModel extends TaskEntity {
       reminderMinutes: clearReminderMinutes
           ? null
           : (reminderMinutes ?? this.reminderMinutes),
+      estimatedMinutes: clearEstimatedMinutes
+          ? null
+          : (estimatedMinutes ?? this.estimatedMinutes),
       completedAt:
           clearCompletedAt ? null : (completedAt ?? this.completedAt),
     );

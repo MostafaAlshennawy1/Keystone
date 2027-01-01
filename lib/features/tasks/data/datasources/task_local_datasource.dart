@@ -289,8 +289,8 @@ class TaskLocalDataSourceImpl implements TaskLocalDataSource {
               '''INSERT INTO ${LocalDatabase.tasksTable} (
                 id, title, description, priority, due_date, is_completed,
                 is_synced, is_deleted, updated_at, category, recurrence,
-                subtasks_json, reminder_minutes, completed_at
-              ) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)
+                subtasks_json, reminder_minutes, estimated_minutes, completed_at
+              ) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?)
               ON CONFLICT(id) DO UPDATE SET
                 title = excluded.title,
                 description = excluded.description,
@@ -308,6 +308,7 @@ class TaskLocalDataSourceImpl implements TaskLocalDataSource {
                 recurrence = excluded.recurrence,
                 subtasks_json = excluded.subtasks_json,
                 reminder_minutes = excluded.reminder_minutes,
+                estimated_minutes = excluded.estimated_minutes,
                 completed_at = excluded.completed_at
               WHERE (excluded.is_deleted = 1 AND ${LocalDatabase.tasksTable}.is_deleted = 0 AND excluded.updated_at >= ${LocalDatabase.tasksTable}.updated_at)
                  OR (
@@ -330,6 +331,7 @@ class TaskLocalDataSourceImpl implements TaskLocalDataSource {
                 remote.recurrence.value,
                 jsonEncode(remote.subtasks.map((s) => s.toJson()).toList()),
                 remote.reminderMinutes,
+                remote.estimatedMinutes,
                 remote.completedAt == null
                     ? null
                     : TaskModel.normalizeUtcIso(remote.completedAt!),
