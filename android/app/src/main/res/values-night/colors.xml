@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Keystone Dark Obsidian Palette -->
+    <color name="ks_widget_bg">#0D0D0E</color>
+    <color name="ks_widget_surface">#141416</color>
+    <color name="ks_widget_chip">#1E1E22</color>
+    <color name="ks_widget_border">#26262A</color>
+    <color name="ks_widget_text">#F2EFE9</color>
+    <color name="ks_widget_muted">#8E8C88</color>
+    <color name="ks_widget_accent">#F2EFE9</color>
+    <color name="ks_widget_on_accent">#0D0D0E</color>
+    <color name="ks_widget_ok">#6EE7B7</color>
+    <color name="ks_widget_high">#FBBF24</color>
+    <color name="ks_widget_med">#C9C5BD</color>
+    <color name="ks_widget_low">#6E6C67</color>
+    <color name="ks_widget_overdue">#F87171</color>
+</resources>

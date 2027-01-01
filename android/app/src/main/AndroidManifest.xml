@@ -57,17 +57,128 @@
         <meta-data
             android:name="io.flutter.embedding.android.EnableImpeller"
             android:value="false" />
-        <!-- Home-screen widget showing open tasks -->
+        <!-- Home-screen widgets (7 shapes) + interactive action receiver -->
+        <receiver
+            android:name=".KeystoneWidgetActionReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.mostafaalshennawy.keystone.WIDGET_COMPLETE_TASK" />
+                <action android:name="com.mostafaalshennawy.keystone.WIDGET_TOGGLE_PLAN_SLOT" />
+            </intent-filter>
+        </receiver>
         <receiver
             android:name=".KeystoneWidgetProvider"
             android:exported="true"
-            android:label="Keystone tasks">
+            android:label="Keystone Tasks">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/keystone_widget_info" />
+        </receiver>
+        <receiver
+            android:name=".KeystoneBigThreeWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_big_three_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/keystone_big_three_info" />
+        </receiver>
+        <receiver
+            android:name=".KeystonePulseWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_pulse_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/keystone_pulse_info" />
+        </receiver>
+        <receiver
+            android:name=".KeystoneScoreWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_score_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/keystone_score_info" />
+        </receiver>
+        <receiver
+            android:name=".KeystoneFocusWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_focus_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/keystone_focus_info" />
+        </receiver>
+        <receiver
+            android:name=".KeystoneStreakStripWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_streak_strip_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/keystone_streak_strip_info" />
+        </receiver>
+        <receiver
+            android:name=".KeystoneQuickDockWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_quick_dock_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/keystone_quick_dock_info" />
+        </receiver>
+        <receiver
+            android:name=".KeystoneTodayDashboardWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_dashboard_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/keystone_today_dashboard_info" />
         </receiver>
         <receiver
             android:exported="false"

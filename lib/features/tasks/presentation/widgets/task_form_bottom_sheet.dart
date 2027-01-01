@@ -841,6 +841,10 @@ class _TaskFormBottomSheetState extends State<TaskFormBottomSheet> {
                           const SizedBox(width: 8),
                           IconButton(
                             tooltip: 'Clear due date',
+                            constraints: const BoxConstraints(
+                              minWidth: 48,
+                              minHeight: 48,
+                            ),
                             onPressed: () {
                               setState(() {
                                 _dueDate = null;
@@ -880,6 +884,10 @@ class _TaskFormBottomSheetState extends State<TaskFormBottomSheet> {
                           const SizedBox(width: 8),
                           IconButton(
                             tooltip: 'Clear time',
+                            constraints: const BoxConstraints(
+                              minWidth: 48,
+                              minHeight: 48,
+                            ),
                             onPressed: _clearDueTime,
                             icon: const Icon(Icons.clear),
                           ),

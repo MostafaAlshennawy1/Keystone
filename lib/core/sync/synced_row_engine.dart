@@ -105,12 +105,19 @@ class SyncedRowEngine {
 
   final LocalDatabase _db;
 
-  /// Normalizes valid ISO-8601 timestamps to canonical UTC `Z` form so string
-  /// comparisons and PostgREST keyset cursors avoid `+00:00` vs `Z` ordering bugs.
+  /// Normalizes valid ISO-8601 timestamps to fixed-width 6-digit microsecond
+  /// UTC `Z` form so SQLite ASCII comparisons and PostgREST keyset cursors match
+  /// identically across Web (ms precision) and Android/Postgres (us precision).
   static String normalizeIsoUtc(String raw) {
     final parsed = DateTime.tryParse(raw);
     if (parsed == null) return raw;
-    return parsed.toUtc().toIso8601String();
+    final utc = parsed.toUtc();
+    String two(int n) => n.toString().padLeft(2, '0');
+    String six(int n) => n.toString().padLeft(6, '0');
+    final micros = utc.microsecond + utc.millisecond * 1000;
+    return '${utc.year.toString().padLeft(4, '0')}-${two(utc.month)}-${two(utc.day)}'
+        'T${two(utc.hour)}:${two(utc.minute)}:${two(utc.second)}'
+        '.${six(micros)}Z';
   }
 
   /// Upserts [row] into [table] if no existing row is present or if [row]'s

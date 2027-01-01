@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, ValueNotifier;
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
@@ -36,6 +36,14 @@ class LocalDatabase {
   String? _activeUserKey;
   Database? _database;
   Future<Database>? _openFuture;
+  int _dbEpoch = 0;
+
+  /// Emits when opening a database written by a newer schema version so the
+  /// root app can present a single recoverable upgrade/reset screen.
+  final ValueNotifier<DatabaseSchemaDowngradeException?>
+  schemaDowngradeNotifier = ValueNotifier<DatabaseSchemaDowngradeException?>(
+    null,
+  );
 
   String get _resolvedDatabaseName {
     final key = _activeUserKey;
@@ -58,8 +66,10 @@ class LocalDatabase {
     final normalized = (trimmed == null || trimmed.isEmpty) ? null : trimmed;
     if (normalized == _activeUserKey) return;
 
+    _dbEpoch++;
     await close();
     _activeUserKey = normalized;
+    schemaDowngradeNotifier.value = null;
   }
 
   static String _stableTag(String value) {
@@ -76,10 +86,24 @@ class LocalDatabase {
     if (_database != null && _database!.isOpen) {
       return _database!;
     }
+    final openEpoch = _dbEpoch;
     _openFuture ??= _openDatabase()
-        .then((db) {
+        .then((db) async {
+          if (openEpoch != _dbEpoch) {
+            await db.close();
+            // Re-open with the latest account/database key without recursing
+            // directly into the `database` getter.
+            return _openDatabase();
+          }
           _database = db;
+          schemaDowngradeNotifier.value = null;
           return db;
+        })
+        .catchError((Object error) {
+          if (error is DatabaseSchemaDowngradeException) {
+            schemaDowngradeNotifier.value = error;
+          }
+          throw error;
         })
         .whenComplete(() {
           _openFuture = null;
@@ -475,6 +499,35 @@ class LocalDatabase {
     final dbPath = p.join(dbDir, dbName);
     await factory.deleteDatabase(dbPath);
     await deleteDatabaseSidecars(dbPath);
+    schemaDowngradeNotifier.value = null;
+  }
+
+  /// Moves the current database (and its `-wal`/`-shm` sidecars on native
+  /// platforms) into a timestamped backup folder without deleting it, then
+  /// opens a brand-new empty database so data can be pulled from the server.
+  Future<String?> backupAndResetCurrentDatabase() async {
+    if (_databasePathOverride != null) {
+      await clearCurrentUserData();
+      return null;
+    }
+
+    _dbEpoch++;
+    final dbName = _resolvedDatabaseName;
+    await close();
+    final factory = _databaseFactoryOverride ?? resolveDefaultDatabaseFactory();
+    final dbDir = await factory.getDatabasesPath();
+    final dbPath = p.join(dbDir, dbName);
+
+    String? backupDir;
+    if (kIsWeb) {
+      await factory.deleteDatabase(dbPath);
+    } else {
+      backupDir = await backupAndMoveDatabaseFiles(dbPath);
+      await deleteDatabaseSidecars(dbPath);
+    }
+    schemaDowngradeNotifier.value = null;
+    await database;
+    return backupDir;
   }
 
   /// Closes the underlying SQLite database (primarily used in tests/teardown).

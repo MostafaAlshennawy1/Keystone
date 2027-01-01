@@ -19,6 +19,7 @@ class UnlocksPage extends StatelessWidget {
     this.permanentlyOwnedIds = const <String>{},
     this.rentalExpiries = const <String, DateTime>{},
     this.catalogue = UnlockEvaluator.catalogue,
+    this.isWaitingForFullSync = false,
     this.onRent,
     this.onOwn,
   });
@@ -35,6 +36,7 @@ class UnlocksPage extends StatelessWidget {
   final Set<String> permanentlyOwnedIds;
   final Map<String, DateTime> rentalExpiries;
   final List<UnlockItem> catalogue;
+  final bool isWaitingForFullSync;
   final ValueChanged<UnlockItem>? onRent;
   final ValueChanged<UnlockItem>? onOwn;
 
@@ -111,6 +113,36 @@ class UnlocksPage extends StatelessWidget {
             hasBadgeFrame: activeUnlockIds.contains('badge.frame'),
             hasWidgetAccent: activeUnlockIds.contains('widget.accent'),
           ),
+          if (isWaitingForFullSync) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: cs.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: hairlineColor),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.sync_problem_rounded,
+                    size: 16,
+                    color: cs.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Waiting for a full sync — showing your last saved score.',
+                      style: TextStyle(
+                        color: cs.onSurfaceVariant,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 24),
           const _SectionHeader(title: 'TIER UNLOCKS'),
           const SizedBox(height: 8),
@@ -512,6 +544,7 @@ class UnlocksConnectedPage extends StatelessWidget {
           activeUnlockIds: loaded.activeUnlockIds,
           permanentlyOwnedIds: loaded.permanentlyOwnedIds,
           rentalExpiries: loaded.rentalExpiries,
+          isWaitingForFullSync: cubit.isWaitingForFullSync,
           onRent: cubit.rentItem,
           onOwn: cubit.ownItem,
         );
@@ -685,7 +718,10 @@ class _ShopRentalRow extends StatelessWidget {
             const SizedBox(width: 12),
             if (isOwned)
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
                 decoration: BoxDecoration(
                   color: cs.surfaceContainerHighest,
                   borderRadius: BorderRadius.circular(999),
@@ -701,8 +737,10 @@ class _ShopRentalRow extends StatelessWidget {
                 ),
               )
             else
-              Row(
-                mainAxisSize: MainAxisSize.min,
+              Wrap(
+                spacing: 10,
+                runSpacing: 8,
+                alignment: WrapAlignment.end,
                 children: [
                   FilledButton(
                     onPressed: (!isRented && canAffordRent && onRent != null)
@@ -743,7 +781,7 @@ class _ShopRentalRow extends StatelessWidget {
                         horizontal: 12,
                         vertical: 10,
                       ),
-                      minimumSize: const Size(56, 44),
+                      minimumSize: const Size(56, 48),
                       tapTargetSize: MaterialTapTargetSize.padded,
                       shape: StadiumBorder(
                         side: BorderSide(color: hairlineColor),
@@ -755,7 +793,6 @@ class _ShopRentalRow extends StatelessWidget {
                     ),
                     child: const Text('Rent'),
                   ),
-                  const SizedBox(width: 16),
                   FilledButton(
                     onPressed: (canAffordOwn && onOwn != null)
                         ? () async {
@@ -795,7 +832,7 @@ class _ShopRentalRow extends StatelessWidget {
                         horizontal: 12,
                         vertical: 10,
                       ),
-                      minimumSize: const Size(56, 44),
+                      minimumSize: const Size(56, 48),
                       tapTargetSize: MaterialTapTargetSize.padded,
                       shape: const StadiumBorder(),
                       textStyle: const TextStyle(

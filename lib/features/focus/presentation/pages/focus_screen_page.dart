@@ -61,7 +61,8 @@ class FocusScreenPage extends StatefulWidget {
   State<FocusScreenPage> createState() => _FocusScreenPageState();
 }
 
-class _FocusScreenPageState extends State<FocusScreenPage> {
+class _FocusScreenPageState extends State<FocusScreenPage>
+    with WidgetsBindingObserver {
   late String _activeThemeId;
   bool _showThemePills = false;
   bool _dimModeEnabled = false;
@@ -92,6 +93,7 @@ class _FocusScreenPageState extends State<FocusScreenPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     final initialSpec = _registry.byId(widget.initialThemeId);
     _activeThemeId = _isThemeUnlocked(initialSpec)
         ? initialSpec.id
@@ -147,7 +149,17 @@ class _FocusScreenPageState extends State<FocusScreenPage> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.detached) {
+      unawaited(context.read<FocusCubit>().checkpointNow());
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _themeScrollController.dispose();
     if (!kIsWeb) {
       try {
@@ -467,12 +479,15 @@ class _TopContextBar extends StatelessWidget {
             key: const Key('focus_close_button'),
             onTap: onClose,
             borderRadius: BorderRadius.circular(999),
-            child: Padding(
-              padding: const EdgeInsets.all(6),
-              child: Icon(
-                Icons.close_rounded,
-                size: 18,
-                color: theme.mutedColor.withValues(alpha: 0.85),
+            child: SizedBox(
+              width: 48,
+              height: 48,
+              child: Center(
+                child: Icon(
+                  Icons.close_rounded,
+                  size: 18,
+                  color: theme.mutedColor.withValues(alpha: 0.85),
+                ),
               ),
             ),
           ),
@@ -511,34 +526,41 @@ class _AmbientPill extends StatelessWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-          decoration: BoxDecoration(
-            color: isActive
-                ? theme.accentColor.withValues(alpha: 0.16)
-                : Colors.transparent,
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: borderColor, width: 1),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                isActive ? Icons.graphic_eq_rounded : Icons.volume_off_rounded,
-                size: 10,
-                color: textColor,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          child: Center(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: isActive
+                    ? theme.accentColor.withValues(alpha: 0.16)
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: borderColor, width: 1),
               ),
-              const SizedBox(width: 3),
-              Text(
-                displayText,
-                style: TextStyle(
-                  color: textColor,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 0.8,
-                ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    isActive
+                        ? Icons.graphic_eq_rounded
+                        : Icons.volume_off_rounded,
+                    size: 10,
+                    color: textColor,
+                  ),
+                  const SizedBox(width: 3),
+                  Text(
+                    displayText,
+                    style: TextStyle(
+                      color: textColor,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.8,
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -575,32 +597,37 @@ class _ModeToggleChip extends StatelessWidget {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-          color: active
-              ? theme.accentColor.withValues(alpha: 0.16)
-              : Colors.transparent,
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: borderColor, width: 1),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (!isUnlocked) ...[
-              Icon(Icons.lock_outline_rounded, size: 10, color: textColor),
-              const SizedBox(width: 3),
-            ],
-            Text(
-              label,
-              style: TextStyle(
-                color: textColor,
-                fontSize: 10,
-                fontWeight: FontWeight.w600,
-                letterSpacing: 0.8,
-              ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+        child: Center(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: active
+                  ? theme.accentColor.withValues(alpha: 0.16)
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: borderColor, width: 1),
             ),
-          ],
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (!isUnlocked) ...[
+                  Icon(Icons.lock_outline_rounded, size: 10, color: textColor),
+                  const SizedBox(width: 3),
+                ],
+                Text(
+                  label,
+                  style: TextStyle(
+                    color: textColor,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0.8,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );

@@ -306,6 +306,12 @@ class _InMemoryFocusRepository implements FocusRepository {
   final List<FocusSession> _sessions = [];
 
   @override
+  Future<void> checkpointRunningSession(
+    String id, {
+    required int actualMinutes,
+  }) async {}
+
+  @override
   Future<({Failure? failure, FocusSession? value})> startSession({
     String? taskId,
     int plannedMinutes = 50,

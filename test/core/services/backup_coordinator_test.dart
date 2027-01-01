@@ -375,5 +375,73 @@ void main() {
       expect(result.dailyStats, 1);
       expect(calls, ['daily_stats:day:computed_at:1']);
     });
+
+    test('export excludes running focus sessions and restore skips them & filters unknown columns', () async {
+      final db = await localDb.database;
+      await seedAllTables(db);
+      await db.insert(LocalDatabase.focusSessionsTable, {
+        'id': 'fs-running',
+        'started_at': '2026-12-24T10:00:00.000Z',
+        'status': 'running',
+        'is_synced': 0,
+        'is_deleted': 0,
+        'updated_at': '2026-12-24T10:00:00.000Z',
+      });
+      await db.insert(LocalDatabase.settingsTable, {
+        'key': 'last_sync_at',
+        'value': '2026-12-24T09:00:00.000Z',
+      });
+      await db.insert(LocalDatabase.settingsTable, {
+        'key': 'sync.cursor.tasks',
+        'value': '2026-12-24T09:00:00.000Z',
+      });
+
+      final exported = await coordinator.exportAllToJson();
+      final map = jsonDecode(exported) as Map<String, dynamic>;
+      final exportedSessions = map['focus_sessions'] as List;
+      expect(exportedSessions.any((s) => s['id'] == 'fs-running'), isFalse);
+
+      // Inject an unknown column and a running session into a backup payload.
+      final backupJson = jsonEncode({
+        'kind': 'keystone-backup',
+        'version': 3,
+        'tasks': [],
+        'focus_sessions': [
+          {
+            'id': 'fs-imp-running',
+            'started_at': '2026-12-24T11:00:00.000Z',
+            'status': 'running',
+            'updated_at': '2026-12-24T11:00:00.000Z',
+          },
+          {
+            'id': 'fs-imp-done',
+            'started_at': '2026-12-24T12:00:00.000Z',
+            'ended_at': '2026-12-24T12:25:00.000Z',
+            'status': 'completed',
+            'actual_minutes': 25,
+            'future_unknown_col': 'ignored',
+            'updated_at': '2026-12-24T12:25:00.000Z',
+          },
+        ],
+      });
+
+      final mergeResult = await coordinator.restoreFromJson(
+        backupJson,
+        mode: ImportMode.merge,
+      );
+      expect(mergeResult.focusSessions, 1);
+
+      final replaceResult = await coordinator.restoreFromJson(
+        backupJson,
+        mode: ImportMode.replace,
+      );
+      expect(replaceResult.focusSessions, 1);
+
+      final remainingCursors = await db.query(
+        LocalDatabase.settingsTable,
+        where: "key = 'last_sync_at' OR key LIKE 'sync.cursor.%'",
+      );
+      expect(remainingCursors, isEmpty);
+    });
   });
 }

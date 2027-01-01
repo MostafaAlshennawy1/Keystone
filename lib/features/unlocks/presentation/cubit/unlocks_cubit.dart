@@ -154,6 +154,9 @@ class UnlocksCubit extends Cubit<UnlocksState> {
     }
   }
 
+  /// True when the latest score rebuild was skipped due to an incomplete pull.
+  bool get isWaitingForFullSync => _statsCalculator.isWaitingForFullSync;
+
   /// Clears any transient [UnlocksLoaded.feedbackMessage].
   void clearFeedback() {
     final current = state;

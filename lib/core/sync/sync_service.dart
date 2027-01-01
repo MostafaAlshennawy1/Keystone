@@ -72,9 +72,32 @@ class SyncService {
   bool _isStopped = false;
   Future<SyncResult>? _activeSyncFuture;
 
-  /// Versions (`id|updatedAt`) that permanently failed (400/422) this session.
-  /// A user edit produces a new version key and retries automatically.
+  /// Versions (`id|updatedAt`) that permanently failed (400/403/404/422) this
+  /// session. A user edit produces a new version key and retries automatically.
   final Set<String> _permanentlyFailedVersions = {};
+
+  /// Exponential-backoff retry state for conflict (409) versions.
+  final Map<String, int> _conflictRetryAttempts = {};
+  final Map<String, DateTime> _conflictNextRetryAt = {};
+  static const int _maxConflictRetries = 3;
+
+  bool _lastPullIncomplete = false;
+
+  /// True when the latest pull cycle failed or aborted early (e.g. 401/network).
+  bool get lastPullIncomplete => _lastPullIncomplete;
+
+  /// Task version keys that exhausted automatic conflict retries and need a
+  /// manual retry trigger from the UI.
+  Set<String> get stuckVersionKeys => Set.unmodifiable({
+    for (final entry in _conflictRetryAttempts.entries)
+      if (entry.value >= _maxConflictRetries) entry.key,
+  });
+
+  /// Clears conflict retry counters/backoff so stuck tasks retry on next sync.
+  void resetConflictRetries() {
+    _conflictRetryAttempts.clear();
+    _conflictNextRetryAt.clear();
+  }
 
   /// How long mutation-triggered syncs coalesce before running, so a burst
   /// of edits (typing, bulk import) produces one sync cycle, not many.
@@ -161,6 +184,9 @@ class SyncService {
     _isStopped = true;
     _sessionEpoch++;
     _permanentlyFailedVersions.clear();
+    _conflictRetryAttempts.clear();
+    _conflictNextRetryAt.clear();
+    _lastPullIncomplete = false;
     _scheduleTimer?.cancel();
     _scheduleTimer = null;
     await _connectivitySubscription?.cancel();
@@ -229,12 +255,18 @@ class SyncService {
             () async {
               final versionKey = _versionKey(task);
               if (_permanentlyFailedVersions.contains(versionKey)) return;
+              final nextRetry = _conflictNextRetryAt[versionKey];
+              if (nextRetry != null && DateTime.now().isBefore(nextRetry)) {
+                return;
+              }
               try {
                 // Both live rows and tombstones (is_deleted = true) upsert so
                 // deletions propagate to all devices and never vanish silently.
                 await _remoteDataSource.upsertTask(task);
                 chunkSynced[task.id] = task.updatedAt;
                 syncedTaskVersions[task.id] = task.updatedAt;
+                _conflictRetryAttempts.remove(versionKey);
+                _conflictNextRetryAt.remove(versionKey);
               } on UnauthorizedException catch (e) {
                 authAborted = true;
                 failedCount++;
@@ -245,13 +277,30 @@ class SyncService {
                   authAborted = true;
                   failedCount++;
                   firstPushError ??= _formatError(e);
+                } else if (code == 409) {
+                  // Conflict: retry with exponential backoff up to max attempts
+                  // instead of parking forever; pull phase will reconcile newer
+                  // remote state over unsynced non-deleted rows.
+                  final attempts = (_conflictRetryAttempts[versionKey] ?? 0) + 1;
+                  _conflictRetryAttempts[versionKey] = attempts;
+                  if (attempts < _maxConflictRetries) {
+                    final delaySec = 30 * (1 << (attempts - 1));
+                    _conflictNextRetryAt[versionKey] = DateTime.now().add(
+                      Duration(seconds: delaySec),
+                    );
+                  } else {
+                    _conflictNextRetryAt[versionKey] = DateTime.now().add(
+                      const Duration(hours: 24),
+                    );
+                  }
+                  failedCount++;
+                  firstPushError ??= _formatError(e);
                 } else if (code == 400 ||
                     code == 403 ||
                     code == 404 ||
-                    code == 409 ||
                     code == 422) {
-                  // Item 23: park non-retryable client/auth/conflict errors so
-                  // the sync banner does not loop forever.
+                  // Park non-retryable client/auth errors so the sync banner
+                  // does not loop forever.
                   _permanentlyFailedVersions.add(versionKey);
                   failedCount++;
                   firstPushError ??= _formatError(e);
@@ -266,6 +315,7 @@ class SyncService {
               }
             }(),
         ]);
+        if (_isStale(epoch)) return const SyncResult(skipped: true);
         // Item 50: mark each batch synced immediately so an interruption never
         // repeats work already accepted by the server.
         if (chunkSynced.isNotEmpty) {
@@ -277,6 +327,7 @@ class SyncService {
       pushedCount = syncedTaskVersions.length;
 
       if (authAborted) {
+        _lastPullIncomplete = true;
         _lastErrorMessage = firstPushError ?? 'Authentication expired.';
         _emitStatus(SyncStatus.error);
         _emitSyncCompleted(
@@ -314,6 +365,7 @@ class SyncService {
         await _localDataSource.setLastSyncAt(newest);
       }
       if (_isStale(epoch)) return const SyncResult(skipped: true);
+      _lastPullIncomplete = false;
 
       if (failedCount > 0) {
         _lastErrorMessage = firstPushError ?? 'Some changes failed to sync.';
@@ -342,6 +394,7 @@ class SyncService {
       );
     } catch (e) {
       if (!_isStale(epoch)) {
+        _lastPullIncomplete = true;
         _lastErrorMessage = _formatError(e);
         _emitStatus(SyncStatus.error);
       }

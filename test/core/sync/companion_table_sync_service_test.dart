@@ -169,7 +169,7 @@ void main() {
         // Verify composite pull cursor saved
         expect(
           await localDb.getSetting('sync.cursor.pull.focus_sessions'),
-          '2026-04-02T09:25:00.000Z|fs-remote-1',
+          '2026-04-02T09:25:00.000000Z|fs-remote-1',
         );
 
         // Second sync sends composite keyset OR filter and tie-breaking order on GET
@@ -180,7 +180,7 @@ void main() {
         expect(secondGet.queryParameters['order'], 'updated_at.asc,id.asc');
         expect(
           secondGet.queryParameters['or'],
-          '(updated_at.gt.2026-04-02T09:25:00.000Z,and(updated_at.eq.2026-04-02T09:25:00.000Z,id.gt.fs-remote-1))',
+          '(updated_at.gt.2026-04-02T09:25:00.000000Z,and(updated_at.eq.2026-04-02T09:25:00.000000Z,id.gt.fs-remote-1))',
         );
       },
     );
@@ -226,7 +226,7 @@ void main() {
       expect(pushedDays, ['2026-04-01']);
       expect(
         await localDb.getSetting('sync.cursor.push.daily_stats'),
-        '2026-04-01T20:00:00.000Z',
+        '2026-04-01T20:00:00.000000Z',
       );
 
       // Second push uses inclusive >= cursor so boundary row is safely re-upserted
@@ -251,7 +251,7 @@ void main() {
       expect(pushedDays, ['2026-04-01', '2026-04-02']);
       expect(
         await localDb.getSetting('sync.cursor.push.daily_stats'),
-        '2026-04-02T20:00:00.000Z',
+        '2026-04-02T20:00:00.000000Z',
       );
     });
 
@@ -444,7 +444,7 @@ void main() {
       'pulls all 3 same-millisecond daily_plan slots and advances composite cursor',
       () async {
         const userId = 'user-plan';
-        const sameTs = '2026-04-05T08:00:00.123Z';
+        const sameTs = '2026-04-05T08:00:00.123000Z';
         final adapter = _StubAdapter((options) async {
           if (options.method == 'GET' &&
               options.path == '/rest/v1/daily_plan') {
@@ -508,7 +508,7 @@ void main() {
       'legacy timestamp-only pull cursor falls back to gte. and catches siblings',
       () async {
         const userId = 'user-legacy';
-        const legacyTs = '2026-04-05T08:00:00.123Z';
+        const legacyTs = '2026-04-05T08:00:00.123000Z';
         await localDb.setSetting('sync.cursor.pull.daily_plan', legacyTs);
 
         final adapter = _StubAdapter((options) async {
@@ -654,7 +654,7 @@ void main() {
       'normalizes Postgres +00:00 timestamps to canonical UTC Z on pull and upsert',
       () async {
         const pgTimestamp = '2026-04-05T10:15:30.500+00:00';
-        const canonicalUtc = '2026-04-05T10:15:30.500Z';
+        const canonicalUtc = '2026-04-05T10:15:30.500000Z';
         expect(SyncedRowEngine.normalizeIsoUtc(pgTimestamp), canonicalUtc);
 
         final adapter = _StubAdapter((options) async {

@@ -243,6 +243,14 @@ Future<void> initDependencies() async {
     ),
   );
 
+  // Guard daily_stats rebuilds whenever a sync pull failed/aborted early
+  // (protects both SyncService and UnlocksCubit._reload()).
+  sl<DailyStatsCalculator>().setPullIncompleteGuard(
+    () =>
+        sl<SyncService>().lastPullIncomplete ||
+        sl<CompanionTableSyncService>().lastPullIncomplete,
+  );
+
   // Task & Sync Cubits
   sl.registerFactory<TasksCubit>(
     () => TasksCubit(

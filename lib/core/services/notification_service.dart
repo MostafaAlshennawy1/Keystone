@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
@@ -114,6 +115,17 @@ class NotificationService {
     return _initFuture ??= () async {
       try {
         tz.initializeTimeZones();
+        try {
+          const tzChannel = MethodChannel('keystone/timezone');
+          final zoneId = await tzChannel.invokeMethod<String>(
+            'getLocalTimezone',
+          );
+          if (zoneId != null && zoneId.isNotEmpty) {
+            tz.setLocalLocation(tz.getLocation(zoneId));
+          }
+        } catch (_) {
+          // Keep default tz.local in unit tests / unsupported hosts.
+        }
         const settings = InitializationSettings(
           android: AndroidInitializationSettings('@mipmap/ic_launcher'),
           iOS: DarwinInitializationSettings(
@@ -132,7 +144,16 @@ class NotificationService {
     }();
   }
 
-  int _idFor(String taskId) => taskId.hashCode & 0x7FFFFFFF;
+  int _idFor(String taskId) {
+    // Deterministic 31-bit FNV-1a hash (stable across restarts and builds,
+    // unlike String.hashCode).
+    var hash = 0x811c9dc5;
+    for (final unit in taskId.codeUnits) {
+      hash ^= unit;
+      hash = (hash * 0x01000193) & 0xFFFFFFFF;
+    }
+    return hash & 0x7FFFFFFF;
+  }
 
   Future<void> scheduleTaskReminder(TaskEntity task) async {
     if (kIsWeb) return;
@@ -217,30 +238,43 @@ class NotificationService {
   }
 
   Future<void> _ensurePermissions() {
-    return _permissionsFuture ??= () async {
-      final androidImpl = _plugin
-          .resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin
-          >();
-      final androidGranted = await androidImpl
-          ?.requestNotificationsPermission();
+    if (_permissionsFuture != null) return _permissionsFuture!;
+    late final Future<void> future;
+    future = () async {
+      try {
+        final androidImpl = _plugin
+            .resolvePlatformSpecificImplementation<
+              AndroidFlutterLocalNotificationsPlugin
+            >();
+        final androidGranted = await androidImpl
+            ?.requestNotificationsPermission();
 
-      final iosImpl = _plugin
-          .resolvePlatformSpecificImplementation<
-            IOSFlutterLocalNotificationsPlugin
-          >();
-      final iosGranted = await iosImpl?.requestPermissions(
-        alert: true,
-        badge: true,
-        sound: true,
-      );
+        final iosImpl = _plugin
+            .resolvePlatformSpecificImplementation<
+              IOSFlutterLocalNotificationsPlugin
+            >();
+        final iosGranted = await iosImpl?.requestPermissions(
+          alert: true,
+          badge: true,
+          sound: true,
+        );
 
-      if (androidGranted == false || iosGranted == false) {
-        _permissionsDenied = true;
-      } else if (androidGranted == true || iosGranted == true) {
-        _permissionsDenied = false;
+        if (androidGranted == false || iosGranted == false) {
+          _permissionsDenied = true;
+          // Do not cache denials forever so re-granting in Settings works.
+          _permissionsFuture = null;
+        } else if (androidGranted == true || iosGranted == true) {
+          _permissionsDenied = false;
+        } else {
+          _permissionsFuture = null;
+        }
+      } catch (_) {
+        // Clear cached future on transient failure so subsequent calls retry.
+        _permissionsFuture = null;
       }
     }();
+    _permissionsFuture = future;
+    return future;
   }
 
   Future<void> cancelTaskReminder(String taskId) async {

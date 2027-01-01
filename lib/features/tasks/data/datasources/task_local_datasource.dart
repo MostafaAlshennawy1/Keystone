@@ -313,7 +313,6 @@ class TaskLocalDataSourceImpl implements TaskLocalDataSource {
                  OR (
                    ${LocalDatabase.tasksTable}.is_deleted = 0
                    AND excluded.is_deleted = 0
-                   AND ${LocalDatabase.tasksTable}.is_synced = 1
                    AND excluded.updated_at > ${LocalDatabase.tasksTable}.updated_at
                  )''',
               <Object?>[

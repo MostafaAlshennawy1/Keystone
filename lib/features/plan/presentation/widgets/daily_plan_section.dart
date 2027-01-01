@@ -300,13 +300,17 @@ class _PlanSlotRow extends StatelessWidget {
           child: Row(
             children: [
               SizedBox(
-                width: 24,
-                child: Text(
-                  indexLabel,
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: scheme.onSurfaceVariant.withValues(alpha: 0.6),
-                    fontWeight: FontWeight.w600,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+                width: 28,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    indexLabel,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: scheme.onSurfaceVariant.withValues(alpha: 0.6),
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
                   ),
                 ),
               ),
@@ -337,17 +341,21 @@ class _PlanSlotRow extends StatelessWidget {
       onTap: onTap,
       borderRadius: radius,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        padding: const EdgeInsets.only(left: 16, right: 4, top: 0, bottom: 0),
         child: Row(
           children: [
             SizedBox(
-              width: 24,
-              child: Text(
-                indexLabel,
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: isActive ? emberColor : scheme.onSurfaceVariant,
-                  fontWeight: FontWeight.w700,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+              width: 28,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  indexLabel,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: isActive ? emberColor : scheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
               ),
             ),
@@ -397,20 +405,23 @@ class _PlanSlotRow extends StatelessWidget {
                 ),
               ),
             ],
-            const SizedBox(width: 8),
+            const SizedBox(width: 2),
             InkWell(
               onTap: onToggleDone,
               customBorder: const CircleBorder(),
-              child: Padding(
-                padding: const EdgeInsets.all(2),
-                child: Icon(
-                  item.isDone
-                      ? Icons.check_box
-                      : Icons.check_box_outline_blank,
-                  size: 20,
-                  color: item.isDone
-                      ? scheme.onSurfaceVariant
-                      : (isActive ? emberColor : scheme.onSurfaceVariant),
+              child: SizedBox(
+                width: 48,
+                height: 48,
+                child: Center(
+                  child: Icon(
+                    item.isDone
+                        ? Icons.check_box
+                        : Icons.check_box_outline_blank,
+                    size: 20,
+                    color: item.isDone
+                        ? scheme.onSurfaceVariant
+                        : (isActive ? emberColor : scheme.onSurfaceVariant),
+                  ),
                 ),
               ),
             ),

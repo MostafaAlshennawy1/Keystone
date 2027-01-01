@@ -1,4 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="widget_description">Shows your open Keystone tasks on the home screen</string>
+    <string name="widget_description">Open Keystone tasks with priority dots and quick check-off</string>
+    <string name="widget_big_three_label">Keystone Big 3</string>
+    <string name="widget_big_three_desc">Today\'s 3 focus plan slots with instant check-off</string>
+    <string name="widget_pulse_label">Keystone Pulse</string>
+    <string name="widget_pulse_desc">Compact streak and today\'s focused minutes pill</string>
+    <string name="widget_score_label">Keystone Score</string>
+    <string name="widget_score_desc">Daily goal ring, streak, and Keystone Rating</string>
+    <string name="widget_focus_label">Keystone Focus</string>
+    <string name="widget_focus_desc">Quick focus block launcher with 25/50/90 presets</string>
+    <string name="widget_streak_strip_label">Keystone 7-Day Strip</string>
+    <string name="widget_streak_strip_desc">Your last 7 days of consistency at a glance</string>
+    <string name="widget_quick_dock_label">Keystone Quick Actions</string>
+    <string name="widget_quick_dock_desc">Fast shortcuts to add a task, start focus, or open Big 3</string>
+    <string name="widget_dashboard_label">Keystone Today Dashboard</string>
+    <string name="widget_dashboard_desc">Big 3 plan, next tasks, 7-day strip, and Keystone Rating in one card</string>
 </resources>

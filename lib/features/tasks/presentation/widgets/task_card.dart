@@ -75,9 +75,11 @@ class TaskCard extends StatelessWidget {
                   : const Color(0xFF171614).withValues(alpha: 0.06),
               splashColor: Colors.transparent,
               child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 11,
+                padding: const EdgeInsets.only(
+                  left: 0,
+                  right: 10,
+                  top: 0,
+                  bottom: 0,
                 ),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
@@ -86,30 +88,38 @@ class TaskCard extends StatelessWidget {
                       key: ValueKey('task-checkbox-${task.id}'),
                       behavior: HitTestBehavior.opaque,
                       onTap: onToggleComplete,
-                      child: Padding(
-                        padding: const EdgeInsets.only(right: 12),
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 140),
-                          width: 17,
-                          height: 17,
-                          decoration: BoxDecoration(
-                            color: task.isCompleted
-                                ? checkedBg
-                                : Colors.transparent,
-                            borderRadius: BorderRadius.circular(5),
-                            border: Border.all(
-                              color:
-                                  task.isCompleted ? checkedBg : checkboxBorder,
-                              width: 1.25,
+                      child: SizedBox(
+                        width: 48,
+                        height: 48,
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Padding(
+                            padding: const EdgeInsets.only(left: 10),
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 140),
+                              width: 17,
+                              height: 17,
+                              decoration: BoxDecoration(
+                                color: task.isCompleted
+                                    ? checkedBg
+                                    : Colors.transparent,
+                                borderRadius: BorderRadius.circular(5),
+                                border: Border.all(
+                                  color: task.isCompleted
+                                      ? checkedBg
+                                      : checkboxBorder,
+                                  width: 1.25,
+                                ),
+                              ),
+                              child: task.isCompleted
+                                  ? Icon(
+                                      Icons.check_rounded,
+                                      size: 12,
+                                      color: checkedFg,
+                                    )
+                                  : null,
                             ),
                           ),
-                          child: task.isCompleted
-                              ? Icon(
-                                  Icons.check_rounded,
-                                  size: 12,
-                                  color: checkedFg,
-                                )
-                              : null,
                         ),
                       ),
                     ),

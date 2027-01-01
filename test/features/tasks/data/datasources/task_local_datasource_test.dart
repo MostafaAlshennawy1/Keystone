@@ -249,7 +249,7 @@ void main() {
       );
 
       test(
-        'NEVER overwrites local unsynced task (isSynced == false) even when remote updatedAt is newer',
+        'accepts strictly newer remote edit over local unsynced non-deleted task (Item 3 LWW unblock)',
         () async {
           final localUnsynced = makeTask(
             id: 'unsynced-1',
@@ -272,10 +272,29 @@ void main() {
 
           final fetched = await dataSource.getTaskById('unsynced-1');
           expect(fetched, isNotNull);
-          expect(fetched!.title, 'Offline User Edit');
-          expect(fetched.isCompleted, isTrue);
-          expect(fetched.isSynced, isFalse);
-          expect(fetched.updatedAt, localUnsynced.updatedAt);
+          expect(fetched!.title, 'Remote Overwrite Attempt');
+          expect(fetched.isSynced, isTrue);
+          expect(fetched.updatedAt, muchNewerRemote.updatedAt);
+
+          // Older remote edit must NEVER overwrite a newer local unsynced edit.
+          final olderLocal = makeTask(
+            id: 'unsynced-2',
+            title: 'Newer Offline Edit',
+            isSynced: false,
+            updatedAt: DateTime.utc(2026, 1, 10, 14, 0),
+          );
+          await dataSource.upsertTask(olderLocal);
+          await dataSource.reconcileRemoteTasks([
+            makeTask(
+              id: 'unsynced-2',
+              title: 'Stale Remote Edit',
+              isSynced: true,
+              updatedAt: DateTime.utc(2026, 1, 10, 13, 0),
+            ),
+          ]);
+          final kept = await dataSource.getTaskById('unsynced-2');
+          expect(kept!.title, 'Newer Offline Edit');
+          expect(kept.isSynced, isFalse);
         },
       );
     });

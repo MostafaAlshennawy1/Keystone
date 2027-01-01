@@ -43,9 +43,8 @@ class FocusCubit extends Cubit<FocusState> {
   int _selectedMinutes = 50;
   int _todayCompletedMinutes = 0;
   String? _activeTaskTitle;
-  Duration _pausedOffset = Duration.zero;
-  DateTime? _pausedAt;
   DateTime? _breakEndAt;
+  int _lastCheckpointMinute = 0;
 
   static int _clampMinutes(int minutes) => minutes.clamp(5, 180);
 
@@ -275,8 +274,6 @@ class FocusCubit extends Cubit<FocusState> {
       return;
     }
     final pausedSession = res.value!;
-    _pausedAt = pausedSession.pausedAt;
-    _pausedOffset = Duration(seconds: pausedSession.pausedSeconds);
     final remaining = _remainingFor(pausedSession);
 
     emit(
@@ -305,8 +302,6 @@ class FocusCubit extends Cubit<FocusState> {
       return;
     }
     final resumedSession = res.value!;
-    _pausedAt = null;
-    _pausedOffset = Duration(seconds: resumedSession.pausedSeconds);
 
     final remaining = _remainingFor(resumedSession);
     emit(
@@ -433,41 +428,63 @@ class FocusCubit extends Cubit<FocusState> {
     }
   }
 
+  /// Immediately checkpoints the active running session's elapsed focused
+  /// minutes without modifying `is_synced` (safe on lifecycle pause/background).
+  Future<void> checkpointNow() async {
+    final current = state;
+    if (current is! FocusRunning || current.isPaused) return;
+    final elapsed = _elapsedMinutesFor(current.session).clamp(
+      0,
+      current.session.plannedMinutes,
+    );
+    if (elapsed > _lastCheckpointMinute) {
+      _lastCheckpointMinute = elapsed;
+    }
+    await _repository.checkpointRunningSession(
+      current.session.id,
+      actualMinutes: elapsed,
+    );
+  }
+
   /// Abandons the currently running block early, recording elapsed minutes.
   Future<void> abandonBlock() async {
     final current = state;
-    if (current is! FocusRunning) return;
+    if (current is! FocusRunning || _isEnding) return;
+    _isEnding = true;
+    try {
+      _cancelTicker();
+      final elapsedMinutes = _elapsedMinutesFor(current.session);
+      final result = await _repository.abandonSession(
+        current.session.id,
+        actualMinutes: elapsedMinutes,
+      );
+      if (result.failure != null) {
+        if (!isClosed) {
+          emit(
+            FocusError(
+              message: result.failure!.message,
+              todayFocusedMinutes: _todayCompletedMinutes,
+            ),
+          );
+        }
+        return;
+      }
 
-    _cancelTicker();
-    final elapsedMinutes = _elapsedMinutesFor(current.session);
-    final result = await _repository.abandonSession(
-      current.session.id,
-      actualMinutes: elapsedMinutes,
-    );
-    if (result.failure != null) {
+      _activeTaskTitle = null;
+      _resetPauseTracking();
+      await _loadTodayCompletedMinutes();
       if (!isClosed) {
         emit(
-          FocusError(
-            message: result.failure!.message,
+          FocusIdle(
+            selectedMinutes: _selectedMinutes,
             todayFocusedMinutes: _todayCompletedMinutes,
           ),
         );
       }
-      return;
+      _onLocalMutation?.call();
+    } finally {
+      _isEnding = false;
     }
-
-    _activeTaskTitle = null;
-    _resetPauseTracking();
-    await _loadTodayCompletedMinutes();
-    if (!isClosed) {
-      emit(
-        FocusIdle(
-          selectedMinutes: _selectedMinutes,
-          todayFocusedMinutes: _todayCompletedMinutes,
-        ),
-      );
-    }
-    _onLocalMutation?.call();
   }
 
   Future<bool> _loadTodayCompletedMinutes() async {
@@ -511,8 +528,7 @@ class FocusCubit extends Cubit<FocusState> {
   }
 
   void _enterRunning(FocusSession session) {
-    _pausedAt = session.pausedAt;
-    _pausedOffset = Duration(seconds: session.pausedSeconds);
+    _lastCheckpointMinute = session.actualMinutes;
 
     final remaining = _remainingFor(session);
     if (!session.isPaused && remaining <= Duration.zero) {
@@ -558,13 +574,23 @@ class FocusCubit extends Cubit<FocusState> {
       return;
     }
 
+    final elapsed = _elapsedMinutesFor(session).clamp(0, session.plannedMinutes);
+    if (elapsed > _lastCheckpointMinute) {
+      _lastCheckpointMinute = elapsed;
+      unawaited(
+        _repository.checkpointRunningSession(
+          session.id,
+          actualMinutes: elapsed,
+        ),
+      );
+    }
+
     emit(
       FocusRunning(
         session: session,
         remainingDuration: remaining,
         activeTaskTitle: _activeTaskTitle,
-        todayFocusedMinutes:
-            _todayCompletedMinutes + _elapsedMinutesFor(session),
+        todayFocusedMinutes: _todayCompletedMinutes + elapsed,
         completedMinutesToday: _todayCompletedMinutes,
       ),
     );
@@ -633,8 +659,7 @@ class FocusCubit extends Cubit<FocusState> {
       .clamp(0, session.plannedMinutes);
 
   void _resetPauseTracking() {
-    _pausedOffset = Duration.zero;
-    _pausedAt = null;
+    _lastCheckpointMinute = 0;
   }
 
   /// Cancels any active ticker and returns to [FocusIdle].

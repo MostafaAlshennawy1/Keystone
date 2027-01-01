@@ -1,20 +1,30 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 
 import 'keystone_sound_backend.dart';
 
-/// Creates the native/non-web sound backend fallback.
-KeystoneSoundBackend createSoundBackend() => _StubSoundBackend();
+/// Creates the native Android sound backend (powered by `AudioTrack` via
+/// `MethodChannel('keystone/sound')`). On unsupported desktop/test hosts,
+/// `MissingPluginException` is safely ignored.
+KeystoneSoundBackend createSoundBackend() => _NativeChannelSoundBackend();
 
-class _StubSoundBackend implements KeystoneSoundBackend {
+class _NativeChannelSoundBackend implements KeystoneSoundBackend {
+  static const MethodChannel _channel = MethodChannel('keystone/sound');
+
   @override
   Future<void> playWav(Uint8List wavBytes, {double volume = 1.0}) async {
     if (wavBytes.isEmpty) return;
     try {
-      await SystemSound.play(SystemSoundType.click);
-    } catch (_) {}
-    try {
-      await HapticFeedback.selectionClick();
-    } catch (_) {}
+      await _channel.invokeMethod<void>('playWav', {
+        'bytes': wavBytes,
+        'volume': volume,
+      });
+    } on MissingPluginException {
+      // Safe no-op in unit tests / unsupported platforms.
+    } on PlatformException {
+      // Ignore transient audio-device failures.
+    }
   }
 
   @override
@@ -22,12 +32,30 @@ class _StubSoundBackend implements KeystoneSoundBackend {
     Uint8List wavBytes, {
     double volume = 0.25,
   }) async {
-    // Native platforms without a PCM player safely no-op.
+    if (wavBytes.isEmpty) return;
+    try {
+      await _channel.invokeMethod<void>('startAmbientLoop', {
+        'bytes': wavBytes,
+        'volume': volume,
+      });
+    } on MissingPluginException {
+      // Safe no-op in unit tests / unsupported platforms.
+    } on PlatformException {
+      // Ignore transient audio-device failures.
+    }
   }
 
   @override
-  void stopAmbient() {}
+  void stopAmbient() {
+    unawaited(
+      _channel
+          .invokeMethod<void>('stopAmbient')
+          .catchError((Object _) {}),
+    );
+  }
 
   @override
-  void dispose() {}
+  void dispose() {
+    stopAmbient();
+  }
 }

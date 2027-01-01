@@ -9,7 +9,11 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
 
     private var pendingAuthLink: String? = null
+    private var pendingWidgetRoute: String? = null
+    private var pendingWidgetFocusMinutes: Int? = null
     private var authLinkChannel: MethodChannel? = null
+    private var widgetChannel: MethodChannel? = null
+    private var audioPlayer: KeystoneAudioPlayer? = null
 
     private fun extractAuthLink(intent: Intent?): String? {
         val raw = intent?.data?.toString() ?: return null
@@ -18,9 +22,35 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun extractWidgetRoute(intent: Intent?): String? {
+        return intent?.getStringExtra(KeystoneWidgetUpdater.EXTRA_WIDGET_ROUTE)
+    }
+
+    private fun extractWidgetFocusMinutes(intent: Intent?): Int? {
+        if (intent == null || !intent.hasExtra(KeystoneWidgetUpdater.EXTRA_FOCUS_MINUTES)) {
+            return null
+        }
+        val value = intent.getIntExtra(KeystoneWidgetUpdater.EXTRA_FOCUS_MINUTES, -1)
+        return if (value > 0) value else null
+    }
+
+    private fun widgetPayload(route: String, focusMinutes: Int?): Map<String, Any?> = mapOf(
+        "route" to route,
+        "focusMinutes" to focusMinutes
+    )
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        audioPlayer = KeystoneAudioPlayer(this)
         pendingAuthLink = extractAuthLink(intent)
+        pendingWidgetRoute = extractWidgetRoute(intent)
+        pendingWidgetFocusMinutes = extractWidgetFocusMinutes(intent)
+    }
+
+    override fun onDestroy() {
+        audioPlayer?.dispose()
+        audioPlayer = null
+        super.onDestroy()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -31,23 +61,79 @@ class MainActivity : FlutterActivity() {
             pendingAuthLink = link
             authLinkChannel?.invokeMethod("onAuthLink", link)
         }
+        val widgetRoute = extractWidgetRoute(intent)
+        if (widgetRoute != null) {
+            val focusMins = extractWidgetFocusMinutes(intent)
+            pendingWidgetRoute = widgetRoute
+            pendingWidgetFocusMinutes = focusMins
+            widgetChannel?.invokeMethod("onWidgetRoute", widgetPayload(widgetRoute, focusMins))
+        }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        val messenger = flutterEngine.dartExecutor.binaryMessenger
 
-        // Home-screen widget updates.
-        MethodChannel(
-            flutterEngine.dartExecutor.binaryMessenger,
+        // Native WAV audio engine (AudioTrack + AudioFocus, zero external packages).
+        MethodChannel(messenger, KeystoneAudioPlayer.CHANNEL_NAME)
+            .setMethodCallHandler { call, result ->
+                val player = audioPlayer ?: KeystoneAudioPlayer(this).also { audioPlayer = it }
+                when (call.method) {
+                    "playWav" -> {
+                        val bytes = call.argument<ByteArray>("bytes")
+                        val volume = call.argument<Double>("volume") ?: 1.0
+                        if (bytes != null) player.playWav(bytes, volume)
+                        result.success(null)
+                    }
+                    "startAmbientLoop" -> {
+                        val bytes = call.argument<ByteArray>("bytes")
+                        val volume = call.argument<Double>("volume") ?: 0.25
+                        if (bytes != null) player.startAmbientLoop(bytes, volume)
+                        result.success(null)
+                    }
+                    "stopAmbient" -> {
+                        player.stopAmbient()
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+
+        // Local device IANA timezone lookup for accurate local notification schedules.
+        MethodChannel(messenger, "keystone/timezone")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "getLocalTimezone") {
+                    result.success(java.util.TimeZone.getDefault().id)
+                } else {
+                    result.notImplemented()
+                }
+            }
+
+        // Home-screen widget updates & safe route handoff.
+        widgetChannel = MethodChannel(
+            messenger,
             KeystoneWidgetProvider.CHANNEL_NAME
-        ).setMethodCallHandler { call, result ->
-            if (call.method == "updateWidget") {
-                val databaseName = call.argument<String>("databaseName")
-                KeystoneWidgetProvider.saveActiveDatabase(this, databaseName)
-                KeystoneWidgetProvider.triggerUpdate(this)
-                result.success(null)
-            } else {
-                result.notImplemented()
+        ).also { channel ->
+            channel.setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "updateWidget" -> {
+                        val databaseName = call.argument<String>("databaseName")
+                        KeystoneWidgetUpdater.saveActiveDatabase(this, databaseName)
+                        KeystoneWidgetUpdater.updateAllWidgets(this)
+                        result.success(null)
+                    }
+                    "getInitialWidgetRoute" -> {
+                        val route = pendingWidgetRoute
+                        if (route != null) {
+                            result.success(widgetPayload(route, pendingWidgetFocusMinutes))
+                        } else {
+                            result.success(null)
+                        }
+                        pendingWidgetRoute = null
+                        pendingWidgetFocusMinutes = null
+                    }
+                    else -> result.notImplemented()
+                }
             }
         }
 

@@ -158,11 +158,12 @@ abstract final class ProgressRules {
     final earliestActivity = _parseDay(sortedKeys.first);
     final latestActivityDate = _parseDay(sortedKeys.last);
     final todayDate = _parseDay(today);
-    // Item 52: bound the calendar loop to at most 365 days before today so a
-    // single old imported record cannot multiply daily_stats rows forever.
-    final minStartDate = todayDate.subtract(const Duration(days: 365));
-    final startDate = earliestActivity.isBefore(minStartDate)
-        ? minStartDate
+    // Keep the 365-day cap ONLY on materializing empty day rows in SQLite;
+    // arithmetic (totalPoints + currentRating) covers ALL historical activity
+    // with O(1) fast-forwarding across multi-year empty gaps.
+    final materializationStart = todayDate.subtract(const Duration(days: 365));
+    final startDate = earliestActivity.isBefore(materializationStart)
+        ? materializationStart
         : earliestActivity;
     final endDate = latestActivityDate.isAfter(todayDate)
         ? latestActivityDate
@@ -173,17 +174,13 @@ abstract final class ProgressRules {
     var rating = initialRating;
     var totalPoints = 0;
     var uninterruptedDecay = 0;
+    const maxUninterruptedDecay = 15;
 
-    for (
-      var cursor = startDate;
-      !cursor.isAfter(endDate);
-      cursor = cursor.add(const Duration(days: 1))
-    ) {
+    DailyStatsRecord processDay(DateTime cursor, DailyActivityInput input) {
       final dayKey = _formatDay(cursor);
-      final input = byDay[dayKey] ?? DailyActivityInput(day: dayKey);
-
       final solves = input.solveRatings.length;
-      final isWorkDay = solves > 0 || input.focusMinutes >= workDayMinFocusMinutes;
+      final isWorkDay =
+          solves > 0 || input.focusMinutes >= workDayMinFocusMinutes;
 
       final taskPoints = input.tasksDone <= 0
           ? 0
@@ -217,7 +214,6 @@ abstract final class ProgressRules {
           // Item 27: a frozen day costs nothing and does not end the run.
         } else {
           // Item 27: cap uninterrupted missed-day decay at 15 points total.
-          const maxUninterruptedDecay = 15;
           final remaining = maxUninterruptedDecay - uninterruptedDecay;
           final applied = remaining < 5 ? (remaining > 0 ? remaining : 0) : 5;
           rating -= applied;
@@ -237,18 +233,84 @@ abstract final class ProgressRules {
       }
 
       totalPoints += points;
-      computedDays.add(
-        DailyStatsRecord(
-          day: dayKey,
-          focusMinutes: input.focusMinutes,
-          solves: solves,
-          tasksDone: input.tasksDone,
-          points: points,
-          rating: rating,
-          isWorkDay: isWorkDay,
-          froze: froze,
-        ),
+      return DailyStatsRecord(
+        day: dayKey,
+        focusMinutes: input.focusMinutes,
+        solves: solves,
+        tasksDone: input.tasksDone,
+        points: points,
+        rating: rating,
+        isWorkDay: isWorkDay,
+        froze: froze,
       );
+    }
+
+    // Fast-forward an empty past gap [gapStart .. gapEnd] in O(1) once decay
+    // hits the cap (max 14 simulated days handles any ISO-week freezes).
+    void advanceEmptyGap(DateTime gapStart, DateTime gapEnd) {
+      if (gapStart.isAfter(gapEnd)) return;
+      final totalGapDays = gapEnd.difference(gapStart).inDays + 1;
+      if (totalGapDays <= 14) {
+        for (
+          var c = gapStart;
+          !c.isAfter(gapEnd);
+          c = c.add(const Duration(days: 1))
+        ) {
+          processDay(c, DailyActivityInput(day: _formatDay(c)));
+        }
+        return;
+      }
+      // Simulate the first 10 days (guaranteed to saturate decay=15 across
+      // at most 2 ISO weeks), then jump straight to the end of the gap.
+      final headEnd = gapStart.add(const Duration(days: 9));
+      for (
+        var c = gapStart;
+        !c.isAfter(headEnd);
+        c = c.add(const Duration(days: 1))
+      ) {
+        processDay(c, DailyActivityInput(day: _formatDay(c)));
+      }
+      if (uninterruptedDecay < maxUninterruptedDecay) {
+        final remaining = maxUninterruptedDecay - uninterruptedDecay;
+        rating -= remaining;
+        if (rating < minRating) rating = minRating;
+        uninterruptedDecay = maxUninterruptedDecay;
+      }
+      // The final week before resuming has at least one missed day, so mark
+      // its ISO week as having consumed its freeze.
+      usedFreezeWeeks.add(isoWeekKey(gapEnd));
+    }
+
+    // 1. Historical active days strictly before the 365-day materialization window.
+    DateTime? prevHistorical;
+    for (final key in sortedKeys) {
+      final d = _parseDay(key);
+      if (!d.isBefore(materializationStart)) break;
+      if (prevHistorical != null) {
+        advanceEmptyGap(
+          prevHistorical.add(const Duration(days: 1)),
+          d.subtract(const Duration(days: 1)),
+        );
+      }
+      computedDays.add(processDay(d, byDay[key]!));
+      prevHistorical = d;
+    }
+    if (prevHistorical != null) {
+      advanceEmptyGap(
+        prevHistorical.add(const Duration(days: 1)),
+        materializationStart.subtract(const Duration(days: 1)),
+      );
+    }
+
+    // 2. Materialized window (last 365 days through max(today, latest activity)).
+    for (
+      var cursor = startDate;
+      !cursor.isAfter(endDate);
+      cursor = cursor.add(const Duration(days: 1))
+    ) {
+      final dayKey = _formatDay(cursor);
+      final input = byDay[dayKey] ?? DailyActivityInput(day: dayKey);
+      computedDays.add(processDay(cursor, input));
     }
 
     final currentStreak = _computeCurrentStreak(computedDays, today);

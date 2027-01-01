@@ -252,6 +252,29 @@ class FocusRepositoryImpl implements FocusRepository {
   }
 
   @override
+  Future<void> checkpointRunningSession(
+    String id, {
+    required int actualMinutes,
+  }) async {
+    try {
+      final db = await _database.database;
+      final clamped = actualMinutes < 0 ? 0 : actualMinutes;
+      // Guard strictly to active running sessions and NEVER flip is_synced = 0
+      // so checkpoints stay local-only and never trigger fake pending counts.
+      await db.rawUpdate(
+        '''
+        UPDATE ${LocalDatabase.focusSessionsTable}
+        SET actual_minutes = CASE WHEN actual_minutes < ? THEN ? ELSE actual_minutes END
+        WHERE id = ? AND status = ? AND is_deleted = 0
+        ''',
+        <Object?>[clamped, clamped, id, FocusSession.statusRunning],
+      );
+    } catch (_) {
+      // Best-effort checkpoint; never disrupt an active focus session.
+    }
+  }
+
+  @override
   Future<({Failure? failure, FocusSession? value})> getRunningSession() async {
     try {
       final db = await _database.database;

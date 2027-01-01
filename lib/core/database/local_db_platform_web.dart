@@ -6,3 +6,6 @@ DatabaseFactory resolveDefaultDatabaseFactory() => databaseFactoryFfiWeb;
 
 /// No-op on web (IndexedDB has no WAL/SHM sidecar files).
 Future<void> deleteDatabaseSidecars(String dbPath) async {}
+
+/// Web/IndexedDB cannot move SQLite files aside on disk; returns `null`.
+Future<String?> backupAndMoveDatabaseFiles(String dbPath) async => null;

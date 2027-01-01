@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Keystone Light Warm-Bone Palette -->
+    <color name="ks_widget_bg">#F6F3EE</color>
+    <color name="ks_widget_surface">#FFFFFF</color>
+    <color name="ks_widget_chip">#EFEBE3</color>
+    <color name="ks_widget_border">#E5E0D6</color>
+    <color name="ks_widget_text">#171614</color>
+    <color name="ks_widget_muted">#6E6A63</color>
+    <color name="ks_widget_accent">#171614</color>
+    <color name="ks_widget_on_accent">#F6F3EE</color>
+    <color name="ks_widget_ok">#15803D</color>
+    <color name="ks_widget_high">#B45309</color>
+    <color name="ks_widget_med">#5A564F</color>
+    <color name="ks_widget_low">#8A857C</color>
+    <color name="ks_widget_overdue">#B91C1C</color>
+</resources>

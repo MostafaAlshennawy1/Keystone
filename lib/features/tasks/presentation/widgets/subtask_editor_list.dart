@@ -309,7 +309,11 @@ class SubtaskEditorListState extends State<SubtaskEditorList> {
                     if (widget.onPromote != null)
                       IconButton(
                         tooltip: 'Promote to task',
-                        visualDensity: VisualDensity.compact,
+                        constraints: const BoxConstraints(
+                          minWidth: 48,
+                          minHeight: 48,
+                        ),
+                        padding: EdgeInsets.zero,
                         iconSize: 18,
                         color: scheme.onSurfaceVariant,
                         icon: const Icon(Icons.open_in_new_rounded),
@@ -317,7 +321,11 @@ class SubtaskEditorListState extends State<SubtaskEditorList> {
                       ),
                     IconButton(
                       tooltip: 'Delete subtask',
-                      visualDensity: VisualDensity.compact,
+                      constraints: const BoxConstraints(
+                        minWidth: 48,
+                        minHeight: 48,
+                      ),
+                      padding: EdgeInsets.zero,
                       iconSize: 18,
                       color: scheme.onSurfaceVariant,
                       icon: const Icon(Icons.close_rounded),

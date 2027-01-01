@@ -11,20 +11,40 @@ class DailyStatsCalculator {
   DailyStatsCalculator({
     required LocalDatabase database,
     required Clock clock,
+    bool Function()? isPullIncomplete,
   }) : _database = database,
-       _clock = clock;
+       _clock = clock,
+       _isPullIncomplete = isPullIncomplete;
 
   final LocalDatabase _database;
   final Clock _clock;
+  bool Function()? _isPullIncomplete;
+
+  /// Attaches a dynamic guard returning `true` when the latest sync pull
+  /// failed or aborted early (prevents writing lowered scores from half data).
+  void setPullIncompleteGuard(bool Function()? guard) {
+    _isPullIncomplete = guard;
+  }
+
+  /// Whether the most recent call to [rebuildAll] was skipped due to an
+  /// incomplete pull.
+  bool get isWaitingForFullSync => _isPullIncomplete?.call() ?? false;
 
   /// Reads all non-deleted source records (`tasks`, `focus_sessions`,
   /// `proof_events`, and `streak_freezes`), groups them by local `YYYY-MM-DD`
   /// day, runs [ProgressRules.compute], and atomically replaces `daily_stats`.
+  ///
+  /// When an incomplete sync pull is active, skips all writes and returns the
+  /// last persisted snapshot from `daily_stats`.
   Future<ProgressSummary> rebuildAll() async {
     final db = await _database.database;
     final now = _clock.now();
     final todayKey = _formatLocalDay(now);
     final computedAt = now.toUtc().toIso8601String();
+
+    if (_isPullIncomplete?.call() ?? false) {
+      return _readStoredSummary(db, todayKey);
+    }
 
     final buckets = <String, _MutableDayBucket>{};
 
@@ -187,6 +207,7 @@ class DailyStatsCalculator {
             (prev['solves'] ?? 0) == 0 &&
             (prev['tasks_done'] ?? 0) == 0 &&
             (prev['points'] ?? 0) == 0 &&
+            (prev['rating'] ?? 0) == 0 &&
             (prev['is_work_day'] ?? 0) == 0 &&
             (prev['froze'] ?? 0) == 0;
         if (alreadyZero) continue;
@@ -200,7 +221,7 @@ class DailyStatsCalculator {
             'solves': 0,
             'tasks_done': 0,
             'points': 0,
-            'rating': prev['rating'] ?? 800,
+            'rating': 0,
             'is_work_day': 0,
             'froze': 0,
             'computed_at': computedAt,
@@ -215,6 +236,62 @@ class DailyStatsCalculator {
     });
 
     return summary;
+  }
+
+  Future<ProgressSummary> _readStoredSummary(
+    dynamic db,
+    String todayKey,
+  ) async {
+    final rows = await db.query(
+      LocalDatabase.dailyStatsTable,
+      orderBy: 'day ASC',
+    );
+    final records = <DailyStatsRecord>[
+      for (final row in rows)
+        if (row['day'] is String)
+          DailyStatsRecord(
+            day: row['day'] as String,
+            focusMinutes: (row['focus_minutes'] as int?) ?? 0,
+            solves: (row['solves'] as int?) ?? 0,
+            tasksDone: (row['tasks_done'] as int?) ?? 0,
+            points: (row['points'] as int?) ?? 0,
+            rating: (row['rating'] as int?) ?? 0,
+            isWorkDay: ((row['is_work_day'] as int?) ?? 0) == 1,
+            froze: ((row['froze'] as int?) ?? 0) == 1,
+          ),
+    ];
+    final totalPoints = records.fold<int>(0, (sum, r) => sum + r.points);
+    // Skip zeroed days (rating == 0) when picking the last real rating.
+    var currentRating = ProgressRules.startingRating;
+    for (var i = records.length - 1; i >= 0; i--) {
+      if (records[i].rating > 0) {
+        currentRating = records[i].rating;
+        break;
+      }
+    }
+    var streak = 0;
+    for (var i = records.length - 1; i >= 0; i--) {
+      final r = records[i];
+      if (r.day.compareTo(todayKey) > 0) continue;
+      if (r.day == todayKey) {
+        if (r.isWorkDay) streak++;
+        continue;
+      }
+      if (r.isWorkDay) {
+        streak++;
+      } else if (r.froze) {
+        continue;
+      } else {
+        break;
+      }
+    }
+    return ProgressSummary(
+      days: List<DailyStatsRecord>.unmodifiable(records),
+      currentStreak: streak,
+      totalPoints: totalPoints,
+      currentRating: currentRating,
+      tierName: tierForRating(currentRating),
+    );
   }
 
   static String _formatLocalDay(DateTime dateTime) {

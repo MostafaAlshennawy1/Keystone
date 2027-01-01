@@ -153,7 +153,11 @@ class BackupCoordinator {
     );
     final tasks = taskRows.map(TaskModel.fromMap).toList();
 
-    final focusSessions = await _readCompanionRows(db, _focusSessionsSpec);
+    final focusSessions = await _readCompanionRows(
+      db,
+      _focusSessionsSpec,
+      extraWhere: "status != 'running'",
+    );
     final proofEvents = await _readCompanionRows(db, _proofEventsSpec);
     final dailyPlan = await _readCompanionRows(db, _dailyPlanSpec);
     final dailyStats = await _readCompanionRows(db, _dailyStatsSpec);
@@ -260,6 +264,10 @@ class BackupCoordinator {
         mode,
       );
 
+      if (mode == ImportMode.replace) {
+        await _resetSyncCursors(txn);
+      }
+
       return BackupRestoreResult(
         tasks: tasksCount,
         focusSessions: focusSessionsCount,
@@ -337,13 +345,37 @@ class BackupCoordinator {
     return entries.length;
   }
 
+  Future<void> _resetSyncCursors(Transaction txn) async {
+    await txn.delete(
+      LocalDatabase.settingsTable,
+      where:
+          "key = 'last_sync_at' OR key = 'sync.last_summary' OR key LIKE 'sync.cursor.%'",
+    );
+  }
+
+  Future<Set<String>> _getTableColumns(
+    DatabaseExecutor txn,
+    String tableName,
+  ) async {
+    final info = await txn.rawQuery('PRAGMA table_info($tableName)');
+    return {
+      for (final row in info)
+        if (row['name'] is String) row['name'] as String,
+    };
+  }
+
   Future<List<Map<String, dynamic>>> _readCompanionRows(
     Database db,
-    _CompanionTableSpec spec,
-  ) async {
+    _CompanionTableSpec spec, {
+    String? extraWhere,
+  }) async {
+    final clauses = <String>[
+      if (spec.hasSoftDelete) 'is_deleted = 0',
+      if (extraWhere != null && extraWhere.isNotEmpty) extraWhere,
+    ];
     final rows = await db.query(
       spec.tableName,
-      where: spec.hasSoftDelete ? 'is_deleted = 0' : null,
+      where: clauses.isEmpty ? null : clauses.join(' AND '),
     );
     return rows.map((row) {
       final copy = Map<String, dynamic>.from(row);
@@ -414,16 +446,28 @@ class BackupCoordinator {
     List<Map<String, dynamic>> rawRows,
     ImportMode mode,
   ) async {
-    final prepared = rawRows.map((entry) {
-      final row = Map<String, Object?>.from(entry);
+    final validColumns = await _getTableColumns(txn, spec.tableName);
+    final isFocusSessions = spec.tableName == LocalDatabase.focusSessionsTable;
+
+    final prepared = <Map<String, Object?>>[];
+    for (final entry in rawRows) {
+      // Never import actively running focus sessions (prevents unique-index
+      // violations during merge and honors Rule 2).
+      if (isFocusSessions && entry['status'] == 'running') continue;
+
+      final row = <String, Object?>{
+        for (final kv in entry.entries)
+          if (validColumns.isEmpty || validColumns.contains(kv.key))
+            kv.key: kv.value,
+      };
       if (spec.hasIsSynced) {
         row['is_synced'] = 0;
       }
       if (spec.hasSoftDelete && !row.containsKey('is_deleted')) {
         row['is_deleted'] = 0;
       }
-      return row;
-    }).toList();
+      prepared.add(row);
+    }
 
     if (mode == ImportMode.replace) {
       await txn.delete(spec.tableName);

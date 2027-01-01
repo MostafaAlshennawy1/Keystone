@@ -23,6 +23,13 @@ abstract class FocusRepository {
 
   Future<({Failure? failure, FocusSession? value})> resumeSession(String id);
 
+  /// Persists the live elapsed minutes for a running session without flipping
+  /// `is_synced` or triggering a server push (Rule 2 safe).
+  Future<void> checkpointRunningSession(
+    String id, {
+    required int actualMinutes,
+  });
+
   Future<({Failure? failure, FocusSession? value})> getRunningSession();
 
   Future<({Failure? failure, List<FocusSession>? value})> getSessionsForDay(

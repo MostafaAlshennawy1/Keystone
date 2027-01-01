@@ -50,6 +50,11 @@ class CompanionTableSyncService {
   Future<List<TableSyncOutcome>>? _inFlight;
   bool _resyncRequested = false;
   int _sessionEpoch = 0;
+  bool _lastPullIncomplete = false;
+
+  /// True when the latest companion sync cycle errored on any table or stopped
+  /// early due to auth expiry. Reset to `false` only after a complete pull.
+  bool get lastPullIncomplete => _lastPullIncomplete;
 
   bool _isStale(int epoch) => epoch != _sessionEpoch;
 
@@ -58,6 +63,7 @@ class CompanionTableSyncService {
   Future<void> cancelAndReset() async {
     _sessionEpoch++;
     _resyncRequested = false;
+    _lastPullIncomplete = false;
     final inFlight = _inFlight;
     if (inFlight != null) {
       try {
@@ -88,11 +94,12 @@ class CompanionTableSyncService {
   }
 
   Future<List<TableSyncOutcome>> _runCoalescedSync() async {
+    final epoch = _sessionEpoch;
     try {
-      var outcomes = await _syncAllOnce();
-      if (_resyncRequested) {
+      var outcomes = await _syncAllOnce(epoch: epoch);
+      if (_resyncRequested && !_isStale(epoch)) {
         _resyncRequested = false;
-        outcomes = await _syncAllOnce();
+        outcomes = await _syncAllOnce(epoch: epoch);
       }
       return outcomes;
     } finally {
@@ -101,9 +108,10 @@ class CompanionTableSyncService {
     }
   }
 
-  Future<List<TableSyncOutcome>> _syncAllOnce() async {
+  Future<List<TableSyncOutcome>> _syncAllOnce({required int epoch}) async {
+    if (_isStale(epoch)) return const [];
     final userId = await _getUserId();
-    if (userId == null || userId.isEmpty) {
+    if (_isStale(epoch) || userId == null || userId.isEmpty) {
       return const [];
     }
 
@@ -111,14 +119,19 @@ class CompanionTableSyncService {
     if (_isCodeforcesEnabled != null && await _isCodeforcesEnabled()) {
       tables.addAll(_codeforcesTables);
     }
+    if (_isStale(epoch)) return const [];
 
     final outcomes = <TableSyncOutcome>[];
+    var cycleHadError = false;
     for (final table in tables) {
+      if (_isStale(epoch)) return const [];
       var pushed = 0;
       var pulled = 0;
       try {
         pushed = await _pushTable(table, userId);
+        if (_isStale(epoch)) return const [];
         pulled = await _pullTable(table, userId);
+        if (_isStale(epoch)) return const [];
         outcomes.add(
           TableSyncOutcome(
             table: table.tableName,
@@ -128,6 +141,7 @@ class CompanionTableSyncService {
           ),
         );
       } on _AuthExpiredException {
+        cycleHadError = true;
         outcomes.add(
           TableSyncOutcome(
             table: table.tableName,
@@ -139,6 +153,7 @@ class CompanionTableSyncService {
         );
         break;
       } on DioException catch (e) {
+        cycleHadError = true;
         if (e.response?.statusCode == 401) {
           outcomes.add(
             TableSyncOutcome(
@@ -161,6 +176,7 @@ class CompanionTableSyncService {
           ),
         );
       } catch (e) {
+        cycleHadError = true;
         outcomes.add(
           TableSyncOutcome(
             table: table.tableName,
@@ -172,6 +188,9 @@ class CompanionTableSyncService {
         );
       }
     }
+
+    if (_isStale(epoch)) return const [];
+    _lastPullIncomplete = cycleHadError;
 
     final updatedTables = {
       for (final o in outcomes)

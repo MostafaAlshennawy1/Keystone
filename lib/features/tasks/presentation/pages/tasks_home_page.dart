@@ -17,6 +17,7 @@ import '../../../../core/services/backup_coordinator.dart';
 import '../../../../core/services/backup_file_io.dart';
 import '../../../../core/services/backup_service.dart';
 import '../../../../core/services/backup_v3_service.dart';
+import '../../../../core/services/home_widget_service.dart';
 import '../../../../core/services/pwa_install_service.dart';
 import '../../../../core/sync/sync_service.dart';
 import '../../../../core/theme/app_theme.dart';
@@ -88,12 +89,26 @@ class _TasksHomePageState extends State<TasksHomePage>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _subscribeToCompanionSync();
+      HomeWidgetService.pendingNewTaskNotifier.addListener(
+        _consumePendingNewTaskSheet,
+      );
+      _consumePendingNewTaskSheet();
       try {
         final tasksState = context.read<TasksCubit>().state;
         if (tasksState is TasksLoaded) {
           _triggerDailyPlanLoadIfNeeded(tasksState.allTasks);
         }
       } catch (_) {}
+    });
+  }
+
+  void _consumePendingNewTaskSheet() {
+    if (!mounted || !HomeWidgetService.pendingNewTaskNotifier.value) return;
+    HomeWidgetService.pendingNewTaskNotifier.value = false;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        unawaited(TaskFormBottomSheet.show(context));
+      }
     });
   }
 
@@ -211,6 +226,9 @@ class _TasksHomePageState extends State<TasksHomePage>
     _dayRolloverController.dispose();
     _webVisibilityHandle?.dispose();
     _companionSyncSub?.cancel();
+    HomeWidgetService.pendingNewTaskNotifier.removeListener(
+      _consumePendingNewTaskSheet,
+    );
     _searchDebounce?.cancel();
     _searchController.dispose();
     _searchQuery.dispose();

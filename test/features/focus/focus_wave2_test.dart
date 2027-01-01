@@ -33,6 +33,12 @@ class _FakeFocusRepository implements FocusRepository {
   final List<FocusSession> sessions;
 
   @override
+  Future<void> checkpointRunningSession(
+    String id, {
+    required int actualMinutes,
+  }) async {}
+
+  @override
   Future<({Failure? failure, FocusSession? value})> abandonSession(
     String id, {
     required int actualMinutes,
