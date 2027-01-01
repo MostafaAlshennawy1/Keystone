@@ -112,6 +112,12 @@ class CompanionTableSyncService {
 
   Future<List<TableSyncOutcome>> _syncAllOnce({required int epoch}) async {
     if (_isStale(epoch)) return const [];
+    // Never fire HTTP calls against an unconfigured empty base URL (e.g.
+    // release Web built without SUPABASE_URL / SUPABASE_ANON_KEY), which
+    // otherwise fails immediately with `'focus blocks: offline'`.
+    if (_dio.options.baseUrl.trim().isEmpty) {
+      return const [];
+    }
     final userId = await _getUserId();
     if (_isStale(epoch) || userId == null || userId.isEmpty) {
       return const [];
@@ -473,7 +479,7 @@ class CompanionTableSyncService {
       case DioExceptionType.receiveTimeout:
         return 'timeout';
       case DioExceptionType.connectionError:
-        return 'offline';
+        return 'network unreachable';
       case DioExceptionType.badResponse:
         final status = error.response?.statusCode;
         return status != null ? 'HTTP $status' : 'server error';

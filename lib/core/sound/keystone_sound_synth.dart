@@ -55,6 +55,14 @@ Uint8List synthesizeAmbientLoop(KeystoneAmbient mode, {int seconds = 4}) {
       _fillForestNight(samples, rng);
     case KeystoneAmbient.warmDrone:
       _fillWarmDrone(samples);
+    case KeystoneAmbient.softThunder:
+      _fillSoftThunder(samples, rng);
+    case KeystoneAmbient.tibetanBowl:
+      _fillTibetanBowl(samples);
+    case KeystoneAmbient.libraryHum:
+      _fillLibraryHum(samples, rng);
+    case KeystoneAmbient.lofiVinyl:
+      _fillLofiVinyl(samples, rng);
     case KeystoneAmbient.brownNoise:
       _fillBrownNoise(samples, rng);
     case KeystoneAmbient.staticNoise:
@@ -573,6 +581,80 @@ void _fillWarmDrone(Float64List out) {
     final f2 = math.sin(2 * math.pi * 165.0 * t) * 0.10;
     final f3 = math.sin(2 * math.pi * 220.0 * t) * 0.06;
     out[i] = (f1 + f2 + f3) * breathe;
+  }
+}
+
+/// Gentle rain paired with a warm, low distant rolling thunder swell.
+void _fillSoftThunder(Float64List out, math.Random rng) {
+  _fillRain(out, rng);
+  var rumble = 0.0;
+  for (var i = 0; i < out.length; i++) {
+    final frac = i / out.length;
+    final white = rng.nextDouble() * 2.0 - 1.0;
+    rumble = 0.992 * rumble + 0.008 * white;
+    // Soft rolling swell peaking gently around 55% through the loop.
+    final env = math.pow(
+      math.max(0.0, math.sin(math.pi * ((frac - 0.15).clamp(0.0, 1.0)))),
+      3.0,
+    ).toDouble();
+    out[i] = out[i] * 0.65 + rumble * 2.4 * (0.2 + 0.8 * env);
+  }
+}
+
+/// Calm meditative Tibetan singing bowl with integer-cycle shimmering harmonics.
+void _fillTibetanBowl(Float64List out) {
+  for (var i = 0; i < out.length; i++) {
+    final frac = i / out.length;
+    final t = i / kKeystoneSampleRate;
+    final shimmer = 0.78 + 0.22 * math.sin(2 * math.pi * 2 * frac);
+    final swell = 0.70 + 0.30 * math.sin(2 * math.pi * frac);
+    final f1 = math.sin(2 * math.pi * 174.0 * t) * 0.16;
+    final f2 = math.sin(2 * math.pi * 348.0 * t) * 0.08 * shimmer;
+    final f3 = math.sin(2 * math.pi * 522.0 * t) * 0.04;
+    out[i] = (f1 + f2 + f3) * swell;
+  }
+}
+
+/// Quiet library room tone with subtle soft page-turn rustles.
+void _fillLibraryHum(Float64List out, math.Random rng) {
+  var tone = 0.0;
+  var rustleEnv = 0.0;
+  var rustleLp = 0.0;
+  for (var i = 0; i < out.length; i++) {
+    final white = rng.nextDouble() * 2.0 - 1.0;
+    tone = 0.975 * tone + 0.025 * white;
+
+    if (rng.nextInt(32000) == 0) {
+      rustleEnv = 0.08 + rng.nextDouble() * 0.06;
+    }
+    var rustle = 0.0;
+    if (rustleEnv > 0.001) {
+      rustleLp = 0.68 * rustleLp + 0.32 * white;
+      rustle = (white - rustleLp) * rustleEnv;
+      rustleEnv *= 0.9992;
+    }
+    out[i] = tone * 0.75 + rustle;
+  }
+}
+
+/// Cozy analog vinyl warmth: gentle dust ticks and soft low-passed floor hiss.
+void _fillLofiVinyl(Float64List out, math.Random rng) {
+  var hiss = 0.0;
+  var hum = 0.0;
+  var tickEnv = 0.0;
+  for (var i = 0; i < out.length; i++) {
+    final t = i / kKeystoneSampleRate;
+    final white = rng.nextDouble() * 2.0 - 1.0;
+    hiss = 0.92 * hiss + 0.08 * white;
+    hum = math.sin(2 * math.pi * 55.0 * t) * 0.018;
+
+    if (rng.nextInt(2600) == 0) {
+      tickEnv = 0.09 + rng.nextDouble() * 0.14;
+    }
+    final tick = tickEnv > 0.002 ? white * tickEnv : 0.0;
+    tickEnv *= 0.88;
+
+    out[i] = hiss * 0.24 + hum + tick;
   }
 }
 

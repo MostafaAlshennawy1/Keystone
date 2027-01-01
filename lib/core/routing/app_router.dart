@@ -122,6 +122,10 @@ class _ConnectedFocusRouteState extends State<_ConnectedFocusRoute> {
     KeystoneAmbient.pinkNoise => 'BREEZE',
     KeystoneAmbient.forestNight => 'FOREST',
     KeystoneAmbient.warmDrone => 'DRONE',
+    KeystoneAmbient.softThunder => 'THUNDER',
+    KeystoneAmbient.tibetanBowl => 'BOWL',
+    KeystoneAmbient.libraryHum => 'LIBRARY',
+    KeystoneAmbient.lofiVinyl => 'VINYL',
     KeystoneAmbient.brownNoise => 'BROWN',
     KeystoneAmbient.staticNoise => 'STATIC',
   };
@@ -147,10 +151,11 @@ class _ConnectedFocusRouteState extends State<_ConnectedFocusRoute> {
                 borderRadius: BorderRadius.circular(18),
                 border: Border.all(color: hairline),
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                   Text(
                     'Focus Sound',
                     style: theme.textTheme.titleMedium?.copyWith(
@@ -253,6 +258,7 @@ class _ConnectedFocusRouteState extends State<_ConnectedFocusRoute> {
                     ],
                   ),
                 ],
+                ),
               ),
             ),
           ),

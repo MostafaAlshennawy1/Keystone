@@ -105,10 +105,14 @@ class NotificationService {
   // plugin when something was actually scheduled.
   final Set<String> _scheduledTaskIds = {};
 
-  static const _channelId = 'keystone_reminders';
+  static const _channelId = 'keystone_reminders_v2';
   static const _channelName = 'Task Reminders';
   static const _channelDesc =
-      'Scheduled reminders for upcoming Keystone tasks';
+      'Scheduled reminders with sound for upcoming Keystone tasks';
+  static const _nudgesChannelId = 'keystone_nudges_v2';
+  static const _nudgesChannelName = 'Daily Check-Ins';
+  static const _nudgesChannelDesc =
+      'Morning and evening check-in alerts with sound';
 
   Future<void> init() {
     if (_initialized || kIsWeb) return Future<void>.value();
@@ -226,8 +230,14 @@ class NotificationService {
             channelDescription: _channelDesc,
             importance: Importance.high,
             priority: Priority.high,
+            playSound: true,
+            enableVibration: true,
           ),
-          iOS: DarwinNotificationDetails(),
+          iOS: DarwinNotificationDetails(
+            presentAlert: true,
+            presentSound: true,
+            presentBadge: true,
+          ),
         ),
         androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
       );
@@ -423,13 +433,19 @@ class NotificationService {
       scheduledDate: tz.TZDateTime.from(allowed, tz.local),
       notificationDetails: const NotificationDetails(
         android: AndroidNotificationDetails(
-          _channelId,
-          _channelName,
-          channelDescription: _channelDesc,
-          importance: Importance.defaultImportance,
-          priority: Priority.defaultPriority,
+          _nudgesChannelId,
+          _nudgesChannelName,
+          channelDescription: _nudgesChannelDesc,
+          importance: Importance.high,
+          priority: Priority.high,
+          playSound: true,
+          enableVibration: true,
         ),
-        iOS: DarwinNotificationDetails(),
+        iOS: DarwinNotificationDetails(
+          presentAlert: true,
+          presentSound: true,
+          presentBadge: true,
+        ),
       ),
       androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
       matchDateTimeComponents: DateTimeComponents.time,

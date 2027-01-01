@@ -60,6 +60,10 @@ enum KeystoneAmbient {
   pinkNoise('Soft Breeze'),
   forestNight('Night Forest'),
   warmDrone('Deep Warmth'),
+  softThunder('Distant Thunder'),
+  tibetanBowl('Singing Bowl'),
+  libraryHum('Library'),
+  lofiVinyl('Vinyl Warmth'),
   brownNoise('Brown Noise'),
   staticNoise('Static');
 

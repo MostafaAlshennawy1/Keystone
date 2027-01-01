@@ -25,6 +25,7 @@ import '../../features/tasks/presentation/cubit/sync_cubit.dart';
 import '../../features/tasks/presentation/cubit/tasks_cubit.dart';
 import '../../features/unlocks/data/unlocks_repository.dart';
 import '../../features/unlocks/presentation/cubit/unlocks_cubit.dart';
+import '../constants/api_constants.dart';
 import '../database/local_database.dart';
 import '../network/dio_client.dart';
 import '../network/network_info.dart';
@@ -245,6 +246,9 @@ Future<void> initDependencies() async {
       remoteDataSource: sl<TaskRemoteDataSource>(),
       networkInfo: sl<NetworkInfo>(),
       canSync: () async {
+        if (!ApiConstants.useSupabase && !ApiConstants.useMockRemote) {
+          return false;
+        }
         final t = await sl<TokenStorage>().getAccessToken();
         return t != null && t.isNotEmpty;
       },

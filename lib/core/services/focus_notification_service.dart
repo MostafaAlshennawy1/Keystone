@@ -10,7 +10,7 @@ class FocusNotificationService {
     : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
 
   static const String focusChannelId = 'keystone_focus';
-  static const String focusDoneChannelId = 'keystone_focus_done';
+  static const String focusDoneChannelId = 'keystone_focus_done_v2';
   static const int ongoingNotificationId = 9001;
   static const int completedNotificationId = 9002;
 
@@ -105,8 +105,14 @@ class FocusNotificationService {
             channelDescription: _doneChannelDesc,
             importance: Importance.high,
             priority: Priority.high,
+            playSound: true,
+            enableVibration: true,
           ),
-          iOS: DarwinNotificationDetails(),
+          iOS: DarwinNotificationDetails(
+            presentAlert: true,
+            presentSound: true,
+            presentBadge: true,
+          ),
         ),
       );
     } catch (_) {

@@ -15,7 +15,7 @@ void main() {
       expect(FocusNotificationService.focusChannelId, 'keystone_focus');
       expect(
         FocusNotificationService.focusDoneChannelId,
-        'keystone_focus_done',
+        'keystone_focus_done_v2',
       );
       expect(FocusNotificationService.ongoingNotificationId, 9001);
     });

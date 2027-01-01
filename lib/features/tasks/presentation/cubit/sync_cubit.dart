@@ -152,9 +152,17 @@ class SyncCubit extends Cubit<SyncState> {
     final companion = _companionSyncService;
     if (companion == null || isClosed) return;
 
-    // Always run companion sync even when taskResult.skipped == true;
-    // CompanionTableSyncService guards concurrency with its own lock.
+    // Skip companion sync while offline so we do not fire doomed requests
+    // against focus_sessions and overwrite sync.last_summary with a bogus
+    // "focus blocks: offline" error.
+    if (taskResult.skipped && !(await _networkInfo.isConnected)) {
+      return;
+    }
+
     final companionOutcomes = await companion.syncAll();
+    if (companionOutcomes.isEmpty && taskResult.skipped) {
+      return;
+    }
     final completedAt = DateTime.now().toUtc();
     final summary = FullSyncSummary(
       completedAt: completedAt,
