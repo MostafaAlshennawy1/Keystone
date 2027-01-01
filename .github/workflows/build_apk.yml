@@ -42,8 +42,10 @@ jobs:
         run: |
           RAW=$(grep '^version:' pubspec.yaml | head -n1 | awk '{print $2}')
           NAME=$(echo "$RAW" | cut -d'+' -f1)
+          DISPLAY_NAME=$(echo "$NAME" | sed -E 's/\.0$//')
           echo "raw=$RAW" >> "$GITHUB_OUTPUT"
-          echo "tag=v${NAME}-build.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          echo "display=$DISPLAY_NAME" >> "$GITHUB_OUTPUT"
+          echo "tag=v${DISPLAY_NAME}" >> "$GITHUB_OUTPUT"
 
       - name: Install dependencies
         run: flutter pub get
@@ -62,20 +64,20 @@ jobs:
             --dart-define="SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY"
 
       - name: Rename APK
-        run: cp build/app/outputs/flutter-apk/app-release.apk "build/app/outputs/flutter-apk/Keystone-${{ steps.version.outputs.tag }}.apk"
+        run: cp build/app/outputs/flutter-apk/app-release.apk "build/app/outputs/flutter-apk/Keystone-${{ steps.version.outputs.display }}.apk"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: keystone-release-apk
-          path: build/app/outputs/flutter-apk/Keystone-${{ steps.version.outputs.tag }}.apk
+          path: build/app/outputs/flutter-apk/Keystone-${{ steps.version.outputs.display }}.apk
           retention-days: 30
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.version.outputs.tag }}
-          name: Keystone ${{ steps.version.outputs.tag }}
-          files: build/app/outputs/flutter-apk/Keystone-${{ steps.version.outputs.tag }}.apk
+          name: Keystone ${{ steps.version.outputs.display }}
+          files: build/app/outputs/flutter-apk/Keystone-${{ steps.version.outputs.display }}.apk
           generate_release_notes: true
           make_latest: 'true'
