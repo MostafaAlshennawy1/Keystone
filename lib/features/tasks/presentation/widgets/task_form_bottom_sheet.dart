@@ -661,8 +661,8 @@ class _TaskFormBottomSheetState extends State<TaskFormBottomSheet> {
                       maxLines: 4,
                       textInputAction: TextInputAction.newline,
                       decoration: const InputDecoration(
-                        labelText: 'Description (optional)',
-                        hintText: 'Add details or notes...',
+                        labelText: 'Notes (optional)',
+                        hintText: 'Add notes, links, or details...',
                       ),
                     ),
                     const SizedBox(height: 16),

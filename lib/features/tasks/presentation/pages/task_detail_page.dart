@@ -19,6 +19,7 @@ import '../cubit/tasks_state.dart';
 import '../widgets/subtask_editor_list.dart';
 import '../widgets/task_card.dart';
 import '../widgets/task_form_bottom_sheet.dart';
+import '../widgets/task_notes_sheet.dart';
 
 /// Displays full Liquid Glass details for a single task and supports cold-start
 /// deep links (`/tasks/:id`) by fetching directly via [TasksCubit.getTaskById].
@@ -410,23 +411,86 @@ class _TaskDetailContent extends StatelessWidget {
                       ),
                     ],
                     const SizedBox(height: 16),
-                    Text(
-                      'Description',
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      hasDescription ? description : 'No description provided.',
-                      style: theme.textTheme.bodyLarge?.copyWith(
-                        color: hasDescription
-                            ? colorScheme.onSurface
-                            : colorScheme.onSurfaceVariant,
-                        fontStyle: hasDescription
-                            ? FontStyle.normal
-                            : FontStyle.italic,
+                    InkWell(
+                      onTap: () {
+                        final cubit = context.read<TasksCubit>();
+                        TaskNotesSheet.show(
+                          context,
+                          task: task,
+                          onSave: (note) {
+                            unawaited(
+                              cubit.updateTask(
+                                task.copyWith(
+                                  description: note,
+                                  clearDescription: note == null,
+                                  updatedAt: DateTime.now().toUtc(),
+                                ),
+                              ),
+                            );
+                          },
+                        );
+                      },
+                      borderRadius: BorderRadius.circular(14),
+                      child: Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: colorScheme.surfaceContainerHighest.withValues(
+                            alpha: 0.45,
+                          ),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: colorScheme.outlineVariant.withValues(
+                              alpha: 0.7,
+                            ),
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Icon(
+                                  Icons.notes_rounded,
+                                  size: 16,
+                                  color: colorScheme.onSurfaceVariant,
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  'NOTES',
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: colorScheme.onSurfaceVariant,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 1.2,
+                                  ),
+                                ),
+                                const Spacer(),
+                                Text(
+                                  hasDescription ? 'Edit' : 'Add',
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: colorScheme.primary,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              hasDescription
+                                  ? description
+                                  : 'Tap to add notes for this task...',
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: hasDescription
+                                    ? colorScheme.onSurface
+                                    : colorScheme.onSurfaceVariant,
+                                fontStyle: hasDescription
+                                    ? FontStyle.normal
+                                    : FontStyle.italic,
+                                height: 1.4,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ],

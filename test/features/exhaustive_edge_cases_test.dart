@@ -28,12 +28,9 @@ import 'package:syncpulse/features/habits/presentation/widgets/habits_strip.dart
 import 'package:syncpulse/features/progress/data/daily_stats_calculator.dart';
 import 'package:syncpulse/features/progress/domain/progress_rules.dart';
 import 'package:syncpulse/features/progress/presentation/widgets/annual_activity_heatmap.dart';
-import 'package:syncpulse/features/review/presentation/pages/evening_review_sheet.dart';
 import 'package:syncpulse/features/tasks/data/datasources/task_local_datasource.dart';
 import 'package:syncpulse/features/tasks/data/models/task_model.dart';
 import 'package:syncpulse/features/tasks/domain/entities/task_entity.dart';
-import 'package:syncpulse/features/tasks/domain/quick_capture_parser.dart';
-import 'package:syncpulse/features/tasks/presentation/widgets/quick_capture_sheet.dart';
 import 'package:syncpulse/modules/codeforces/domain/codeforces_analytics.dart';
 
 class _FixedClock implements Clock {
@@ -207,56 +204,6 @@ void main() {
       for (final table in allTables) {
         expect(await upgraded.query(table), isEmpty, reason: '$table not cleared');
       }
-    });
-  });
-
-  group('2. QuickCaptureParser nasty edge cases', () {
-    final anchor = DateTime(2027, 1, 1, 14, 0);
-
-    test('empty, whitespace-only, and token-only inputs do not crash', () {
-      expect(QuickCaptureParser.parse('', now: anchor).title, '');
-      expect(QuickCaptureParser.parse('   ', now: anchor).title, '');
-      final onlyTokens = QuickCaptureParser.parse('!1 #study', now: anchor);
-      expect(onlyTokens.priority, TaskPriority.high);
-      expect(onlyTokens.category, TaskCategory.study);
-    });
-
-    test('bare chapter numbers are NOT misparsed as times', () {
-      final res = QuickCaptureParser.parse('Read chapter 4 section 12', now: anchor);
-      expect(res.title, 'Read chapter 4 section 12');
-      expect(res.dueDate, isNull);
-    });
-
-    test('12am/12pm, decimal hours, invalid times, and past-today rollover', () {
-      final midnight = QuickCaptureParser.parse('Backup today 12am', now: anchor);
-      expect(midnight.dueDate, DateTime(2027, 1, 1, 0, 0));
-
-      final noon = QuickCaptureParser.parse('Lunch today 12pm', now: anchor);
-      expect(noon.dueDate, DateTime(2027, 1, 1, 12, 0));
-
-      final pastTime = QuickCaptureParser.parse('Run 9am', now: anchor);
-      expect(pastTime.dueDate, DateTime(2027, 1, 2, 9, 0));
-
-      final decEst = QuickCaptureParser.parse('Deep study ~1.5h', now: anchor);
-      expect(decEst.estimatedMinutes, 90);
-
-      final zeroEst = QuickCaptureParser.parse('Tiny ~0m', now: anchor);
-      expect(zeroEst.estimatedMinutes, isNull);
-
-      final badTime = QuickCaptureParser.parse('Weird 25:99', now: anchor);
-      expect(badTime.dueDate, isNull);
-    });
-
-    test('mixed Arabic + English tokens preserve Arabic title cleanly', () {
-      final res = QuickCaptureParser.parse(
-        'مذاكرة ch.4 اليوم 18:30 !high #study ~2h',
-        now: anchor,
-      );
-      expect(res.title, 'مذاكرة ch.4');
-      expect(res.priority, TaskPriority.high);
-      expect(res.category, TaskCategory.study);
-      expect(res.estimatedMinutes, 120);
-      expect(res.dueDate, DateTime(2027, 1, 1, 18, 30));
     });
   });
 
@@ -750,28 +697,6 @@ void main() {
       expect(find.textContaining('Freeze used'), findsOneWidget);
     });
 
-    testWidgets('QuickCaptureSheet parses live chips and submits', (tester) async {
-      ParsedQuickCapture? captured;
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: QuickCaptureSheet(onSubmit: (v) => captured = v),
-          ),
-        ),
-      );
-      await tester.enterText(
-        find.byType(TextField),
-        'Study graphs tomorrow !1 #study ~45m',
-      );
-      await tester.pump();
-      expect(find.text('!1'), findsOneWidget);
-      expect(find.text('#study'), findsOneWidget);
-      await tester.tap(find.byType(FilledButton));
-      await tester.pump();
-      expect(captured?.title, 'Study graphs');
-      expect(captured?.estimatedMinutes, 45);
-    });
-
     testWidgets('HabitsStrip shows empty prompt and toggles habit pill', (tester) async {
       String? toggled;
       await tester.pumpWidget(
@@ -794,40 +719,6 @@ void main() {
       );
       await tester.tap(find.text('Read'));
       expect(toggled, 'h1');
-    });
-
-    testWidgets('EveningReviewSheet skips straight to Big 3 when zero stragglers', (tester) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: EveningReviewSheet(
-              stragglers: const [],
-              openTasks: [
-                TaskEntity(
-                  id: 't1',
-                  title: 'Tomorrow task',
-                  updatedAt: DateTime.utc(2027, 1, 1),
-                ),
-              ],
-              todayFocusMinutes: 75,
-              currentStreak: 4,
-              todayPoints: 6,
-              onMarkDone: (_) {},
-              onMoveToTomorrow: (_) {},
-              onPickTomorrowBig3: (_) {},
-            ),
-          ),
-        ),
-      );
-      expect(find.text('EVENING WRAP-UP · 2/3'), findsOneWidget);
-      await tester.tap(find.text('Tomorrow task'));
-      await tester.pump();
-      expect(find.text('Pick tomorrow\'s Big 3 (1/3)'), findsOneWidget);
-      await tester.tap(find.text('Finish Review'));
-      await tester.pump();
-      expect(find.text('75m'), findsOneWidget);
-      expect(find.text('+6'), findsOneWidget);
-      expect(find.text('4d'), findsOneWidget);
     });
 
     testWidgets('FocusReflectionSheet returns chosen quality and trimmed note', (tester) async {

@@ -12,12 +12,14 @@ class TaskCard extends StatelessWidget {
     required this.onToggleComplete,
     required this.onTap,
     required this.onDelete,
+    this.onLongPress,
   });
 
   final TaskEntity task;
   final VoidCallback onToggleComplete;
   final VoidCallback onTap;
   final VoidCallback onDelete;
+  final VoidCallback? onLongPress;
 
   static String priorityCode(TaskPriority priority) => switch (priority) {
     TaskPriority.high => 'P1',
@@ -66,6 +68,7 @@ class TaskCard extends StatelessWidget {
             type: MaterialType.transparency,
             child: InkWell(
               onTap: onTap,
+              onLongPress: onLongPress,
               borderRadius: BorderRadius.circular(10),
               hoverColor: isDark
                   ? const Color(0xFFF2EFE9).withValues(alpha: 0.045)

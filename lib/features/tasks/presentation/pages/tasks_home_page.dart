@@ -53,6 +53,7 @@ import '../widgets/sync_status_banner.dart';
 import '../widgets/sync_summary_sheet.dart';
 import '../widgets/task_card.dart';
 import '../widgets/task_form_bottom_sheet.dart';
+import '../widgets/task_notes_sheet.dart';
 import '../widgets/weekly_insights_card.dart';
 
 /// Main offline-first Liquid Glass tasks dashboard with floating header,
@@ -1869,6 +1870,25 @@ class _TaskListRow extends StatelessWidget {
             onToggleComplete: onToggleComplete,
             onTap: onTap,
             onDelete: onDelete,
+            onLongPress: () {
+              HapticFeedback.selectionClick();
+              final cubit = context.read<TasksCubit>();
+              TaskNotesSheet.show(
+                context,
+                task: task,
+                onSave: (note) {
+                  unawaited(
+                    cubit.updateTask(
+                      task.copyWith(
+                        description: note,
+                        clearDescription: note == null,
+                        updatedAt: DateTime.now().toUtc(),
+                      ),
+                    ),
+                  );
+                },
+              );
+            },
           ),
         ),
         );

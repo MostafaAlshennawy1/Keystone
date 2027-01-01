@@ -195,6 +195,7 @@ class _GlassButtonState extends State<GlassButton> {
         : Row(
             mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               if (widget.icon != null) ...[
                 Icon(widget.icon, size: 19, color: fgColor),
@@ -205,10 +206,17 @@ class _GlassButtonState extends State<GlassButton> {
                   widget.label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  textHeightBehavior: const TextHeightBehavior(
+                    applyHeightToFirstAscent: false,
+                    applyHeightToLastDescent: false,
+                  ),
                   style: Theme.of(context).textTheme.labelLarge?.copyWith(
                         color: fgColor,
                         fontWeight: FontWeight.w700,
                         letterSpacing: 0.1,
+                        height: 1.15,
+                        leadingDistribution: TextLeadingDistribution.even,
                       ),
                 ),
               ),

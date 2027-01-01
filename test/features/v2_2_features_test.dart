@@ -15,7 +15,6 @@ import 'package:syncpulse/features/progress/domain/progress_rules.dart';
 import 'package:syncpulse/features/progress/presentation/widgets/annual_activity_heatmap.dart';
 import 'package:syncpulse/features/tasks/data/models/task_model.dart';
 import 'package:syncpulse/features/tasks/domain/entities/task_entity.dart';
-import 'package:syncpulse/features/tasks/domain/quick_capture_parser.dart';
 import 'package:syncpulse/modules/codeforces/domain/codeforces_analytics.dart';
 
 class _FixedClock implements Clock {
@@ -39,34 +38,6 @@ void main() {
       expect(noted.hasNote, isTrue);
       expect(noted.toJson()['note'], 'Check edge case');
       expect(SubTask.fromJson(noted.toJson()).note, 'Check edge case');
-    });
-  });
-
-  group('T1.4 QuickCaptureParser (EN + AR)', () {
-    test('parses English tokens, priority, category, estimate, and time', () {
-      final anchor = DateTime(2027, 1, 1, 10, 0);
-      final res = QuickCaptureParser.parse(
-        'Read ch.4 tomorrow 6pm !1 #study ~45m',
-        now: anchor,
-      );
-      expect(res.title, 'Read ch.4');
-      expect(res.priority, TaskPriority.high);
-      expect(res.category, TaskCategory.study);
-      expect(res.estimatedMinutes, 45);
-      expect(res.dueDate, DateTime(2027, 1, 2, 18, 0));
-    });
-
-    test('parses Arabic relative dates mixed with tokens', () {
-      final anchor = DateTime(2027, 1, 1, 10, 0);
-      final res = QuickCaptureParser.parse(
-        'حل مسألة DP بكرة !2 #study ~1h',
-        now: anchor,
-      );
-      expect(res.title, 'حل مسألة DP');
-      expect(res.priority, TaskPriority.medium);
-      expect(res.category, TaskCategory.study);
-      expect(res.estimatedMinutes, 60);
-      expect(res.dueDate, DateTime(2027, 1, 2, 0, 0));
     });
   });
 

@@ -153,9 +153,53 @@ abstract final class AppTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
+          alignment: Alignment.center,
           minimumSize: const Size(0, 48),
+          textStyle: const TextStyle(
+            fontWeight: FontWeight.w600,
+            height: 1.15,
+            leadingDistribution: TextLeadingDistribution.even,
+          ),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
+          ),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          alignment: Alignment.center,
+          minimumSize: const Size(0, 48),
+          textStyle: const TextStyle(
+            fontWeight: FontWeight.w600,
+            height: 1.15,
+            leadingDistribution: TextLeadingDistribution.even,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+        ),
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          alignment: Alignment.center,
+          minimumSize: const Size(0, 48),
+          textStyle: const TextStyle(
+            fontWeight: FontWeight.w600,
+            height: 1.15,
+            leadingDistribution: TextLeadingDistribution.even,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          alignment: Alignment.center,
+          textStyle: const TextStyle(
+            fontWeight: FontWeight.w600,
+            height: 1.15,
+            leadingDistribution: TextLeadingDistribution.even,
           ),
         ),
       ),

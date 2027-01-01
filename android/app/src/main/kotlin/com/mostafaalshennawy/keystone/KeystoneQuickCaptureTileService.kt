@@ -6,7 +6,7 @@ import android.os.Build
 import android.service.quicksettings.TileService
 
 /**
- * Android Quick Settings Tile that opens Keystone directly into Quick Capture
+ * Android Quick Settings Tile that opens Keystone directly into New Task
  * without destroying an active Focus block. Uses the API 34+ PendingIntent
  * overload to stay compliant on Android 14+.
  */
