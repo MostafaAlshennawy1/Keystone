@@ -194,10 +194,15 @@ class SettingsPage extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final p = isDark ? _SettingsPalette.dark : _SettingsPalette.light;
 
-    final hasSoundSection =
+    final hasInAppSoundSection =
         soundPack != null ||
-        defaultAmbient != null ||
+        cueVolume != null ||
         taskAlertChimesEnabled != null;
+
+    final hasFocusAudioSection =
+        defaultAmbient != null ||
+        ambientVolume != null ||
+        autoStopAmbientOnPause != null;
 
     final hasWorkspaceSection =
         onOpenOptionalModules != null ||
@@ -364,9 +369,9 @@ class SettingsPage extends StatelessWidget {
                 ),
               ),
             ),
-          if (hasSoundSection) ...[
+          if (hasInAppSoundSection) ...[
             const SizedBox(height: 20),
-            _SectionLabel(label: 'SOUND & ALERTS', palette: p),
+            _SectionLabel(label: 'IN-APP SOUNDS & CHIMES', palette: p),
             _SettingsCard(
               palette: p,
               children: _withDividers(p, [
@@ -482,6 +487,55 @@ class SettingsPage extends StatelessWidget {
                       ],
                     ),
                   ),
+                if (cueVolume != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Text(
+                              'Cue & Chime Volume',
+                              style: TextStyle(
+                                color: p.ink,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const Spacer(),
+                            Text(
+                              '${(cueVolume! * 100).round()}%',
+                              style: TextStyle(color: p.muted, fontSize: 12),
+                            ),
+                          ],
+                        ),
+                        Slider(
+                          value: cueVolume!.clamp(0.0, 1.0),
+                          onChanged: (v) => onCueVolumeChanged?.call(v),
+                        ),
+                      ],
+                    ),
+                  ),
+                if (taskAlertChimesEnabled != null)
+                  _ToggleTile(
+                    switchKey: const ValueKey('sound.task_alerts'),
+                    title: 'Task Reminder Chimes',
+                    subtitle:
+                        'Play an in-app chime when a scheduled task is due (separate from OS notifications).',
+                    value: taskAlertChimesEnabled!,
+                    onChanged: (v) => onTaskAlertChimesChanged?.call(v),
+                    palette: p,
+                  ),
+              ]),
+            ),
+          ],
+          if (hasFocusAudioSection) ...[
+            const SizedBox(height: 20),
+            _SectionLabel(label: 'FOCUS AUDIO', palette: p),
+            _SettingsCard(
+              palette: p,
+              children: _withDividers(p, [
                 if (defaultAmbient != null)
                   Padding(
                     padding: const EdgeInsets.all(14),
@@ -498,7 +552,7 @@ class SettingsPage extends StatelessWidget {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          'Default background soundscape for Focus sessions.',
+                          'Default background soundscape for Focus sessions (separate from notifications).',
                           style: TextStyle(
                             color: p.muted,
                             fontSize: 12.5,
@@ -523,15 +577,6 @@ class SettingsPage extends StatelessWidget {
                         ),
                       ],
                     ),
-                  ),
-                if (taskAlertChimesEnabled != null)
-                  _ToggleTile(
-                    switchKey: const ValueKey('sound.task_alerts'),
-                    title: 'Task Reminder Chimes',
-                    subtitle: 'Play an in-app chime when a scheduled task is due.',
-                    value: taskAlertChimesEnabled!,
-                    onChanged: (v) => onTaskAlertChimesChanged?.call(v),
-                    palette: p,
                   ),
                 if (ambientVolume != null)
                   Padding(
@@ -559,36 +604,6 @@ class SettingsPage extends StatelessWidget {
                         Slider(
                           value: ambientVolume!.clamp(0.0, 1.0),
                           onChanged: (v) => onAmbientVolumeChanged?.call(v),
-                        ),
-                      ],
-                    ),
-                  ),
-                if (cueVolume != null)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Text(
-                              'Cue & Chime Volume',
-                              style: TextStyle(
-                                color: p.ink,
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            const Spacer(),
-                            Text(
-                              '${(cueVolume! * 100).round()}%',
-                              style: TextStyle(color: p.muted, fontSize: 12),
-                            ),
-                          ],
-                        ),
-                        Slider(
-                          value: cueVolume!.clamp(0.0, 1.0),
-                          onChanged: (v) => onCueVolumeChanged?.call(v),
                         ),
                       ],
                     ),
