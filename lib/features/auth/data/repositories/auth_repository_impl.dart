@@ -20,12 +20,14 @@ class AuthRepositoryImpl implements AuthRepository {
     Future<SignOutSyncReport> Function()? onPushBeforeLogout,
     Future<void> Function()? onBeforeLogout,
     Future<void> Function()? onDeleteLocalData,
+    bool? useSupabase,
   }) : _dio = dio,
        _local = localDataSource,
        _onUserChanged = onUserChanged,
        _onPushBeforeLogout = onPushBeforeLogout,
        _onBeforeLogout = onBeforeLogout,
-       _onDeleteLocalData = onDeleteLocalData;
+       _onDeleteLocalData = onDeleteLocalData,
+       _useSupabaseOverride = useSupabase;
 
   /// Used when a token exists but no email was persisted (legacy sessions).
   static const String fallbackEmail = 'user@keystone.local';
@@ -36,6 +38,9 @@ class AuthRepositoryImpl implements AuthRepository {
   final Future<SignOutSyncReport> Function()? _onPushBeforeLogout;
   final Future<void> Function()? _onBeforeLogout;
   final Future<void> Function()? _onDeleteLocalData;
+  final bool? _useSupabaseOverride;
+
+  bool get _useSupabase => _useSupabaseOverride ?? ApiConstants.useSupabase;
 
   @override
   Future<({Failure? failure, String? email})> login({
@@ -44,7 +49,7 @@ class AuthRepositoryImpl implements AuthRepository {
   }) async {
     try {
       final normalizedEmail = email.trim();
-      final endpoint = ApiConstants.useSupabase
+      final endpoint = _useSupabase
           ? ApiConstants.supabaseSignInEndpoint
           : ApiConstants.loginEndpoint;
 
@@ -96,7 +101,7 @@ class AuthRepositoryImpl implements AuthRepository {
   signUp({required String email, required String password}) async {
     try {
       final normalizedEmail = email.trim();
-      final endpoint = ApiConstants.useSupabase
+      final endpoint = _useSupabase
           ? ApiConstants.supabaseSignUpEndpoint
           : ApiConstants.loginEndpoint;
 
@@ -104,7 +109,7 @@ class AuthRepositoryImpl implements AuthRepository {
         endpoint,
         // GoTrue's REST API reads redirect_to from the query string, not from
         // an `options.email_redirect_to` body field (which is JS-SDK syntax).
-        queryParameters: ApiConstants.useSupabase
+        queryParameters: _useSupabase
             ? {'redirect_to': ApiConstants.authRedirectUrl}
             : null,
         data: {'email': normalizedEmail, 'password': password},
@@ -172,7 +177,7 @@ class AuthRepositoryImpl implements AuthRepository {
     try {
       await _dio.post<dynamic>(
         ApiConstants.supabaseResendEndpoint,
-        queryParameters: ApiConstants.useSupabase
+        queryParameters: _useSupabase
             ? {'redirect_to': ApiConstants.authRedirectUrl}
             : null,
         data: {'type': 'signup', 'email': email.trim()},
@@ -265,12 +270,12 @@ class AuthRepositoryImpl implements AuthRepository {
       final normalizedEmail = email.trim();
       await _dio.post<dynamic>(
         '/auth/v1/recover',
-        queryParameters: ApiConstants.useSupabase
+        queryParameters: _useSupabase
             ? {'redirect_to': ApiConstants.authRedirectUrl}
             : null,
         data: {
           'email': normalizedEmail,
-          if (ApiConstants.useSupabase)
+          if (_useSupabase)
             'redirect_to': ApiConstants.authRedirectUrl,
         },
       );
@@ -371,7 +376,7 @@ class AuthRepositoryImpl implements AuthRepository {
 
     // Item 8: best-effort server-side session revocation before clearing
     // local tokens so a copied refresh token cannot keep working.
-    if (!ApiConstants.useMockRemote && ApiConstants.useSupabase) {
+    if (!ApiConstants.useMockRemote && _useSupabase) {
       try {
         final token = await _local.getAccessToken();
         if (token != null && token.isNotEmpty) {

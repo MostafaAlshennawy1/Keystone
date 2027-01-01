@@ -58,6 +58,7 @@ void main() {
       dio: dio,
       localDataSource: mockLocal,
       onUserChanged: (email) async => userChanges.add(email),
+      useSupabase: true,
     );
 
     when(

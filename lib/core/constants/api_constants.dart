@@ -5,17 +5,12 @@ import 'package:flutter/foundation.dart';
 /// Declared `abstract final` (Dart 3) so this namespace cannot be instantiated
 /// or subclassed.
 abstract final class ApiConstants {
-  // Defaults mirror supabase.env.json so release builds installed on a
-  // real phone connect to Supabase without --dart-define-from-file.
-  // Explicit dart-defines still override these. The anon key is a
-  // publishable key: access is enforced by RLS (see supabase_schema.sql).
-  static const String supabaseUrl = String.fromEnvironment(
-    'SUPABASE_URL',
-    defaultValue: 'https://hrlcortxhwajzxlcquuh.supabase.co',
-  );
+  // Supplied at build time via `--dart-define` (CI reads GitHub Secrets) or
+  // `--dart-define-from-file=supabase.env.json` (local builds).
+  // No hardcoded project URL or key is committed to source control.
+  static const String supabaseUrl = String.fromEnvironment('SUPABASE_URL');
   static const String supabaseAnonKey = String.fromEnvironment(
     'SUPABASE_ANON_KEY',
-    defaultValue: 'sb_publishable_Ma3Lj6mQoeI_xm__mFpEoA_X0EJpQub',
   );
 
   static bool get useSupabase =>
